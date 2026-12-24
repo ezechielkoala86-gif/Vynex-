@@ -17,12 +17,27 @@ const check = (e: { code?: string; message: string } | null) => {
 type Me = { id: string; db: ReturnType<typeof createClient> };
 
 /* ── Appels ── */
-const callsReady = () => !!(env('LIVEKIT_URL') && env('LIVEKIT_API_KEY') && env('LIVEKIT_API_SECRET'));
+const lk = () => ({ host: env('LIVEKIT_URL').trim().replace(/^\w+:\/\//, '').replace(/\/+$/, ''), key: env('LIVEKIT_API_KEY').trim(), secret: env('LIVEKIT_API_SECRET').trim() });
+const callsReady = () => Object.values(lk()).every(Boolean);
+const lkToken = (video: object, extra: Record<string, unknown> = {}) => new SignJWT({ ...extra, video }).setProtectedHeader({ alg: 'HS256' }).setIssuer(lk().key).setNotBefore('-10s');
+/** Essaie vraiment les clés auprès de LiveKit. Le journal ne contient que le résultat, jamais les valeurs. */
+let tested = { until: 0, ok: false };
+async function callsWork() {
+  const { host, key, secret } = lk();
+  if (!callsReady()) { console.log('LiveKit, manque :', [!host && 'LIVEKIT_URL', !key && 'LIVEKIT_API_KEY', !secret && 'LIVEKIT_API_SECRET'].filter(Boolean).join(', ')); return false; }
+  if (tested.until > Date.now()) return tested.ok;
+  try {
+    const t = await lkToken({ roomList: true }).setExpirationTime('1m').sign(new TextEncoder().encode(secret));
+    const r = await fetch(`https://${host}/twirp/livekit.RoomService/ListRooms`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(6000) });
+    await r.body?.cancel(); console.log('LiveKit, réponse :', r.status);
+    tested = { ok: r.ok || r.status >= 500, until: Date.now() + (r.ok ? 600_000 : 15_000) };
+  } catch (e) { console.log('LiveKit, adresse injoignable :', (e as Error).name); tested = { ok: false, until: Date.now() + 15_000 }; }
+  return tested.ok;
+}
 async function access(me: Me, callId: string) {
   const { data } = await admin.from('profiles').select('name').eq('id', me.id).single();
-  const token = await new SignJWT({ name: data?.name ?? '', video: { room: callId, roomJoin: true, canPublish: true, canSubscribe: true } })
-    .setProtectedHeader({ alg: 'HS256' }).setIssuer(env('LIVEKIT_API_KEY')).setSubject(me.id).setNotBefore('-10s').setExpirationTime('2h').sign(new TextEncoder().encode(env('LIVEKIT_API_SECRET')));
-  return { callId, url: env('LIVEKIT_URL'), token };
+  const token = await lkToken({ room: callId, roomJoin: true, canPublish: true, canSubscribe: true }, { name: data?.name ?? '' }).setSubject(me.id).setExpirationTime('2h').sign(new TextEncoder().encode(lk().secret));
+  return { callId, url: `wss://${lk().host}`, token };
 }
 async function current(me: Me, id: string) {
   if (!UUID.test(id)) throw new Fail(400, 'Appel invalide.');
@@ -101,7 +116,7 @@ Deno.serve(async (req) => {
     if (error || !data?.user) throw new Fail(401, 'Connecte-toi pour continuer.');
     const me: Me = { id: data.user.id, db: createClient(url, env('SUPABASE_ANON_KEY'), { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }) as any };
     const b = req.method === 'GET' ? null : await req.json().catch(() => null), k = `${req.method} ${route}`;
-    const out = k === 'GET etat' ? { appels: callsReady(), ia: !!env('OPENAI_API_KEY') } : k === 'POST calls' ? await calls(me, rest, b) : k === 'POST ai' ? await ai(me, rest, b) : k === 'DELETE account' ? await remove(me, b) : null;
+    const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY') } : k === 'POST calls' ? await calls(me, rest, b) : k === 'POST ai' ? await ai(me, rest, b) : k === 'DELETE account' ? await remove(me, b) : null;
     if (!out) throw new Fail(404, 'Page introuvable.');
     return Response.json(out);
   } catch (e) {
