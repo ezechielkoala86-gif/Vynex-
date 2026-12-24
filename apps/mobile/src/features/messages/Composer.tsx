@@ -11,6 +11,7 @@ import { Avatar, clock } from '../calls/ui';
 import { helpWrite } from '../ai/tools';
 import { preview, type Kind, type Msg, type Payload } from './data';
 import { pickDocs, pickMedia, takePhoto, whereAmI } from './media';
+import { hush } from './parts';
 import type { LocalFile } from './outbox';
 
 const EMO = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 🤔 😅 😢 😭 😡 😱 🥳 😴 🤗 🙄 😉 👍 👎 👏 🙏 💪 👋 🤝 👌 ✌️ 🤞 ❤️ 💔 💯 🔥 ✨ 🎉 🎂 🎁 🌹 ☀️ 🌙 ⭐ ⚽ 🏆 🎵 📸 🍲 🍚 🍗 🥭 ☕ 🥤 🚗 🏍️ ✈️ 🏠 💼 💰 📱 ✅'.split(' ');
@@ -33,9 +34,9 @@ export function Composer({ me, conv, send, onType, reply, clearReply, edit, clea
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
   const media = (f: () => Promise<{ kind: 'image' | 'video'; file: LocalFile }[]>) => void attempt(async () => { const l = await f(); l.forEach((x, i) => send(x.kind, i === 0 ? text.trim() : '', undefined, x.file)); if (l.length) setText(''); });
-  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorise le micro dans les réglages du téléphone.'); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
+  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorise le micro dans les réglages du téléphone.'); hush(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
   const stopRec = (keep: boolean) => attempt(async () => {
-    const d = (st.durationMillis ?? 0) / 1000; setRecording(false); await rec.stop(); await setAudioModeAsync({ allowsRecording: false });
+    const d = (st.durationMillis ?? 0) / 1000; setRecording(false); await rec.stop(); await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
     if (!keep || !rec.uri) return; if (d < 0.8) return toast('Vocal trop court.');
     send('voice', '', undefined, { uri: rec.uri, mime: 'audio/mp4', size: (await (await fetch(rec.uri)).arrayBuffer()).byteLength, name: 'vocal.m4a', duration: Math.round(d * 10) / 10 });
   });

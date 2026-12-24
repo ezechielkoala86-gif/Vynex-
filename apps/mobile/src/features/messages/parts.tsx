@@ -14,14 +14,21 @@ import { sizeText, type Msg } from './data';
 import { openFile } from './media';
 
 let playing: { pause: () => void } | null = null; // un seul vocal à la fois
+/** Le lecteur précédent a pu être fermé avec sa discussion : le toucher lèverait une erreur et bloquerait tous les vocaux suivants. */
+export const hush = () => { const p = playing; playing = null; try { p?.pause(); } catch { /* déjà fermé */ } };
 export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
   const q = useLink('attachments', m.payload.path, !uri), url = uri ?? q.data, p = useAudioPlayer(url ? { uri: url } : null), st = useAudioPlayerStatus(p), [rate, setRate] = useState(1), total = st.duration || m.payload.duration || 0, k = total ? Math.min(1, st.currentTime / total) : 0;
   useEffect(() => { if (st.didJustFinish) { p.pause(); void p.seekTo(0); } }, [st.didJustFinish]);
-  const toggle = async () => { if (st.playing) return p.pause(); playing?.pause(); playing = p; await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {}); p.play(); };
+  useEffect(() => () => { if (playing === p) playing = null; }, [p]);
+  const toggle = () => attempt(async () => {
+    if (st.playing) return p.pause();
+    if (!url) { if ((await q.refetch()).data) return; throw new Error('Vocal introuvable. Vérifie ta connexion et réessaie.'); }
+    hush(); await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {}); playing = p; p.play();
+  });
   const bars = [...m.id.replace(/-/g, '')].map((x) => 6 + parseInt(x, 16) * 1.2);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 236 }}>
-      <Ico icon={st.playing ? Pause : Play} label={st.playing ? 'Pause' : 'Écouter le vocal'} on={() => void toggle()} size={42} color={fg} bg="rgba(128,128,150,0.22)" off={!url} />
+      <Ico icon={st.playing ? Pause : Play} label={st.playing ? 'Pause' : 'Écouter le vocal'} on={() => void toggle()} size={42} color={fg} bg="rgba(128,128,150,0.22)" off={!url && q.isFetching} />
       <View style={{ flex: 1, gap: 3 }}><Pressable accessibilityLabel="Avancer dans le vocal" onPress={(e) => void p.seekTo((e.nativeEvent.locationX / 120) * total)} style={{ flexDirection: 'row', alignItems: 'center', gap: 1.6, height: 28 }}>{bars.map((h, i) => <View key={i} style={{ flex: 1, height: h, borderRadius: 2, backgroundColor: fg, opacity: i / bars.length <= k && k > 0 ? 1 : 0.4 }} />)}</Pressable><Txt style={{ color: fg, fontSize: 13 }}>{clock(Math.round(st.currentTime || total))}</Txt></View>
       <Pressable accessibilityRole="button" accessibilityLabel={`Vitesse ${rate}`} onPress={() => { const r = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; setRate(r); p.setPlaybackRate(r); }} style={{ minWidth: 38, minHeight: 38, alignItems: 'center', justifyContent: 'center' }}><Txt bold style={{ color: fg, fontSize: 14 }}>{`${String(rate).replace('.', ',')}×`}</Txt></Pressable>
     </View>
