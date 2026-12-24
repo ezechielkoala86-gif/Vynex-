@@ -26,7 +26,7 @@ export function CommunityList() {
 }
 export function CommunityNew({ navigation: n }: S<'CommunityNew'>) {
   const [t, setT] = useState(''), [d, setD] = useState(''), [busy, setBusy] = useState(false);
-  const go = async () => { setBusy(true); await attempt(async () => { const id = await rpc<string>('create_community', { p_name: t.trim(), p_description: d.trim() }); await reload('communities'); n.replace('Community', { id }); }); setBusy(false); };
+  const go = async () => { setBusy(true); if (!(await attempt(async () => { const id = await rpc<string>('create_community', { p_name: t.trim(), p_description: d.trim() }); await reload('communities'); n.replace('Community', { id }); }))) setBusy(false); };
   return <Page onBack={() => n.goBack()}><Title>Nouvelle communauté</Title><Txt dim>Elle commence avec un salon Annonces, un salon Général et un rôle Modérateur.</Txt><Field label="Nom" value={t} onChangeText={setT} maxLength={60} /><Field label="Description, facultatif" value={d} onChangeText={setD} maxLength={500} multiline /><Button label="Créer" busy={busy} disabled={t.trim().length < 2} onPress={() => void go()} /></Page>;
 }
 const day = (d: string) => new Date(d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) + ' à ' + hour(d);

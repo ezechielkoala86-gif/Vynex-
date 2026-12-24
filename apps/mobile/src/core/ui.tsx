@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type LucideIcon } from 'lucide-react-native';
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path, Rect } from 'react-native-svg';
@@ -17,8 +17,10 @@ export function Logo({ size = 72 }: { size?: number }) {
 }
 export function Button({ label, onPress, busy, kind = 'main', disabled, icon, style }: { label: string; onPress: () => void; busy?: boolean; kind?: 'main' | 'soft' | 'link' | 'danger'; disabled?: boolean; icon?: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme(), off = busy || disabled, fg = kind === 'main' ? c.onMain : kind === 'danger' ? c.danger : kind === 'link' ? c.main : c.text;
+  // Un double appui ne doit jamais envoyer ou créer deux fois
+  const last = useRef(0), press = () => { const t = Date.now(); if (t - last.current < 1000) return; last.current = t; onPress(); };
   return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={onPress}
+    <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={press}
       style={({ pressed }) => [{ minHeight: 52, borderRadius: 18, paddingHorizontal: 18, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: kind === 'main' ? c.main : kind === 'link' ? 'transparent' : c.bg2, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
       {busy ? <ActivityIndicator color={fg} /> : <>{icon}<Txt bold style={{ color: fg }}>{label}</Txt></>}
     </Pressable>

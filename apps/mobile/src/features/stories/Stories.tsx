@@ -41,7 +41,7 @@ export function StoryNew({ navigation: n }: S<'StoryNew'>) {
     const { error } = await supabase.from('stories').insert({ kind: k === 'media' ? m!.kind : k, body: t.trim(), media_path: path, style: { bg, ...(k === 'poll' && { options: opts }), ...(tintV && k === 'media' && { tint: tintV }) } });
     if (error) { if (path) await supabase.storage.from('stories').remove([path]); throw error; }
     await reload('stories');
-  }, 'Story publiée pour 24 heures'); setBusy(false); if (sent) n.goBack(); };
+  }, 'Story publiée pour 24 heures'); if (sent) n.goBack(); else setBusy(false); };
   return (
     <Screen title="Nouvelle story" onBack={() => n.goBack()} scroll>
       <View style={{ marginHorizontal: -18 }}><Chips value={k} on={setK} options={[['text', 'Texte'], ['media', 'Photo ou vidéo'], ['poll', 'Sondage']]} /></View>
