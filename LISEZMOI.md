@@ -4,7 +4,7 @@
 | --- | --- |
 | `apps/mobile` | Application Android et iPhone (Expo, TypeScript) |
 | `apps/api` | Serveur NestJS : appels, notifications, export et suppression de compte |
-| `supabase/migrations` | Base de données : 7 fichiers à exécuter dans l'ordre |
+| `supabase/migrations` | Base de données : 8 fichiers à exécuter dans l’ordre |
 | `supabase/tests` | Tests de sécurité de la base |
 
 Le code est rangé par fonction (`features/auth`, `features/calls`…). La base vérifie elle-même les droits : même une app modifiée ne peut pas lire les messages des autres.
@@ -15,7 +15,7 @@ Le code est rangé par fonction (`features/auth`, `features/calls`…). La base 
 **Projet « Vynex » (Paris) : les étapes 1 et 2 sont déjà faites**, et `apps/mobile/.env` contient déjà son adresse et sa clé publique.
 
 1. Crée un projet **neuf** sur supabase.com. N'utilise pas un projet où `0001_appels.sql` de l'ancien zip a été exécuté.
-2. Dans SQL Editor, exécute les fichiers de `supabase/migrations`, de `0001` à `0007`.
+2. Dans SQL Editor, exécute les fichiers de `supabase/migrations`, de `0001` à `0008`.
 3. Authentication > Email Templates : mets `{{ .Token }}` dans « Confirm signup » et « Reset password », pour envoyer un code.
 4. Authentication > SMTP : ajoute un service d'e-mail. Celui de Supabase est réservé aux essais.
 5. Facultatif, dans Authentication > Providers. Les boutons apparaissent dans l'app seulement si le service est activé :

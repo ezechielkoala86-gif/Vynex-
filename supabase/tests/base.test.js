@@ -22,7 +22,7 @@ before(async () => {
   // Ce que Supabase fournit déjà
   await db.exec(`create role anon; create role authenticated; create role service_role;
     create schema auth; create schema storage; grant usage on schema auth, storage, public to anon, authenticated, service_role;
-    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+    create table auth.users (id uuid primary key, email text, phone text, phone_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}');
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('my.uid', true), '')::uuid $$;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner_id text); alter table storage.objects enable row level security;
@@ -63,7 +63,7 @@ test('nul ne se donne un rôle, une offre ou un autre profil', async () => {
   await no(as(A, 'select use_ai_credit($1)', [A])); await no(as(A, 'select purge_expired_messages()'));
 });
 test('confidentialité : champs masqués puis visibles entre amis', async () => {
-  await as(A, "update profiles set phone = '+22670000000', bio = 'secret'"); await as(A, "update privacy_settings set bio = 'friends', phone = 'friends'");
+  await root("update auth.users set phone = '22670000000', phone_confirmed_at = now() where id = $1", [A]); await as(A, "update profiles set bio = 'secret'"); await as(A, "update privacy_settings set bio = 'friends', phone = 'friends'");
   const see = async (u) => (await as(u, 'select * from visible_profiles where id = $1', [A]))[0];
   assert.equal((await see(B)).bio, null); assert.equal((await as(B, 'select * from profiles where id = $1', [A])).length, 0);
   await friends(A, B);
@@ -145,9 +145,18 @@ test('administration : aucun accès aux conversations privées', async () => {
   await root("update accounts_private set role = 'admin' where user_id = $1", [C]); await as(B, "insert into reports (target_type, target_id, reason) values ('user', $1, 'propos insultants')", [A]);
   assert.equal((await as(C, 'select * from reports')).length, 1); assert.equal((await as(A, 'select * from reports')).length, 0); const c = await val(A, 'select open_direct($1)', [B]); assert.equal((await as(C, 'select * from messages where conversation_id = $1', [c])).length, 0);
 });
+test('numéro : jamais affiché sans vérification, jamais modifiable à la main', async () => {
+  const phone = async () => (await root('select phone from profiles where id = $1', [D]))[0].phone;
+  await no(as(D, "update profiles set phone = '+22670000000' where id = auth.uid()"), /permission/);
+  await root("update auth.users set phone = '22670123456' where id = $1", [D]); assert.equal(await phone(), null);
+  await root('update auth.users set phone_confirmed_at = now() where id = $1', [D]); assert.equal(await phone(), '+22670123456');
+  const N = '00000000-0000-0000-0000-000000000009'; await root("insert into auth.users (id, phone, phone_confirmed_at) values ($1, '22671000000', now())", [N]);
+  assert.equal((await root('select phone from profiles where id = $1', [N]))[0].phone, '+22671000000'); await root('delete from auth.users where id = $1', [N]);
+  await as(D, "update profiles set bio = 'ok' where id = auth.uid()");
+});
 test('fonctions internes hors de portée de l\'API', async () => {
   const pub = (await root("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')")).map((x) => x.proname);
-  for (const f of ['are_friends', 'is_blocked', 'allowed', 'is_minor', 'use_ai_credit', 'my_plan', 'purge_expired_messages', 'on_signup']) assert.ok(!pub.includes(f), f);
+  for (const f of ['are_friends', 'is_blocked', 'allowed', 'is_minor', 'use_ai_credit', 'my_plan', 'purge_expired_messages', 'on_verified_phone', 'on_signup']) assert.ok(!pub.includes(f), f);
   assert.equal((await root("select 1 from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')")).length, 0);
 });
 test('compte suspendu ou supprimé', async () => {

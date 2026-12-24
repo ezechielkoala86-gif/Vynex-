@@ -37,10 +37,9 @@ function Welcome({ navigation: n }: P<'Welcome'>) {
     <Page center>
       <View style={{ alignItems: 'center', gap: 14, marginBottom: 26 }}><Logo size={84} /><Title>Bienvenue sur Vynex</Title><Txt dim style={{ textAlign: 'center' }}>Messages, appels et stories avec tes proches.</Txt></View>
       {!configured && <Txt style={{ color: c.danger, textAlign: 'center' }}>Configuration manquante : remplis le fichier .env.</Txt>}
-      <Button label="Créer un compte" onPress={() => n.navigate('SignUp')} disabled={!configured} />
-      <Button label="J'ai déjà un compte" kind="soft" onPress={() => n.navigate('SignIn')} disabled={!configured} icon={<Mail size={20} color={c.text} />} />
-      {prov.data?.phone && <Button label="Continuer avec mon téléphone" kind="soft" onPress={() => n.navigate('Phone')} icon={<Phone size={20} color={c.text} />} />}
-      {prov.data && !prov.data.phone && <Txt dim style={{ textAlign: 'center' }}>Inscription par téléphone : pas encore activée.</Txt>}
+      <Button label="S'inscrire avec mon numéro" onPress={() => n.navigate('Phone')} disabled={!configured} icon={<Phone size={20} color={c.onMain} />} />
+      {prov.data && !prov.data.phone && <Txt dim style={{ textAlign: 'center' }}>Les codes par SMS ne sont pas encore activés.</Txt>}
+      <Button label="Continuer avec un e-mail" kind="soft" onPress={() => n.navigate('SignUp')} disabled={!configured} icon={<Mail size={20} color={c.text} />} />
       {prov.data?.google && <Button label="Continuer avec Google" kind="soft" busy={busy === 'google'} onPress={() => run('google', signInGoogle)} />}
       {prov.data?.apple && <Button label="Continuer avec Apple" kind="soft" busy={busy === 'apple'} onPress={() => run('apple', signInApple)} />}
       <Err t={error} />
@@ -77,7 +76,7 @@ function SignIn({ navigation: n, route }: P<'SignIn'>) {
 function PhoneScreen({ navigation: n }: P<'Phone'>) {
   const [v, setV] = useState(''), { busy, error, setError, run } = useAction();
   const go = () => { const phone = phoneE164(v); if (!phone) return setError('Numéro incorrect. Exemple : 70 12 34 56 ou +226 70 12 34 56.'); void run('sms', async () => { ok(await supabase.auth.signInWithOtp({ phone })); n.navigate('Code', { kind: 'sms', phone }); }); };
-  return <Page onBack={n.goBack}><Title>Ton numéro</Title><Txt dim>Tu recevras un code par SMS.</Txt><Field label="Numéro de téléphone" value={v} onChangeText={setV} keyboardType="phone-pad" autoComplete="tel" placeholder="70 12 34 56" onSubmitEditing={go} /><Err t={error} /><Button label="Recevoir le code" busy={!!busy} onPress={go} /></Page>;
+  return <Page onBack={n.goBack}><Title>Ton numéro de téléphone</Title><Txt dim>Tu recevras un code par SMS. Il prouve que ce numéro est bien le tien. Si tu as déjà un compte, il te reconnectera.</Txt><Field label="Numéro de téléphone" value={v} onChangeText={setV} keyboardType="phone-pad" autoComplete="tel" placeholder="70 12 34 56" onSubmitEditing={go} /><Err t={error} /><Button label="Recevoir le code" busy={!!busy} onPress={go} /></Page>;
 }
 function Forgot({ navigation: n, route }: P<'Forgot'>) {
   const [email, setEmail] = useState(route.params?.email ?? ''), { busy, error, setError, run } = useAction();
