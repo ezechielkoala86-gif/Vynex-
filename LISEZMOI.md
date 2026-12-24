@@ -23,7 +23,7 @@ Le code est rangé par fonction (`features/auth`, `features/calls`…). La base 
    - **Google** : identifiants Google Cloud. Ajoute `vynex://auth` dans URL Configuration > Redirect URLs.
    - **Apple** : compte Apple Developer payant.
    - **Téléphone** : un fournisseur de SMS, payant à l'envoi.
-6. Database > Cron : planifie `select public.purge_expired_messages()` chaque heure.
+6. Active l'extension pg_cron, puis : `select cron.schedule('vynex-messages-temporaires', '*/15 * * * *', 'select public.purge_expired_messages()');` (déjà fait pour le projet Vynex).
 
 ### 2. LiveKit
 Crée un projet sur livekit.io et note l'URL, la clé et le secret.
