@@ -21,6 +21,7 @@ import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg } from './data';
 import { retry, useOutbox, type Out } from './outbox';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
+import { hush } from './voice';
 
 /** Discussion ouverte : pas de notification pour elle. */
 export const opened: { id: string | null } = { id: null };
@@ -39,6 +40,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
 
   const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void supabase.rpc('mark_read', { c: id }).then(() => reload('inbox')); }, [id]);
   useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') { seen(); void client.invalidateQueries({ queryKey: ['msgs', id] }); } }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
+  useEffect(() => hush, []);
   const newest = server[0]?.id; useEffect(() => { if (newest) seen(); }, [newest, seen]);
 
   /* « Écrit… » sur un canal privé réservé aux membres */

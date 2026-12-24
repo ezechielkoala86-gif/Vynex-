@@ -1,6 +1,6 @@
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
 import { BarChart3, Camera, FileText, Image as Img, MapPin, Mic, Plus, Send, Smile, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { attempt, sheet, toast } from '../../core/dialog';
@@ -11,7 +11,7 @@ import { Avatar, clock } from '../calls/ui';
 import { helpWrite } from '../ai/tools';
 import { preview, type Kind, type Msg, type Payload } from './data';
 import { pickDocs, pickMedia, takePhoto, whereAmI } from './media';
-import { hush } from './parts';
+import { hush } from './voice';
 import type { LocalFile } from './outbox';
 
 const EMO = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 🤔 😅 😢 😭 😡 😱 🥳 😴 🤗 🙄 😉 👍 👎 👏 🙏 💪 👋 🤝 👌 ✌️ 🤞 ❤️ 💔 💯 🔥 ✨ 🎉 🎂 🎁 🌹 ☀️ 🌙 ⭐ ⚽ 🏆 🎵 📸 🍲 🍚 🍗 🥭 ☕ 🥤 🚗 🏍️ ✈️ 🏠 💼 💰 📱 ✅'.split(' ');
@@ -26,18 +26,21 @@ function ContactForm({ send, me, close }: { send: Send; me: string; close: () =>
   const q = useQuery({ queryKey: ['friends'], queryFn: () => fetchFriends(me) });
   return q.data?.length ? <>{q.data.map((p) => <Pressable key={p.id} accessibilityRole="button" onPress={() => { send('contact', p.name, { user: p.id }); close(); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}><Avatar p={p} size={42} /><Txt bold>{p.name}</Txt></Pressable>)}</> : <Empty q={q} title="Aucun ami à partager" />;
 }
+const REC = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
 export function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context }: {
   me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string;
 }) {
   const c = useTheme(), [text, setText] = useState(draft ?? ''), [panel, setPanel] = useState<'' | 'emoji' | 'stick'>(''), [busy, setBusy] = useState(false);
-  const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY), st = useAudioRecorderState(rec, 200), [recording, setRecording] = useState(false);
+  const rec = useAudioRecorder(REC), st = useAudioRecorderState(rec, 200), [recording, setRecording] = useState(false), loud = useRef(-160);
+  if (recording && st.metering !== undefined) loud.current = Math.max(loud.current, st.metering);
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
   const media = (f: () => Promise<{ kind: 'image' | 'video'; file: LocalFile }[]>) => void attempt(async () => { const l = await f(); l.forEach((x, i) => send(x.kind, i === 0 ? text.trim() : '', undefined, x.file)); if (l.length) setText(''); });
-  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorise le micro dans les réglages du téléphone.'); hush(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
+  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorise le micro dans les réglages du téléphone.'); hush(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); loud.current = -160; await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
   const stopRec = (keep: boolean) => attempt(async () => {
     const d = (st.durationMillis ?? 0) / 1000; setRecording(false); await rec.stop(); await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
     if (!keep || !rec.uri) return; if (d < 0.8) return toast('Vocal trop court.');
+    if (loud.current > -160 && loud.current < -50) toast('Ton micro n\'a presque rien capté. Vérifie qu\'il n\'est pas couvert ou utilisé par une autre app.');
     send('voice', '', undefined, { uri: rec.uri, mime: 'audio/mp4', size: (await (await fetch(rec.uri)).arrayBuffer()).byteLength, name: 'vocal.m4a', duration: Math.round(d * 10) / 10 });
   });
   const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, sub?: string) => <Item key={label} icon={icon} label={label} sub={sub} on={() => { close(); on(); }} />; return <View>

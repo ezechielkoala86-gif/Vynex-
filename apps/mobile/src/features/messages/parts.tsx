@@ -1,36 +1,29 @@
-import { createAudioPlayer, setAudioModeAsync, useAudioPlayer, useAudioPlayerStatus } from 'expo-audio';
+import { createAudioPlayer } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Download, FileText, MapPin, Pause, Play, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Linking, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { rpc, useLink, usePerson } from '../../core/db';
-import { attempt } from '../../core/dialog';
+import { attempt, confirm } from '../../core/dialog';
 import { useNav } from '../../core/nav';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Ico, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
 import { sizeText, type Msg } from './data';
 import { openFile } from './media';
+import { nextRate, pauseVoice, playVoice, resumeVoice, seekVoice, useVoice } from './voice';
 
-let playing: { pause: () => void } | null = null; // un seul vocal à la fois
-/** Le lecteur précédent a pu être fermé avec sa discussion : le toucher lèverait une erreur et bloquerait tous les vocaux suivants. */
-export const hush = () => { const p = playing; playing = null; try { p?.pause(); } catch { /* déjà fermé */ } };
 export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
-  const q = useLink('attachments', m.payload.path, !uri), url = uri ?? q.data, p = useAudioPlayer(url ? { uri: url } : null), st = useAudioPlayerStatus(p), [rate, setRate] = useState(1), total = st.duration || m.payload.duration || 0, k = total ? Math.min(1, st.currentTime / total) : 0;
-  useEffect(() => { if (st.didJustFinish) { p.pause(); void p.seekTo(0); } }, [st.didJustFinish]);
-  useEffect(() => () => { if (playing === p) playing = null; }, [p]);
-  const toggle = () => attempt(async () => {
-    if (st.playing) return p.pause();
-    if (!url) { if ((await q.refetch()).data) return; throw new Error('Vocal introuvable. Vérifie ta connexion et réessaie.'); }
-    hush(); await setAudioModeAsync({ playsInSilentMode: true, allowsRecording: false }).catch(() => {}); playing = p; p.play();
-  });
+  const mine = useVoice((s) => s.id === m.id), v = useVoice((s) => (s.id === m.id ? s : null)), rate = useVoice((s) => s.rate), total = v?.total || m.payload.duration || 0, at = v?.at ?? 0, k = total ? Math.min(1, at / total) : 0, phase = v?.phase ?? 'off';
+  const start = async (from = 0) => { try { await playVoice(m.id, m.payload.path ?? '', m.payload.duration ?? 0, uri, from); } catch (e) { confirm('Écoute impossible', (e as Error).message, 'Ouvrir avec une autre app', () => attempt(() => openFile(m.payload.path!, 'vocal.m4a', 'audio/mp4')), false); } };
+  const toggle = () => { if (phase === 'play') pauseVoice(); else if (phase === 'pause') resumeVoice(); else if (phase === 'off') void start(); };
   const bars = [...m.id.replace(/-/g, '')].map((x) => 6 + parseInt(x, 16) * 1.2);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 236 }}>
-      <Ico icon={st.playing ? Pause : Play} label={st.playing ? 'Pause' : 'Écouter le vocal'} on={() => void toggle()} size={42} color={fg} bg="rgba(128,128,150,0.22)" off={!url && q.isFetching} />
-      <View style={{ flex: 1, gap: 3 }}><Pressable accessibilityLabel="Avancer dans le vocal" onPress={(e) => void p.seekTo((e.nativeEvent.locationX / 120) * total)} style={{ flexDirection: 'row', alignItems: 'center', gap: 1.6, height: 28 }}>{bars.map((h, i) => <View key={i} style={{ flex: 1, height: h, borderRadius: 2, backgroundColor: fg, opacity: i / bars.length <= k && k > 0 ? 1 : 0.4 }} />)}</Pressable><Txt style={{ color: fg, fontSize: 13 }}>{clock(Math.round(st.currentTime || total))}</Txt></View>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Vitesse ${rate}`} onPress={() => { const r = rate === 1 ? 1.5 : rate === 1.5 ? 2 : 1; setRate(r); p.setPlaybackRate(r); }} style={{ minWidth: 38, minHeight: 38, alignItems: 'center', justifyContent: 'center' }}><Txt bold style={{ color: fg, fontSize: 14 }}>{`${String(rate).replace('.', ',')}×`}</Txt></Pressable>
+      {phase === 'load' ? <View accessibilityLabel="Chargement du vocal" style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={fg} /></View> : <Ico icon={phase === 'play' ? Pause : Play} label={phase === 'play' ? 'Pause' : 'Écouter le vocal'} on={toggle} size={42} color={fg} bg="rgba(128,128,150,0.22)" />}
+      <View style={{ flex: 1, gap: 3 }}><Pressable accessibilityLabel="Avancer dans le vocal" onPress={(e) => { const s = Math.max(0, Math.min(0.97, e.nativeEvent.locationX / 134)) * total; if (mine && phase !== 'load') seekVoice(s); else if (!mine) void start(s); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 1.6, height: 28 }}>{bars.map((h, i) => <View key={i} pointerEvents="none" style={{ flex: 1, height: h, borderRadius: 2, backgroundColor: fg, opacity: i / bars.length <= k && k > 0 ? 1 : 0.4 }} />)}</Pressable><Txt style={{ color: fg, fontSize: 13 }}>{clock(Math.round(at || total))}</Txt></View>
+      <Pressable accessibilityRole="button" accessibilityLabel={`Vitesse ${rate}`} onPress={nextRate} style={{ minWidth: 38, minHeight: 38, alignItems: 'center', justifyContent: 'center' }}><Txt bold style={{ color: fg, fontSize: 14 }}>{`${String(rate).replace('.', ',')}×`}</Txt></Pressable>
     </View>
   );
 }
