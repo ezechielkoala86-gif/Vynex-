@@ -20,7 +20,7 @@ export function birthDate(v: string, today = new Date()): { iso?: string; error?
 }
 
 const MESSAGES: Record<string, string> = {
-  invalid_credentials: 'E-mail ou mot de passe incorrect.', email_not_confirmed: 'Confirme d\'abord ton adresse e-mail.', user_already_exists: 'Un compte existe déjà avec cette adresse.', email_exists: 'Un compte existe déjà avec cette adresse.',
+  invalid_credentials: 'E-mail ou mot de passe incorrect, ou compte pas encore créé.', email_not_confirmed: 'Ton e-mail n\'est pas encore confirmé. Touche le lien reçu, puis réessaie.', email_address_not_authorized: 'Pendant les essais, seule l\'adresse du compte Supabase peut recevoir l\'e-mail.', phone_provider_disabled: 'L\'inscription par téléphone n\'est pas encore activée.', user_already_exists: 'Un compte existe déjà avec cette adresse.', email_exists: 'Un compte existe déjà avec cette adresse.',
   otp_expired: 'Code incorrect ou expiré. Demandes-en un nouveau.', weak_password: 'Mot de passe trop facile à deviner.', same_password: 'Choisis un mot de passe différent de l\'ancien.', user_banned: 'Ce compte est suspendu.',
   over_email_send_rate_limit: 'Trop d\'e-mails envoyés. Attends quelques minutes.', over_sms_send_rate_limit: 'Trop de SMS envoyés. Attends quelques minutes.', over_request_rate_limit: 'Trop d\'essais. Attends quelques minutes.',
   sms_send_failed: 'Le SMS n\'est pas parti. Vérifie le numéro.', signup_disabled: 'Les inscriptions sont fermées pour le moment.',
