@@ -1,0 +1,56 @@
+import * as DocumentPicker from 'expo-document-picker';
+import { Directory, File, Paths } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
+import * as ImagePicker from 'expo-image-picker';
+import * as Location from 'expo-location';
+import * as Sharing from 'expo-sharing';
+import { toast } from '../../core/dialog';
+import { link } from '../../core/db';
+import { usePrefs } from '../../core/theme';
+import { MAX_FILE, type LocalFile } from './outbox';
+
+const tooBig = (n: number) => { if (n <= MAX_FILE) return false; toast('Fichier trop lourd : 50 Mo au maximum.'); return true; };
+/** Photo réduite avant l'envoi. Les GIF restent tels quels, sinon ils ne bougent plus. */
+export async function shrink(uri: string, w: number, h: number, mime = 'image/jpeg', name = 'photo.jpg'): Promise<LocalFile> {
+  if (mime === 'image/gif') return { uri, mime, size: (await (await fetch(uri)).arrayBuffer()).byteLength, name, w, h };
+  const max = usePrefs.getState().saver ? 1000 : 1600, k = Math.min(1, max / Math.max(w, h, 1)), ctx = ImageManipulator.manipulate(uri);
+  if (k < 1) ctx.resize({ width: Math.round(w * k), height: Math.round(h * k) });
+  const r = await (await ctx.renderAsync()).saveAsync({ compress: usePrefs.getState().saver ? 0.6 : 0.8, format: SaveFormat.JPEG });
+  return { uri: r.uri, mime: 'image/jpeg', size: (await (await fetch(r.uri)).arrayBuffer()).byteLength, name: 'photo.jpg', w: r.width, h: r.height };
+}
+export type Picked = { kind: 'image' | 'video'; file: LocalFile };
+async function convert(list: ImagePicker.ImagePickerAsset[]): Promise<Picked[]> {
+  const out: Picked[] = [];
+  for (const a of list) {
+    if (a.type === 'video') { const size = a.fileSize ?? (await (await fetch(a.uri)).blob()).size; if (!tooBig(size)) out.push({ kind: 'video', file: { uri: a.uri, mime: a.mimeType ?? 'video/mp4', size, name: a.fileName ?? 'video.mp4', w: a.width, h: a.height, duration: (a.duration ?? 0) / 1000 } }); }
+    else { const f = await shrink(a.uri, a.width, a.height, a.mimeType, a.fileName ?? undefined); if (!tooBig(f.size)) out.push({ kind: 'image', file: f }); }
+  }
+  return out;
+}
+export async function pickMedia(only: ImagePicker.MediaType[] = ['images', 'videos'], many = true): Promise<Picked[]> {
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: only, allowsMultipleSelection: many, selectionLimit: many ? 10 : 1, quality: 1, videoMaxDuration: 180 });
+  return r.canceled ? [] : convert(r.assets);
+}
+export async function takePhoto(video = false): Promise<Picked[]> {
+  const p = await ImagePicker.requestCameraPermissionsAsync();
+  if (!p.granted) { toast('Autorise l\'appareil photo dans les réglages du téléphone.'); return []; }
+  const r = await ImagePicker.launchCameraAsync({ mediaTypes: video ? ['images', 'videos'] : ['images'], quality: 1, videoMaxDuration: 60 });
+  return r.canceled ? [] : convert(r.assets);
+}
+export async function pickDocs(): Promise<LocalFile[]> {
+  const r = await DocumentPicker.getDocumentAsync({ multiple: true, copyToCacheDirectory: true });
+  return r.canceled ? [] : r.assets.map((a) => ({ uri: a.uri, mime: a.mimeType ?? 'application/octet-stream', size: a.size ?? 1, name: a.name })).filter((f) => !tooBig(f.size));
+}
+/** Position envoyée une seule fois, à la demande. Rien n'est suivi ensuite. */
+export async function whereAmI(): Promise<{ lat: number; lng: number } | null> {
+  if (!(await Location.requestForegroundPermissionsAsync()).granted) { toast('Autorise la position dans les réglages du téléphone.'); return null; }
+  const { coords: x } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+  return { lat: Number(x.latitude.toFixed(5)), lng: Number(x.longitude.toFixed(5)) };
+}
+/** Télécharge un fichier privé puis ouvre le menu du téléphone : ouvrir, enregistrer, partager. */
+export async function openFile(path: string, name?: string | null, mime?: string) {
+  const dir = new Directory(Paths.cache, 'vynex'); if (!dir.exists) dir.create({ intermediates: true });
+  const f = new File(dir, (name || path.split('/').pop()!).replace(/[^\p{L}\p{N}._ -]/gu, '_')); if (f.exists) f.delete();
+  const got = await File.downloadFileAsync(await link('attachments', path), f);
+  await Sharing.shareAsync(got.uri, { mimeType: mime, dialogTitle: name ?? undefined });
+}

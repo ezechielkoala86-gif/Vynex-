@@ -1,0 +1,11 @@
+import { createNavigationContainerRef, useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-navigation/native-stack';
+
+export type Routes = {
+  Home: undefined; Chat: { id: string; draft?: string }; ConvInfo: { id: string }; NewChat: { group?: boolean } | undefined; Person: { id: string }; Requests: undefined; Qr: undefined; Notices: undefined;
+  StoryNew: undefined; StoryView: { user: string }; Community: { id: string }; CommunityNew: undefined; CommunityManage: { id: string };
+  Settings: { page: string }; EditProfile: undefined; Plans: undefined; Admin: undefined; Forward: { ids: string[]; from: string };
+};
+export type S<K extends keyof Routes> = NativeStackScreenProps<Routes, K>;
+export const nav = createNavigationContainerRef<Routes>();
+export const useNav = () => useNavigation<NativeStackNavigationProp<Routes>>();

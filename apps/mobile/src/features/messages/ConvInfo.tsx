@@ -1,0 +1,54 @@
+import { Camera, LogOut, PenLine, UserPlus } from 'lucide-react-native';
+import { useState } from 'react';
+import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { ok, reload, rpc, useLink, usePeople } from '../../core/db';
+import { attempt, confirm, sheet, toast } from '../../core/dialog';
+import type { S } from '../../core/nav';
+import { supabase } from '../../core/supabase';
+import { useTheme } from '../../core/theme';
+import { Button, Card, Empty, Field, Head, Item, Screen, Toggle, Txt } from '../../core/ui';
+import { useCalls } from '../calls/CallProvider';
+import { PersonRow, useFriends } from '../people/Picker';
+import { pickPhoto } from '../profile/photo';
+import { GroupAvatar } from './Chat';
+import { useConv, type Conv, type Msg } from './data';
+
+export function Shared({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['shared', id], queryFn: async () => ok(await supabase.from('messages').select('id, kind, payload').eq('conversation_id', id).eq('kind', 'image').is('deleted_at', null).order('created_at', { ascending: false }).limit(18)) as Pick<Msg, 'id' | 'kind' | 'payload'>[] });
+  if (!q.data?.length) return null;
+  return <><Head>Photos partagées</Head><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.data.map((m) => <Thumb key={m.id} path={m.payload.path} />)}</View></>;
+}
+const Thumb = ({ path }: { path?: string }) => { const c = useTheme(), q = useLink('attachments', path); return <View style={{ width: '31.8%', aspectRatio: 1, borderRadius: 13, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{q.data ? <Image source={{ uri: q.data }} style={{ width: '100%', height: '100%' }} accessibilityLabel="Photo partagée" /> : <ActivityIndicator />}</View>; };
+function Edit({ v, close }: { v: Conv; close: () => void }) {
+  const [t, setT] = useState(v.title ?? ''), [d, setD] = useState(v.description), [busy, setBusy] = useState(false);
+  return <><Field label="Nom" value={t} onChangeText={setT} maxLength={80} /><Field label="Description" value={d} onChangeText={setD} maxLength={500} multiline /><Button label="Enregistrer" busy={busy} disabled={!t.trim()} onPress={async () => { setBusy(true); const good = await attempt(async () => { ok(await supabase.from('conversations').update({ title: t.trim(), description: d.trim() }).eq('id', v.id).select('id').single()); await reload('conv', 'inbox'); }, 'Groupe modifié'); setBusy(false); if (good) close(); }} /></>;
+}
+/** Photo de groupe ou de communauté : rangée dans le dossier de la personne qui l'envoie. */
+export const setCover = (me: string, table: 'conversations' | 'communities', id: string) => attempt(async () => {
+  const u = await pickPhoto(); if (!u) return;
+  const path = `${me}/g-${Date.now()}.jpg`, up = await supabase.storage.from('avatars').upload(path, await (await fetch(u)).arrayBuffer(), { contentType: 'image/jpeg' }); if (up.error) throw up.error;
+  ok(await supabase.from(table).update({ avatar_path: path }).eq('id', id).select('id').single()); await reload('conv', 'inbox', 'community', 'communities'); toast('Photo enregistrée');
+});
+function Add({ v, close }: { v: Conv; close: () => void }) {
+  const q = useFriends(), [pick, setPick] = useState<string[]>([]), list = q.data?.filter((p) => !v.members.some((m) => m.user_id === p.id)) ?? [];
+  if (!list.length) return <Empty q={q} title="Aucun ami à ajouter" />;
+  return <>{list.map((p) => <PersonRow key={p.id} p={p} picked={pick.includes(p.id)} on={() => setPick((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : [...l, p.id]))} />)}<Button label="Ajouter" disabled={!pick.length} onPress={async () => { const good = await attempt(async () => { const a = await rpc<string[]>('add_members', { c: v.id, p_members: pick }); await reload('conv', 'inbox'); toast(a.length < pick.length ? 'Certaines personnes n\'acceptent pas d\'être ajoutées.' : 'Membres ajoutés'); }); if (good) close(); }} /></>;
+}
+export function ConvInfo({ navigation: n, route: { params: { id } } }: S<'ConvInfo'>) {
+  const c = useTheme(), { me } = useCalls(), q = useConv(id, me), v = q.data, people = usePeople(v?.members.map((m) => m.user_id) ?? []).data;
+  if (!v) return <Screen title="Groupe" onBack={() => n.goBack()}><Empty q={q} title="Groupe indisponible" /></Screen>;
+  const mine = v.members.find((m) => m.user_id === me)?.role, owner = mine === 'owner', admin = owner || mine === 'admin', set = (p: object) => attempt(async () => { ok(await supabase.from('conversations').update(p).eq('id', id).select('id').single()); await reload('conv'); });
+  const role = (u: string, r: string, done: string) => attempt(async () => { await rpc('set_member_role', { c: id, u, r }); await reload('conv'); }, done);
+  return (
+    <Screen title="Infos du groupe" onBack={() => n.goBack()} scroll>
+      <View style={{ alignItems: 'center', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel={admin ? 'Changer la photo du groupe' : 'Photo du groupe'} disabled={!admin} onPress={() => void setCover(me, 'conversations', id)}><GroupAvatar id={id} name={v.title ?? ''} path={v.avatar_path} size={110} />{admin && <View style={{ position: 'absolute', right: 0, bottom: 0, width: 38, height: 38, borderRadius: 19, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.bg }}><Camera size={17} color={c.onMain} /></View>}</Pressable><Txt bold style={{ fontSize: 22, lineHeight: 28 }}>{v.title ?? 'Groupe'}</Txt>{!!v.description && <Txt dim style={{ textAlign: 'center' }}>{v.description}</Txt>}</View>
+      <Card>{admin && <Item icon={PenLine} label="Modifier le nom et la description" on={() => sheet({ title: 'Modifier le groupe', body: (close) => <Edit v={v} close={close} /> })} />}{(admin || !v.only_admins_add) && <Item icon={UserPlus} label="Ajouter des membres" on={() => sheet({ title: 'Ajouter des membres', body: (close) => <Add v={v} close={close} /> })} />}</Card>
+      {admin && <><Head>Permissions</Head><Card><Toggle label="Seuls les administrateurs écrivent" value={v.only_admins_send} on={(x) => void set({ only_admins_send: x })} /><Toggle label="Seuls les administrateurs ajoutent" value={v.only_admins_add} on={(x) => void set({ only_admins_add: x })} /></Card></>}
+      <Shared id={id} />
+      <Head>{`${v.members.length} membre${v.members.length > 1 ? 's' : ''}`}</Head>
+      <Card>{[...v.members].sort((a, b) => 'owneradminmember'.indexOf(a.role) - 'owneradminmember'.indexOf(b.role)).map((m) => { const p = people?.get(m.user_id), label = m.role === 'owner' ? 'Propriétaire' : m.role === 'admin' ? 'Administrateur' : ''; return <PersonRow key={m.user_id} p={p ? { ...p, name: m.user_id === me ? `${p.name} (toi)` : p.name } : undefined} sub={label} on={m.user_id === me ? undefined : () => sheet({ title: p?.name, actions: [{ label: 'Voir le contact', on: () => n.navigate('Person', { id: m.user_id }) }, ...(owner ? [m.role === 'admin' ? { label: 'Retirer le rôle d\'administrateur', on: () => role(m.user_id, 'member', 'Rôle retiré') } : { label: 'Nommer administrateur', on: () => role(m.user_id, 'admin', 'Nouvel administrateur') }, { label: 'Retirer du groupe', danger: true, on: () => confirm(`Retirer ${p?.name} ?`, 'Cette personne ne verra plus les messages.', 'Retirer', () => role(m.user_id, 'removed', 'Membre retiré')) }] : [])] })} />; })}</Card>
+      <Card><Item icon={LogOut} label="Quitter le groupe" danger on={() => confirm('Quitter ce groupe ?', owner ? 'Un autre membre deviendra propriétaire.' : 'Tu ne recevras plus ses messages.', 'Quitter', () => attempt(async () => { await rpc('leave_conversation', { c: id }); await reload('inbox'); n.popToTop(); }, 'Tu as quitté le groupe'))} /></Card>
+    </Screen>
+  );
+}

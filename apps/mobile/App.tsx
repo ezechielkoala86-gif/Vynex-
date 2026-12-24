@@ -1,26 +1,45 @@
 import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
 import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
 import { useFonts } from '@expo-google-fonts/inter/useFonts';
-import { NavigationContainer } from '@react-navigation/native';
-import { focusManager, QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect } from 'react';
 import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { client } from './src/core/db';
+import { attempt, Dialogs } from './src/core/dialog';
+import { Live } from './src/core/Live';
+import { nav, type Routes } from './src/core/nav';
 import type { Profile } from './src/core/profiles';
 import { registerPush } from './src/core/push';
-import { useTheme } from './src/core/theme';
+import { usePrefs, useTheme } from './src/core/theme';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, NewPassword } from './src/features/auth/AuthScreens';
 import { useAuth } from './src/features/auth/store';
 import { CallOverlay } from './src/features/calls/CallOverlay';
 import { CallProvider } from './src/features/calls/CallProvider';
-import { Chat } from './src/features/home/Chat';
+import { Admin } from './src/features/admin/Admin';
+import { Community, CommunityManage, CommunityNew } from './src/features/communities/Communities';
 import { Home } from './src/features/home/Home';
+import { Chat } from './src/features/messages/Chat';
+import { ConvInfo } from './src/features/messages/ConvInfo';
+import { openDirect } from './src/features/messages/data';
+import { Forward, NewChat } from './src/features/messages/NewChat';
+import { Notices } from './src/features/messages/Notices';
+import { Requests } from './src/features/people/Contacts';
+import { Person } from './src/features/people/Person';
+import { Qr } from './src/features/people/Qr';
+import { EditProfile } from './src/features/profile/MyProfile';
+import { LockScreen } from './src/features/settings/lock';
+import { Plans } from './src/features/settings/Plans';
+import { Settings } from './src/features/settings/Settings';
+import { StoryNew, StoryView } from './src/features/stories/Stories';
 import { ProfileSetup } from './src/features/profile/ProfileSetup';
 
-const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 2 } } });
+const Stack = createNativeStackNavigator<Routes>();
 AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'));
 
 export default function App() {
@@ -44,7 +63,20 @@ function Gate() {
   return <Main key={id} me={id} />;
 }
 function Main({ me }: { me: string }) {
-  const [chat, setChat] = useState<{ p: Profile; draft?: string } | null>(null), open = useCallback((p: Profile, draft?: string) => setChat({ p, draft }), []);
+  const c = useTheme(), motion = usePrefs((s) => s.motion);
+  // Depuis un appel : ouvre la discussion privée avec cette personne
+  const open = useCallback((p: Profile, draft?: string) => { void attempt(async () => { const id = await openDirect(p.id); nav.navigate('Chat', { id, draft }); }); }, []);
   useEffect(() => { void registerPush(); }, []);
-  return <CallProvider me={me} onOpenChat={open}>{chat ? <Chat key={chat.p.id + (chat.draft ?? '')} {...chat} me={me} onBack={() => setChat(null)} /> : <Home me={me} onOpen={open} />}<CallOverlay /></CallProvider>;
+  return (
+    <CallProvider me={me} onOpenChat={open}>
+      <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none', animationDuration: 200 }}>
+          <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} />
+          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
+        </Stack.Navigator>
+      </NavigationContainer>
+      <Live me={me} /><Dialogs /><LockScreen /><CallOverlay />
+    </CallProvider>
+  );
 }

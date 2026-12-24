@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -67,7 +67,37 @@
           "photosPermission": "Vynex utilise tes photos pour ton profil et tes messages.",
           "cameraPermission": "Vynex utilise la caméra pour tes appels vidéo et tes photos."
         }
-      ]
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Vynex utilise l'appareil photo pour tes photos, tes appels vidéo et les QR codes.",
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Vynex envoie ta position seulement quand tu choisis de la partager.",
+          "isAndroidBackgroundLocationEnabled": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Vynex utilise ton visage pour déverrouiller l'app."
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "Vynex utilise le micro pour tes appels et tes messages vocaux.",
+          "enableBackgroundPlayback": false
+        }
+      ],
+      "expo-video",
+      "expo-sharing",
+      "expo-system-ui"
     ],
     "extra": {
       "eas": {

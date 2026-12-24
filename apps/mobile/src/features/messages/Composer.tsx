@@ -1,0 +1,63 @@
+import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
+import { BarChart3, Camera, FileText, Image as Img, MapPin, Mic, Plus, Send, Smile, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
+import { useEffect, useState } from 'react';
+import { Pressable, ScrollView, TextInput, View } from 'react-native';
+import { useQuery } from '@tanstack/react-query';
+import { attempt, sheet, toast } from '../../core/dialog';
+import { fetchFriends } from '../../core/profiles';
+import { useTheme } from '../../core/theme';
+import { Button, Empty, Field, Ico, Item, Txt } from '../../core/ui';
+import { Avatar, clock } from '../calls/ui';
+import { helpWrite } from '../ai/tools';
+import { preview, type Kind, type Msg, type Payload } from './data';
+import { pickDocs, pickMedia, takePhoto, whereAmI } from './media';
+import type { LocalFile } from './outbox';
+
+const EMO = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 🤔 😅 😢 😭 😡 😱 🥳 😴 🤗 🙄 😉 👍 👎 👏 🙏 💪 👋 🤝 👌 ✌️ 🤞 ❤️ 💔 💯 🔥 ✨ 🎉 🎂 🎁 🌹 ☀️ 🌙 ⭐ ⚽ 🏆 🎵 📸 🍲 🍚 🍗 🥭 ☕ 🥤 🚗 🏍️ ✈️ 🏠 💼 💰 📱 ✅'.split(' ');
+const STICK = '🐘 🦁 🐐 🐓 🦋 🌍 🥁 💃 🕺 👑 🤴 👸 🫶 🙌 💥 🚀 🎯 🏅'.split(' ');
+export type Send = (kind: Kind, body: string, payload?: Payload, file?: LocalFile) => void;
+
+function PollForm({ send, close }: { send: Send; close: () => void }) {
+  const [q, setQ] = useState(''), [o, setO] = useState(['', '']), list = o.map((x) => x.trim()).filter(Boolean);
+  return <><Field label="Question" value={q} onChangeText={setQ} maxLength={200} />{o.map((v, i) => <Field key={i} label={`Réponse ${i + 1}`} value={v} onChangeText={(t) => setO(o.map((x, j) => (j === i ? t : x)))} maxLength={80} />)}{o.length < 8 && <Button label="Ajouter une réponse" kind="soft" onPress={() => setO([...o, ''])} />}<Button label="Envoyer le sondage" disabled={!q.trim() || list.length < 2 || new Set(list).size < list.length} onPress={() => { send('poll', q.trim(), { options: list }); close(); }} /></>;
+}
+function ContactForm({ send, me, close }: { send: Send; me: string; close: () => void }) {
+  const q = useQuery({ queryKey: ['friends'], queryFn: () => fetchFriends(me) });
+  return q.data?.length ? <>{q.data.map((p) => <Pressable key={p.id} accessibilityRole="button" onPress={() => { send('contact', p.name, { user: p.id }); close(); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56 }}><Avatar p={p} size={42} /><Txt bold>{p.name}</Txt></Pressable>)}</> : <Empty q={q} title="Aucun ami à partager" />;
+}
+export function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context }: {
+  me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string;
+}) {
+  const c = useTheme(), [text, setText] = useState(draft ?? ''), [panel, setPanel] = useState<'' | 'emoji' | 'stick'>(''), [busy, setBusy] = useState(false);
+  const rec = useAudioRecorder(RecordingPresets.HIGH_QUALITY), st = useAudioRecorderState(rec, 200), [recording, setRecording] = useState(false);
+  useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
+  const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
+  const media = (f: () => Promise<{ kind: 'image' | 'video'; file: LocalFile }[]>) => void attempt(async () => { const l = await f(); l.forEach((x, i) => send(x.kind, i === 0 ? text.trim() : '', undefined, x.file)); if (l.length) setText(''); });
+  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorise le micro dans les réglages du téléphone.'); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
+  const stopRec = (keep: boolean) => attempt(async () => {
+    const d = (st.durationMillis ?? 0) / 1000; setRecording(false); await rec.stop(); await setAudioModeAsync({ allowsRecording: false });
+    if (!keep || !rec.uri) return; if (d < 0.8) return toast('Vocal trop court.');
+    send('voice', '', undefined, { uri: rec.uri, mime: 'audio/mp4', size: (await (await fetch(rec.uri)).arrayBuffer()).byteLength, name: 'vocal.m4a', duration: Math.round(d * 10) / 10 });
+  });
+  const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, sub?: string) => <Item key={label} icon={icon} label={label} sub={sub} on={() => { close(); on(); }} />; return <View>
+    {it(Img, 'Photos, vidéos et GIF', () => media(() => pickMedia()))}{it(Camera, 'Filmer ou photographier', () => media(() => takePhoto(true)))}{it(FileText, 'Document', () => void attempt(async () => (await pickDocs()).forEach((f) => send('file', '', undefined, f))), '50 Mo au maximum')}
+    {it(BarChart3, 'Sondage', () => sheet({ title: 'Nouveau sondage', body: (x) => <PollForm send={send} close={x} /> }))}{it(UserRound, 'Contact', () => sheet({ title: 'Partager un contact', body: (x) => <ContactForm send={send} me={me} close={x} /> }))}{it(MapPin, 'Ma position', () => void attempt(async () => { const p = await whereAmI(); if (p) send('location', '', p); }), 'Envoyée une seule fois, sans suivi')}</View>; } });
+  if (recording) return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}><Ico icon={Trash2} label="Supprimer le vocal" on={() => void stopRec(false)} color={c.danger} /><View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 }}><View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: c.danger }} /><Txt bold>{clock(Math.floor((st.durationMillis ?? 0) / 1000))}</Txt><Txt dim n={1}>Enregistrement…</Txt></View><Ico icon={Send} label="Envoyer le vocal" on={() => void stopRec(true)} color={c.onMain} bg={c.main} size={50} /></View>;
+  return (
+    <View style={{ borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg }}>
+      {(reply || edit) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, paddingTop: 8 }}><View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: c.main }} /><View style={{ flex: 1 }}><Txt bold style={{ fontSize: 14, color: c.main }}>{edit ? 'Modifier le message' : 'Répondre'}</Txt><Txt dim n={1} style={{ fontSize: 14 }}>{preview((edit ?? reply)!.kind, (edit ?? reply)!.body)}</Txt></View><Ico icon={X} label="Annuler" on={() => { if (edit) { setText(''); clearEdit(); } else clearReply(); }} size={40} color={c.dim} bg="transparent" /></View>}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6, padding: 10 }}>
+        <Ico icon={Plus} label="Ajouter" on={plus} size={48} off={!!edit} />
+        <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: c.bg2, borderRadius: 25 }}>
+          <TextInput accessibilityLabel="Message" value={text} onChangeText={(t) => { setText(t); if (t) onType(); }} placeholder="Votre message…" placeholderTextColor={c.dim} multiline maxLength={4000} style={{ flex: 1, minHeight: 48, maxHeight: 130, paddingLeft: 17, paddingVertical: 12, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />
+          <Ico icon={Smile} label="Émojis et autocollants" on={() => setPanel(panel ? '' : 'emoji')} size={46} bg="transparent" color={panel ? c.main : c.dim} />
+          {!text && <Ico icon={Camera} label="Appareil photo" on={() => media(() => takePhoto())} size={46} bg="transparent" color={c.dim} />}
+          {!!text.trim() && !edit && <Ico icon={Sparkles} label="Demander à Vynex AI" on={() => helpWrite(text.trim(), setText, context)} size={46} bg="transparent" color={c.dim} />}
+        </View>
+        {text.trim() || edit ? <Ico icon={Send} label="Envoyer" on={() => void go()} color={c.onMain} bg={c.main} size={48} /> : <Ico icon={Mic} label="Enregistrer un vocal" on={() => void startRec()} color={c.onMain} bg={c.main} size={48} />}
+      </View>
+      {!!panel && <View style={{ height: 228 }}><View style={{ flexDirection: 'row', gap: 8, paddingHorizontal: 14, paddingBottom: 6 }}>{([['emoji', 'Émojis'], ['stick', 'Autocollants']] as const).map(([k, t]) => <Pressable key={k} accessibilityRole="tab" accessibilityState={{ selected: panel === k }} onPress={() => setPanel(k)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: panel === k ? c.bg2 : 'transparent' }}><Txt bold style={{ fontSize: 14, color: panel === k ? c.text : c.dim }}>{t}</Txt></Pressable>)}</View>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8 }}>{(panel === 'emoji' ? EMO : STICK).map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={e} onPress={() => (panel === 'emoji' ? setText((t) => t + e) : send('sticker', e))} style={{ width: panel === 'emoji' ? '12.5%' : '16.66%', height: panel === 'emoji' ? 46 : 62, alignItems: 'center', justifyContent: 'center' }}><Txt style={{ fontSize: panel === 'emoji' ? 26 : 40, lineHeight: panel === 'emoji' ? 34 : 50 }}>{e}</Txt></Pressable>)}</ScrollView></View>}
+    </View>
+  );
+}

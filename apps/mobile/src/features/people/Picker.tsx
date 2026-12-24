@@ -1,0 +1,19 @@
+import { useQuery } from '@tanstack/react-query';
+import { Check } from 'lucide-react-native';
+import { useState } from 'react';
+import { FlatList, Pressable, View } from 'react-native';
+import { fetchFriends, isOnline, type Profile } from '../../core/profiles';
+import { useTheme } from '../../core/theme';
+import { Empty, SearchBar, Txt } from '../../core/ui';
+import { useCalls } from '../calls/CallProvider';
+import { Avatar } from '../calls/ui';
+
+export const useFriends = () => { const { me } = useCalls(); return useQuery({ queryKey: ['friends'], queryFn: () => fetchFriends(me) }); };
+export function PersonRow({ p, sub, on, right, picked }: { p?: Profile; sub?: string; on?: () => void; right?: React.ReactNode; picked?: boolean }) {
+  const c = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected: picked }} disabled={!on} onPress={on} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, paddingVertical: 9, minHeight: 68, opacity: pressed ? 0.65 : 1 })}><Avatar p={p} size={50} online={isOnline(p)} /><View style={{ flex: 1 }}><Txt bold n={1}>{p?.name || 'Utilisateur'}</Txt>{!!sub && <Txt dim n={1} style={{ fontSize: 14 }}>{sub}</Txt>}</View>{right}{picked !== undefined && <View style={{ width: 28, height: 28, borderRadius: 14, borderWidth: picked ? 0 : 2, borderColor: c.dim, backgroundColor: picked ? c.main : 'transparent', alignItems: 'center', justifyContent: 'center' }}>{picked && <Check size={17} color={c.onMain} strokeWidth={3} />}</View>}</Pressable>;
+}
+export function FriendList({ picked, onPick, skip, header, empty }: { picked?: string[]; onPick: (p: Profile) => void; skip?: string[]; header?: React.ReactElement; empty?: { label: string; on: () => void } }) {
+  const q = useFriends(), [t, setT] = useState(''), data = (q.data ?? []).filter((p) => !skip?.includes(p.id) && `${p.name} ${p.username}`.toLowerCase().includes(t.trim().toLowerCase()));
+  return <><SearchBar value={t} on={setT} placeholder="Rechercher un ami" /><FlatList data={data} keyExtractor={(p) => p.id} keyboardShouldPersistTaps="handled" ListHeaderComponent={header} contentContainerStyle={{ paddingVertical: 10 }} renderItem={({ item: p }) => <PersonRow p={p} sub={p.username ? `@${p.username}` : ''} on={() => onPick(p)} picked={picked ? picked.includes(p.id) : undefined} />} ListEmptyComponent={<Empty q={q} title={t ? 'Aucun ami trouvé' : 'Aucun ami pour le moment'} text={t ? undefined : 'Ajoute d\'abord des amis depuis Contacts.'} action={t ? undefined : empty} />} /></>;
+}

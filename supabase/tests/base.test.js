@@ -27,7 +27,8 @@ before(async () => {
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner_id text); alter table storage.objects enable row level security;
     create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
-    grant all on storage.objects to authenticated; create publication supabase_realtime;
+    grant all on storage.objects to authenticated; create publication supabase_realtime; create schema realtime; grant usage on schema realtime to authenticated;
+    create table realtime.messages (id bigserial, topic text); alter table realtime.messages enable row level security; create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
     alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;`);
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
   for (const [i, u] of [A, B, C, D, M].entries()) await root('insert into auth.users (id, email) values ($1, $2)', [u, `u${i}@test.bf`]);
@@ -153,6 +154,24 @@ test('numéro : jamais affiché sans vérification, jamais modifiable à la main
   const N = '00000000-0000-0000-0000-000000000009'; await root("insert into auth.users (id, phone, phone_confirmed_at) values ($1, '22671000000', now())", [N]);
   assert.equal((await root('select phone from profiles where id = $1', [N]))[0].phone, '+22671000000'); await root('delete from auth.users where id = $1', [N]);
   await as(D, "update profiles set bio = 'ok' where id = auth.uid()");
+});
+test('fichier, sondage, épingle et durée : réservés aux membres', async () => {
+  const c = await val(B, 'select open_direct($1)', [A]), m = uuid(), path = `${c}/${B}/${m}.jpg`;
+  await as(B, "select send_file($1, $2, 'image', $3, 'image/jpeg', 1200)", [m, c, path]);
+  assert.equal((await as(A, 'select * from attachments where path = $1', [path])).length, 1); assert.equal((await as(C, 'select * from attachments where path = $1', [path])).length, 0);
+  await no(as(B, "select send_file($1, $2, 'image', $3, 'image/jpeg', 1200)", [uuid(), c, `${c}/${A}/x.jpg`]));
+  await no(as(C, "select send_file($1, $2, 'image', $3, 'image/jpeg', 1200)", [uuid(), c, `${c}/${C}/x.jpg`]));
+  const p = uuid(); await as(A, "select send_message($1, $2, 'Où manger ?', 'poll', '{\"options\":[\"Riz\",\"Tô\"]}')", [p, c]);
+  await as(B, 'select vote_poll($1, 1)', [p]); await as(B, 'select vote_poll($1, 0)', [p]); assert.deepEqual((await as(A, 'select user_id, choice from poll_votes where message_id = $1', [p])), [{ user_id: B, choice: 0 }]);
+  await no(as(C, 'select vote_poll($1, 0)', [p])); await no(as(B, 'select vote_poll($1, 2)', [p])); assert.equal((await as(C, 'select * from poll_votes')).length, 0);
+  await as(A, 'select pin_message($1, true)', [p]); await no(as(C, 'select pin_message($1, false)', [p])); await as(A, 'select set_ttl($1, 86400)', [c]); await no(as(C, 'select set_ttl($1, 60)', [c]));
+  const [row] = (await as(A, 'select * from inbox()')).filter((x) => x.id === c); assert.equal(row.last_id, p); assert.equal(row.last_state, 'sent'); assert.equal(row.ttl_seconds, 86400); assert.equal(row.other_id, B);
+});
+test('administration : chiffres réservés, suspension journalisée', async () => {
+  await no(as(B, 'select admin_stats()'), /réservé/); await no(as(B, 'select admin_suspend($1, 3)', [A]), /réservé/);
+  const st = await val(C, 'select admin_stats()'); assert.ok(st.comptes >= 4);
+  await as(C, 'select admin_suspend($1, 2)', [B]); assert.equal((await root('select suspended_until > now() s from accounts_private where user_id = $1', [B]))[0].s, true); await as(C, 'select admin_suspend($1, 0)', [B]);
+  await as(B, 'insert into blocked_users (blocker_id, blocked_id) values (auth.uid(), $1)', [C]); assert.equal((await as(B, 'select * from blocked_people()'))[0].username, 'chantal'); await as(B, 'delete from blocked_users where blocked_id = $1', [C]);
 });
 test('fonctions internes hors de portée de l\'API', async () => {
   const pub = (await root("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')")).map((x) => x.proname);

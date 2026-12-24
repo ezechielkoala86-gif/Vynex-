@@ -18,7 +18,8 @@ export function T({ style, w = 400, ...p }: { style?: StyleProp<TextStyle>; w?: 
   return <Text {...p} style={[{ color: '#fff', fontSize: 16, fontFamily: w === 600 ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style]} />;
 }
 
-export function Avatar({ p, size = 128 }: { p?: Partial<Profile>; size?: number }) {
+export function Avatar({ p, size = 128, online }: { p?: Partial<Profile>; size?: number; online?: boolean }) {
+  if (online) return <View><Avatar p={p} size={size} /><View accessibilityLabel="En ligne" style={{ position: 'absolute', right: 0, bottom: 0, width: Math.max(12, size * 0.25), height: Math.max(12, size * 0.25), borderRadius: size, backgroundColor: C.green, borderWidth: 2, borderColor: '#fff' }} /></View>;
   const [bg, fg] = tint(p?.id ?? '');
   const letters = (p?.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: bg };

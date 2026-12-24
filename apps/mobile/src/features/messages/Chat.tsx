@@ -1,0 +1,132 @@
+import { useFocusEffect } from '@react-navigation/native';
+import { setStringAsync } from 'expo-clipboard';
+import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, Pin, Video } from 'lucide-react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { client, reload, rpc, useLink, usePeople } from '../../core/db';
+import { attempt, confirm, sheet, toast } from '../../core/dialog';
+import type { S } from '../../core/nav';
+import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
+import { supabase } from '../../core/supabase';
+import { useTheme } from '../../core/theme';
+import { Empty, Ico, SearchBar, Txt } from '../../core/ui';
+import { showAi, transcribe, translate, withChat } from '../ai/tools';
+import { ask1, PROMPTS } from '../ai/api';
+import { useCalls } from '../calls/CallProvider';
+import { Avatar } from '../calls/ui';
+import { usePerms } from '../communities/data';
+import { block, report } from '../people/actions';
+import { Composer, type Send } from './Composer';
+import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg } from './data';
+import { retry, useOutbox, type Out } from './outbox';
+import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
+
+/** Discussion ouverte : pas de notification pour elle. */
+export const opened: { id: string | null } = { id: null };
+type Shown = Msg & { out?: Out };
+const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
+
+export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Chat'>) {
+  const c = useTheme(), { me, start } = useCalls(), conv = useConv(id, me), v = conv.data, inbox = useInbox(), row = inbox.data?.find((x) => x.id === id);
+  const msgs = useMessages(id, v?.cleared_at ?? null, !!v), out = useOutbox((s) => s.list), queue = useMemo(() => out.filter((x) => x.conv === id && x.me === me), [out, id, me]);
+  const server = useMemo(() => msgs.data?.pages.flat() ?? [], [msgs.data]), known = useMemo(() => new Set(server.map((m) => m.id)), [server]);
+  const all: Shown[] = useMemo(() => [...queue.filter((o) => !known.has(o.id)).map(asMsg).reverse(), ...server], [queue, known, server]);
+  const people = usePeople([...(v?.members.map((m) => m.user_id) ?? []), ...server.flatMap((m) => (m.sender_id ? [m.sender_id] : []))]).data, other = v?.type === 'direct' ? v.members.find((m) => m.user_id !== me)?.user_id : undefined, p = other ? people?.get(other) : undefined;
+  const title = titleOf(v, me, people), role = v?.members.find((m) => m.user_id === me)?.role, admin = role === 'owner' || role === 'admin', perms = usePerms(v?.channel?.community_id, me);
+  const [reply, setReply] = useState<Msg | null>(null), [edit, setEdit] = useState<Msg | null>(null), [view, setView] = useState<Shown | null>(null), [find, setFind] = useState<string | null>(null), [typing, setTyping] = useState<string[]>([]), [far, setFar] = useState(false), list = useRef<FlatList>(null);
+  const canWrite = !v ? false : v.type === 'direct' ? true : v.type === 'group' ? !v.only_admins_send || admin : perms.has(v.channel?.kind === 'announcement' ? 'announce' : 'send');
+
+  const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void supabase.rpc('mark_read', { c: id }).then(() => reload('inbox')); }, [id]);
+  useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') { seen(); void client.invalidateQueries({ queryKey: ['msgs', id] }); } }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
+  const newest = server[0]?.id; useEffect(() => { if (newest) seen(); }, [newest, seen]);
+
+  /* « Écrit… » sur un canal privé réservé aux membres */
+  const ch = useRef<ReturnType<typeof supabase.channel> | null>(null), last = useRef(0), who = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  useEffect(() => {
+    const x = supabase.channel(`conv:${id}`, { config: { private: true } }).on('broadcast', { event: 'typing' }, ({ payload }) => { const u = payload?.u as string; if (!u || u === me) return; clearTimeout(who.current.get(u)); who.current.set(u, setTimeout(() => { who.current.delete(u); setTyping([...who.current.keys()]); }, 4000)); setTyping([...who.current.keys()]); }).subscribe();
+    ch.current = x; return () => { ch.current = null; void supabase.removeChannel(x); who.current.forEach(clearTimeout); who.current.clear(); };
+  }, [id, me]);
+  const onType = async () => { if (Date.now() - last.current < 2500) return; last.current = Date.now(); if ((await typingAllowed(me)) && ch.current) void ch.current.send({ type: 'broadcast', event: 'typing', payload: { u: me } }); };
+
+  const send: Send = (kind, body, payload, file) => { useOutbox.getState().add({ me, conv: id, kind, body, payload, file, reply: reply?.id, ttl: v?.ttl_seconds }); setReply(null); list.current?.scrollToOffset({ offset: 0, animated: true }); };
+  const refresh = () => client.invalidateQueries({ queryKey: ['msgs', id] });
+  const act = (f: () => Promise<unknown>, done?: string) => attempt(async () => { await f(); await refresh(); }, done);
+  const context = () => server.filter((m) => !m.deleted_at && m.kind === 'text').slice(0, 60).reverse().map((m) => `${m.sender_id === me ? 'Moi' : people?.get(m.sender_id ?? '')?.name ?? 'Quelqu\'un'} : ${m.body}`).join('\n').slice(-14000);
+  const react = (m: Msg, emoji: string) => act(async () => { const old = m.message_reactions.find((r) => r.user_id === me)?.emoji, t = supabase.from('message_reactions'), r = old === emoji ? await t.delete().eq('message_id', m.id).eq('user_id', me) : old ? await t.update({ emoji }).eq('message_id', m.id).eq('user_id', me) : await t.insert({ message_id: m.id, user_id: me, emoji }); if (r.error) throw r.error; });
+
+  const menu = (m: Shown) => {
+    if (m.out) return sheet({ title: m.out.failed ? 'Message non envoyé' : 'En attente d\'envoi', text: m.out.failed ?? 'Il partira dès que la connexion reviendra.', actions: [{ label: 'Réessayer maintenant', on: () => retry(m.id) }, { label: 'Supprimer', danger: true, on: () => useOutbox.getState().drop(m.id) }] });
+    if (m.deleted_at) return;
+    const mine = m.sender_id === me, mod = v?.type === 'group' ? admin : perms.has('moderate'), canPin = v?.type === 'direct' || mod, fresh = Date.now() - Date.parse(m.created_at) < 9e5;
+    sheet({
+      body: (close) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>{['👍', '❤️', '😂', '😮', '😢', '🙏'].map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`Réagir ${e}`} onPress={() => { close(); void react(m, e); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: m.message_reactions.some((r) => r.user_id === me && r.emoji === e) ? c.main : c.bg2 }}><Txt style={{ fontSize: 25, lineHeight: 33 }}>{e}</Txt></Pressable>)}</View>,
+      actions: [
+        ...(canWrite ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
+        ...(m.kind !== 'poll' ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
+        ...(m.kind === 'text' ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
+        ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => act(() => rpc('pin_message', { m: m.id, pinned: !m.pinned_at })) }] : []),
+        ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
+        ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id) }] : []),
+        ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => act(() => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id }))) }] : []),
+      ],
+    });
+  };
+  const more = () => sheet({ title, actions: [
+    ...(v?.type === 'channel' ? [] : [{ label: v?.type === 'group' ? 'Infos du groupe' : 'Voir le contact', on: () => (other ? n.navigate('Person', { id: other }) : n.navigate('ConvInfo', { id })) }]),
+    { label: 'Rechercher', on: () => setFind('') }, { label: 'Résumer avec Vynex AI', on: () => withChat('Résumé', PROMPTS.summary, context) },
+    ...(v && v.type !== 'channel' ? [
+      ...(v.type === 'direct' || admin ? [{ label: 'Messages temporaires', on: () => sheet({ title: 'Messages temporaires', text: 'Les prochains messages disparaîtront après ce délai, pour tout le monde.', actions: TTL.map(([s, l]) => ({ label: (v.ttl_seconds ?? 0) === s ? `${l} ✓` : l, on: () => attempt(async () => { await rpc('set_ttl', { c: id, seconds: s || null }); await reload('conv', 'inbox'); }, 'Enregistré') })) }) }] : []),
+      { label: row && isMuted(row) ? 'Réactiver les alertes' : 'Mettre en sourdine', on: () => attempt(() => setState(me, id, { muted_until: row && isMuted(row) ? null : '2099-01-01' })) },
+      { label: 'Vider la discussion pour moi', danger: true, on: () => confirm('Vider cette discussion ?', 'Les messages disparaissent chez toi seulement.', 'Vider', () => attempt(async () => { await setState(me, id, { cleared_at: new Date().toISOString() }); await reload('conv', 'msgs'); })) }] : []),
+    ...(p ? [{ label: 'Signaler', on: () => report('user', p.id) }, { label: 'Bloquer', danger: true, on: () => block(me, p.id, p.name, () => n.popToTop()) }] : [])] });
+  const found = find !== null && find.trim().length > 1 ? all.filter((m) => !m.deleted_at && m.body.toLowerCase().includes(find.trim().toLowerCase())) : null, data = found ?? all, pinned = server.find((m) => m.pinned_at && !m.deleted_at);
+  const calling = (video: boolean) => { const who2 = v!.members.filter((m) => m.user_id !== me).map((m) => people?.get(m.user_id)).filter(Boolean) as Profile[]; if (who2.length > 11) return toast('Un appel réunit 12 personnes au maximum.'); if (who2.length) start(who2, video); };
+  const status = typing.length ? (v?.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v?.type === 'direct' ? seenText(p) : v?.type === 'group' ? `${v.members.length} membre${v.members.length > 1 ? 's' : ''}` : v?.channel?.kind === 'announcement' ? 'Annonces' : v ? 'Salon' : '';
+  if (conv.isPending || conv.isError || !v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Tu n'en fais plus partie, ou elle a été supprimée." /></SafeAreaView>;
+  return (
+    <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 8, paddingVertical: 8, borderBottomWidth: 1, borderColor: c.line }}>
+          <Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} bg="transparent" size={42} />
+          <Pressable accessibilityRole="button" accessibilityLabel={`Infos, ${title}`} disabled={v.type === 'channel'} onPress={() => (other ? n.navigate('Person', { id: other }) : n.navigate('ConvInfo', { id }))} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>{p ? <Avatar p={p} size={44} online={isOnline(p)} /> : <GroupAvatar id={id} name={title} path={v.avatar_path} size={44} />}<View style={{ flex: 1 }}><Txt bold n={1}>{title}</Txt>{!!status && <Txt n={1} style={{ fontSize: 13, color: typing.length || isOnline(p) ? c.ok : c.dim }}>{status}</Txt>}</View></Pressable>
+          {v.type !== 'channel' && <><Ico icon={Phone} label="Appel audio" on={() => calling(false)} bg="transparent" size={42} /><Ico icon={Video} label="Appel vidéo" on={() => calling(true)} bg="transparent" size={42} /></>}<Ico icon={EllipsisVertical} label="Plus d'options" on={more} bg="transparent" size={42} />
+        </View>
+        {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
+        {pinned && find === null && <Pressable accessibilityRole="button" accessibilityLabel="Message épinglé" onPress={() => { const i = all.findIndex((m) => m.id === pinned.id); if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5 }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 44, backgroundColor: c.bg2 }}><Pin size={16} color={c.main} /><Txt n={1} style={{ flex: 1, fontSize: 14 }}>{preview(pinned.kind, pinned.body)}</Txt></Pressable>}
+        <View style={{ flex: 1, backgroundColor: c.wall }}>
+          {msgs.isPending ? <ActivityIndicator style={{ flex: 1 }} /> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? (
+            <FlatList ref={list} inverted data={data} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12, gap: 6 }} keyboardShouldPersistTaps="handled" onEndReachedThreshold={0.4} onEndReached={() => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }} onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > 500)} scrollEventThrottle={120} onScrollToIndexFailed={(i) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index })} ListFooterComponent={msgs.isFetchingNextPage ? <ActivityIndicator style={{ margin: 14 }} /> : undefined}
+              renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at); return <>{/* liste inversée : le jour s'affiche au-dessus */}<View style={{ gap: 6 }}>{day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{dayName(m.created_at)}</Txt></View>}<Bubble m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined} quoteName={(q) => (q.sender_id === me ? 'Toi' : people?.get(q.sender_id ?? '')?.name ?? 'Utilisateur')} onMenu={() => menu(m)} onView={() => setView(m)} onReact={(e) => void react(m, e)} /></View></>; }} />
+          ) : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : 'Écris le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
+          {far && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg} /></View>}
+        </View>
+        {canWrite ? <Composer key={id} me={me} conv={id} send={send} onType={() => void onType()} reply={reply} clearReply={() => setReply(null)} edit={edit} clearEdit={() => setEdit(null)} draft={draft} context={context} saveEdit={(t) => act(() => rpc('edit_message', { m: edit!.id, p_body: t })).then((good) => { if (good) setEdit(null); return good; })} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Tu peux lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
+      </KeyboardAvoidingView>
+      <Viewer m={view} uri={view?.out?.file?.uri} onClose={() => setView(null)} />
+    </SafeAreaView>
+  );
+}
+const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'], staleTime: 300_000, queryFn: async () => (await supabase.from('privacy_settings').select('typing').eq('user_id', me).single()).data?.typing !== false });
+export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: useLink('avatars', path).data ?? null }} size={size} />;
+
+function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m: Shown; me: string; name: string; quote?: Shown; quoteName: (q: Msg) => string; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
+  const c = useTheme(), mine = m.sender_id === me, fg = mine ? c.onMain : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at;
+  const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
+  if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
+  const meta = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: 2 }}>{!!m.pinned_at && <Pin size={11} color={big ? c.dim : fg} />}{!!m.expires_at && <Clock size={11} color={big ? c.dim : fg} />}<Txt style={{ color: big ? c.dim : fg, fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{(m.edited_at ? 'Modifié, ' : '') + hour(m.created_at)}</Txt>{mine && !m.deleted_at && <View accessibilityLabel={m.out ? (m.out.failed ? 'Échec d\'envoi' : 'En attente') : read ? 'Lu' : got ? 'Distribué' : 'Envoyé'}><S size={15} color={m.out?.failed ? c.danger : read ? (big ? c.main : c.isDark ? '#0A4FB8' : '#8FE3FF') : big ? c.dim : fg} strokeWidth={2.4} /></View>}</View>;
+  return (
+    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', alignItems: mine ? 'flex-end' : 'flex-start' }}>
+      {!!name && <Txt bold style={{ fontSize: 13, color: c.main, marginLeft: 12, marginBottom: 2 }}>{name}</Txt>}
+      <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 20, borderBottomRightRadius: mine ? 6 : 20, borderBottomLeftRadius: mine ? 20 : 6, paddingHorizontal: big ? 0 : media ? 5 : 14, paddingVertical: big ? 0 : media ? 5 : 9, backgroundColor: big ? 'transparent' : mine ? c.main : c.bg2, borderWidth: !mine && !big ? 1 : 0, borderColor: c.line, opacity: m.out && !m.out.failed ? 0.75 : 1 }}>
+        {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
+        {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName(quote)}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
+        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? <Place m={m} fg={fg} /> : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
+        {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
+        <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>
+      </Pressable>
+      {!!groups.length && <View style={{ flexDirection: 'row', gap: 4, marginTop: -7, marginHorizontal: 10 }}>{groups.map(([e, k]) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${e}, ${k}`} onPress={() => onReact(e)} style={{ flexDirection: 'row', backgroundColor: c.bg, borderRadius: 13, borderWidth: 1, borderColor: c.line, paddingHorizontal: 7, minHeight: 26, alignItems: 'center' }}><Txt style={{ fontSize: 14, lineHeight: 20 }}>{k > 1 ? `${e} ${k}` : e}</Txt></Pressable>)}</View>}
+      {!!m.out?.failed && <Txt style={{ color: c.danger, fontSize: 13 }}>{`${m.out.failed} Touche pour réessayer.`}</Txt>}
+    </View>
+  );
+}

@@ -4,9 +4,9 @@ import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { supabase } from './supabase';
 
-// App ouverte : l'écran d'appel s'affiche déjà, donc pas de bannière en double
+// App ouverte : bannière pour les messages. Pour un appel, l'écran d'appel s'affiche déjà.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({ shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: false, shouldShowList: false }),
+  handleNotification: async (n) => { const show = n.request.content.data?.kind === 'message'; return { shouldPlaySound: false, shouldSetBadge: false, shouldShowBanner: show, shouldShowList: show }; },
 });
 
 let current = '';
@@ -18,6 +18,8 @@ export async function unregisterPush() {
 
 export async function registerPush() {
   try {
+    // Le son des messages est joué par l'app, selon les réglages
+    if (Platform.OS === 'android') await Notifications.setNotificationChannelAsync('messages', { name: 'Messages', importance: Notifications.AndroidImportance.HIGH, sound: null });
     if (Platform.OS === 'android')
       await Notifications.setNotificationChannelAsync('appels', {
         name: 'Appels entrants', importance: Notifications.AndroidImportance.MAX, sound: 'sonnerie.wav',

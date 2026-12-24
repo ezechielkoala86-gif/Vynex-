@@ -24,8 +24,8 @@ jobs:
         with: { distribution: temurin, java-version: 17 }
       - run: npm ci
       - run: npm run verif && npm test
-      # Valeurs publiques seulement. Sans serveur en ligne, l'adresse de l'API reste vide et l'app le signale.
-      - run: grep '^EXPO_PUBLIC_SUPABASE' .env.example > .env
+      # Valeurs publiques seulement.
+      - run: grep '^EXPO_PUBLIC_' .env.example > .env
       - run: npx expo prebuild --platform android --no-install
         env: { CI: 1 }
       - run: |

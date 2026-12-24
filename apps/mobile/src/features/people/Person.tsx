@@ -1,0 +1,41 @@
+import { useQuery } from '@tanstack/react-query';
+import { Ban, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from 'lucide-react-native';
+import { Image, Pressable, View } from 'react-native';
+import type { LucideIcon } from 'lucide-react-native';
+import { ok, useLink, usePeople } from '../../core/db';
+import { attempt } from '../../core/dialog';
+import { useNav, type S } from '../../core/nav';
+import { isOnline, seenText, type Profile } from '../../core/profiles';
+import { supabase } from '../../core/supabase';
+import { useTheme } from '../../core/theme';
+import { Button, Card, Empty, Head, Item, Screen, Txt } from '../../core/ui';
+import { useCalls } from '../calls/CallProvider';
+import { Avatar, tint } from '../calls/ui';
+import { Shared } from '../messages/ConvInfo';
+import { openDirect, useInbox } from '../messages/data';
+import { addFriend, answer, block, cancelAsk, report, unfriend } from './actions';
+import { useRequests } from './Contacts';
+
+export function Banner({ p, children }: { p?: Profile; children?: React.ReactNode }) {
+  const c = useTheme(), q = useLink('avatars', p?.cover_path);
+  return <View style={{ alignItems: 'center', gap: 4 }}><View style={{ alignSelf: 'stretch', height: 130, borderRadius: 24, overflow: 'hidden', backgroundColor: tint(p?.id ?? '')[0] }}>{q.data && <Image source={{ uri: q.data }} style={{ width: '100%', height: '100%' }} accessibilityLabel="Photo de couverture" />}</View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Avatar p={p} size={110} online={isOnline(p)} /></View><Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center' }}>{p?.name ?? ''}</Txt>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
+}
+const Big = ({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" onPress={on} style={({ pressed }) => ({ flex: 1, minHeight: 74, borderRadius: 20, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}><I size={23} color={c.main} /><Txt style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
+export function Person({ route: { params: { id } } }: S<'Person'>) {
+  const c = useTheme(), n = useNav(), { me, start } = useCalls(), q = usePeople([id]), p = q.data?.get(id), asks = useRequests().data, inbox = useInbox().data, direct = inbox?.find((r) => r.other_id === id)?.id, got = asks?.received.some((x) => x.id === id), sent = asks?.sent.some((x) => x.id === id);
+  const groups = useQuery({ queryKey: ['common', id], queryFn: async () => ok(await supabase.from('conversation_members').select('conversations!inner(id, title, type)').eq('user_id', id).eq('conversations.type', 'group')) as unknown as { conversations: { id: string; title: string } }[] }).data;
+  if (!p || !p.username) return <Screen title="Contact" onBack={() => n.goBack()}><Empty q={q} title="Personne indisponible" text="Ce compte n'existe plus, ou vous vous êtes bloqués." /></Screen>;
+  const chat = () => attempt(async () => n.navigate('Chat', { id: await openDirect(id) }));
+  return (
+    <Screen title="Contact" onBack={() => n.goBack()} scroll>
+      <Banner p={p}>{!!seenText(p) && <Txt dim style={{ fontSize: 14 }}>{seenText(p)}</Txt>}</Banner>
+      {id !== me && <><View style={{ flexDirection: 'row', gap: 10 }}><Big icon={MessageCircle} label="Message" on={() => void chat()} /><Big icon={Phone} label="Audio" on={() => start([p], false)} /><Big icon={Video} label="Vidéo" on={() => start([p], true)} /></View>
+        {got ? <View style={{ flexDirection: 'row', gap: 10 }}><Button label="Accepter en ami" style={{ flex: 1 }} onPress={() => void answer(id, true)} /><Button label="Refuser" kind="soft" onPress={() => void answer(id, false)} /></View> : sent ? <Button label="Annuler ma demande d'ami" kind="soft" onPress={() => void cancelAsk(id)} /> : !p.is_friend && <Button label="Ajouter en ami" icon={<UserPlus size={20} color={c.onMain} />} onPress={() => void addFriend(id)} />}</>}
+      {!!p.bio && <><Head>Biographie</Head><Card style={{ padding: 16 }}><Txt>{p.bio}</Txt></Card></>}
+      {!!p.phone && <><Head>Téléphone vérifié</Head><Card style={{ padding: 16 }}><Txt>{p.phone}</Txt></Card></>}
+      {direct && <Shared id={direct} />}
+      {!!groups?.length && id !== me && <><Head>Groupes en commun</Head><Card>{groups.map((g) => <Item key={g.conversations.id} label={g.conversations.title} on={() => n.navigate('Chat', { id: g.conversations.id })} />)}</Card></>}
+      {id !== me && <Card>{p.is_friend && <Item icon={UserMinus} label="Retirer de mes amis" danger on={() => unfriend(id, p.name)} />}<Item icon={Flag} label="Signaler" danger on={() => report('user', id)} /><Item icon={Ban} label="Bloquer" danger on={() => block(me, id, p.name, () => n.popToTop())} /></Card>}
+    </Screen>
+  );
+}

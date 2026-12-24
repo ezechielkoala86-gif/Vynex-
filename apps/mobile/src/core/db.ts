@@ -1,0 +1,23 @@
+import { QueryClient, useQuery } from '@tanstack/react-query';
+import { fetchProfiles, type Profile } from './profiles';
+import { supabase } from './supabase';
+
+export const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 2 } } });
+export const reload = (...keys: string[]) => Promise.all(keys.map((k) => client.invalidateQueries({ queryKey: [k] })));
+/** Appelle une fonction de la base et lève son erreur. */
+export async function rpc<T = unknown>(fn: string, args?: object): Promise<T> { const { data, error } = await supabase.rpc(fn, args); if (error) throw error; return data as T; }
+export function ok<T>(r: { data: T; error: unknown }): NonNullable<T> { if (r.error) throw r.error; return r.data as NonNullable<T>; }
+
+const links = new Map<string, { url: string; until: number }>();
+/** Lien temporaire vers un fichier privé, gardé en mémoire moins d'une heure. */
+export async function link(bucket: 'attachments' | 'stories' | 'avatars', path: string): Promise<string> {
+  const k = bucket + path, old = links.get(k);
+  if (old && old.until > Date.now()) return old.url;
+  const url = ok(await supabase.storage.from(bucket).createSignedUrl(path, 3600)).signedUrl;
+  links.set(k, { url, until: Date.now() + 3_000_000 });
+  return url;
+}
+export const useLink = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['link', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: () => link(bucket, path!) });
+/** Profils demandés par plusieurs écrans : une entrée par personne. */
+export const usePeople = (ids: string[]) => { const list = [...new Set(ids.filter(Boolean))].sort(); return useQuery({ queryKey: ['people', list.join()], enabled: !!list.length, staleTime: 60_000, placeholderData: (x) => x, queryFn: () => fetchProfiles(list) }); };
+export const usePerson = (id?: string | null): Profile | undefined => usePeople(id ? [id] : []).data?.get(id ?? '');
