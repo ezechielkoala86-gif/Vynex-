@@ -1,0 +1,29 @@
+{
+  "name": "vynex-api",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsc && node --env-file=.env --watch dist/main.js",
+    "build": "tsc",
+    "start": "node dist/main.js",
+    "test": "tsc && node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@nestjs/common": "^12.7.6",
+    "@nestjs/core": "^12.7.6",
+    "@nestjs/platform-express": "^12.7.6",
+    "@nestjs/throttler": "^6.8.0",
+    "@supabase/supabase-js": "^2.121.0",
+    "helmet": "^9.0.0",
+    "livekit-server-sdk": "^2.21.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.6.12",
+    "typescript": "5.9"
+  }
+}

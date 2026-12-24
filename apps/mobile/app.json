@@ -1,0 +1,78 @@
+{
+  "expo": {
+    "name": "Vynex",
+    "slug": "vynex",
+    "scheme": "vynex",
+    "version": "1.0.0",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.vynex.app",
+      "supportsTablet": true,
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio",
+          "voip"
+        ]
+      },
+      "usesAppleSignIn": true
+    },
+    "android": {
+      "package": "com.vynex.app",
+      "googleServicesFile": "./google-services.json",
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.RECORD_AUDIO",
+        "android.permission.MODIFY_AUDIO_SETTINGS",
+        "android.permission.BLUETOOTH_CONNECT",
+        "android.permission.VIBRATE",
+        "android.permission.POST_NOTIFICATIONS",
+        "android.permission.FOREGROUND_SERVICE",
+        "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
+      ]
+    },
+    "plugins": [
+      "expo-dev-client",
+      [
+        "@livekit/react-native-expo-plugin",
+        {
+          "android": {
+            "audioType": "communication",
+            "enableScreenShareService": true
+          }
+        }
+      ],
+      [
+        "@config-plugins/react-native-webrtc",
+        {
+          "cameraPermission": "Vynex utilise la caméra pour tes appels vidéo.",
+          "microphonePermission": "Vynex utilise le micro pour tes appels."
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sonnerie.wav"
+          ],
+          "defaultChannel": "appels"
+        }
+      ],
+      "expo-secure-store",
+      "expo-apple-authentication",
+      "expo-web-browser",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Vynex utilise tes photos pour ton profil et tes messages.",
+          "cameraPermission": "Vynex utilise la caméra pour tes appels vidéo et tes photos."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "A_REMPLACER"
+      }
+    }
+  }
+}

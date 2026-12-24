@@ -1,0 +1,156 @@
+// Rejoue toutes les migrations dans un vrai PostgreSQL, puis attaque la base avec plusieurs comptes.
+import { PGlite } from '@electric-sql/pglite';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { before, test } from 'node:test';
+
+const dir = new URL('../migrations/', import.meta.url), db = new PGlite();
+const [A, B, C, D, M] = [1, 2, 3, 4, 5].map((i) => `00000000-0000-0000-0000-00000000000${i}`);
+let n = 0;
+const uuid = () => `10000000-0000-0000-0000-${String(++n).padStart(12, '0')}`;
+async function as(u, sql, p = []) {
+  await db.exec(`set role ${u ? 'authenticated' : 'anon'}; select set_config('my.uid', '${u ?? ''}', false)`);
+  try { return (await db.query(sql, p)).rows; } finally { await db.exec('reset role'); }
+}
+const root = async (sql, p = []) => (await db.query(sql, p)).rows;
+const no = (p, re) => assert.rejects(p, re ?? /refus|permission|policy|impossible|n'accepte pas|réservé/i);
+const val = async (u, sql, p) => Object.values((await as(u, sql, p))[0])[0];
+const send = (u, conv, body, id = uuid()) => as(u, 'select * from send_message($1, $2, $3)', [id, conv, body]);
+const friends = async (x, y) => { await as(x, 'select send_friend_request($1)', [y]); await as(y, 'select answer_friend_request($1, true)', [x]); };
+
+before(async () => {
+  // Ce que Supabase fournit déjà
+  await db.exec(`create role anon; create role authenticated; create role service_role;
+    create schema auth; create schema storage; grant usage on schema auth, storage, public to anon, authenticated, service_role;
+    create table auth.users (id uuid primary key, email text, raw_user_meta_data jsonb default '{}');
+    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('my.uid', true), '')::uuid $$;
+    create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
+    create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner_id text); alter table storage.objects enable row level security;
+    create function storage.foldername(name text) returns text[] language sql as $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+    grant all on storage.objects to authenticated; create publication supabase_realtime;
+    alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;`);
+  for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
+  for (const [i, u] of [A, B, C, D, M].entries()) await root('insert into auth.users (id, email) values ($1, $2)', [u, `u${i}@test.bf`]);
+  for (const [u, name, birth] of [[A, 'awa', '1995-01-01'], [B, 'bintou', '1990-05-05'], [C, 'chantal', '1988-03-03'], [M, 'mariam', `${new Date().getFullYear() - 15}-01-01`]])
+    await as(u, 'select complete_onboarding($1, $2, $3)', [name + ' test', name, birth]);
+});
+
+test('toutes les tables demandées existent et ont la RLS active', async () => {
+  const want = 'profiles user_settings privacy_settings friendships friend_requests blocked_users conversations conversation_members messages message_receipts message_reactions attachments stories story_views story_reactions calls call_participants communities community_members channels roles permissions notifications device_tokens subscriptions payments reports moderation_logs ai_conversations'.split(' ');
+  const rows = await root("select relname, relrowsecurity r from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'");
+  for (const t of want) assert.ok(rows.some((x) => x.relname === t), t + ' manque');
+  assert.deepEqual(rows.filter((x) => !x.r).map((x) => x.relname), []);
+});
+test('inscription : âge, identifiant unique et réservé', async () => {
+  await no(as(D, "select complete_onboarding('Dao', 'dao', (current_date - interval '12 years')::date)"), /13 ans/);
+  await no(as(D, "select complete_onboarding('Dao', 'AWA', '1990-01-01')"), /indisponible/);
+  await no(as(D, "select complete_onboarding('Dao', 'admin', '1990-01-01')"), /indisponible/);
+  await no(as(D, 'select open_direct($1)', [A]), /incomplet/);
+  await no(as(A, "select complete_onboarding('X y', 'autre', '1990-01-01')"), /déjà/);
+});
+test('visiteur non connecté : rien', async () => {
+  for (const t of ['profiles', 'messages', 'visible_profiles', 'reports']) await no(as(null, `select * from ${t}`));
+  await no(as(null, 'select open_direct($1)', [A]));
+  assert.equal((await as(null, 'select * from plans')).length, 3);
+});
+test('nul ne se donne un rôle, une offre ou un autre profil', async () => {
+  await no(as(A, "update accounts_private set role = 'admin'"));
+  await no(as(A, "insert into subscriptions (user_id, plan_id, provider, provider_ref, status, current_period_end) values ($1, 'premium', 'web', 'x', 'active', now() + interval '1 year')", [A]));
+  await no(as(A, "update profiles set username = 'vole'"));
+  await as(A, "update profiles set name = 'pirate' where id = $1", [B]);
+  assert.equal((await root('select name from profiles where id = $1', [B]))[0].name, 'bintou test');
+  assert.equal((await as(A, 'select * from accounts_private')).length, 1);
+  await no(as(A, 'select use_ai_credit($1)', [A])); await no(as(A, 'select purge_expired_messages()'));
+});
+test('confidentialité : champs masqués puis visibles entre amis', async () => {
+  await as(A, "update profiles set phone = '+22670000000', bio = 'secret'"); await as(A, "update privacy_settings set bio = 'friends', phone = 'friends'");
+  const see = async (u) => (await as(u, 'select * from visible_profiles where id = $1', [A]))[0];
+  assert.equal((await see(B)).bio, null); assert.equal((await as(B, 'select * from profiles where id = $1', [A])).length, 0);
+  await friends(A, B);
+  assert.equal((await see(B)).bio, 'secret'); assert.equal((await see(B)).phone, '+22670000000'); assert.equal((await see(C)).phone, null);
+  await as(A, "update privacy_settings set bio = 'friends_except', excluded = array[$1]::uuid[]", [B]); assert.equal((await see(B)).bio, null);
+  await as(A, "update profiles set presence = 'invisible'"); assert.equal((await see(B)).presence, null); await as(A, "update profiles set presence = 'online'");
+});
+test('mineurs : introuvables par le nom, contact réservé aux amis', async () => {
+  await as(M, "update privacy_settings set messages = 'everyone', calls = 'everyone', photo = 'everyone'"); await as(M, "update profiles set avatar_path = 'x/y.jpg'");
+  assert.equal((await as(A, "select * from search_profiles('mariam t')")).length, 0); assert.equal((await as(A, "select * from search_profiles('mari')")).length, 0);
+  assert.equal((await as(A, "select * from search_profiles('@mariam')")).length, 1);
+  assert.equal((await as(A, 'select * from visible_profiles where id = $1', [M]))[0].avatar_path, null);
+  await no(as(A, 'select open_direct($1)', [M])); await no(as(A, 'select start_call(array[$1]::uuid[], true)', [M]));
+});
+test('message entre deux comptes : reçu, distribué, lu, sans doublon', async () => {
+  const c = await val(A, 'select open_direct($1)', [B]); assert.equal(await val(B, 'select open_direct($1)', [A]), c);
+  const id = uuid(); await send(A, c, 'Bonjour', id); await send(A, c, 'Bonjour', id);
+  assert.equal((await as(B, 'select * from messages')).length, 1); assert.equal(Number((await as(B, 'select * from my_conversations()'))[0].unread), 1);
+  await as(B, 'select mark_delivered($1)', [c]); assert.equal((await as(A, 'select * from message_receipts'))[0].read_at, null);
+  await as(B, 'select mark_read($1)', [c]); assert.ok((await as(A, 'select * from message_receipts'))[0].read_at); assert.equal(Number((await as(B, 'select * from my_conversations()'))[0].unread), 0);
+  await as(B, 'update privacy_settings set read_receipts = false'); await send(A, c, 'Encore'); await as(B, 'select mark_read($1)', [c]);
+  assert.equal((await as(A, 'select * from message_receipts where read_at is null')).length, 1);
+  assert.equal((await as(C, 'select * from messages')).length, 0); assert.equal((await as(C, 'select * from conversations')).length, 0); await no(send(C, c, 'intrus'));
+  await no(as(C, 'insert into messages (id, conversation_id, sender_id, body) values ($1, $2, $3, $4)', [uuid(), c, A, 'usurpation'])); await no(as(B, 'select edit_message($1, $2)', [id, 'modifié']));
+  await as(A, 'select edit_message($1, $2)', [id, 'Bonjour !']); await as(B, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '👍')", [id, B]);
+  await no(as(C, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '👍')", [id, C])); await as(A, 'select delete_message($1)', [id]);
+  assert.equal((await as(B, 'select body from messages where id = $1', [id]))[0].body, '');
+});
+test('blocage : plus de message, d\'appel ni de profil', async () => {
+  const c = await val(A, 'select open_direct($1)', [B]); await send(B, c, 'réponse');
+  await as(B, 'insert into blocked_users (blocker_id, blocked_id) values ($1, $2)', [B, A]);
+  await no(send(A, c, 'toc toc')); await no(as(A, 'select start_call(array[$1]::uuid[], false)', [B])); await no(as(A, 'select send_friend_request($1)', [B]));
+  assert.equal((await as(A, 'select * from visible_profiles where id = $1', [B])).length, 0); assert.equal((await as(A, 'select * from blocked_users')).length, 0);
+  await as(B, 'delete from blocked_users'); await friends(A, B);
+});
+test('anti-spam et messages temporaires', async () => {
+  await friends(A, C); const c = await val(C, 'select open_direct($1)', [A]);
+  await as(C, 'select send_message($1, $2, $3, p_ttl_seconds => 60)', [uuid(), c, 'éphémère']); await root("update messages set expires_at = now() - interval '1 second' where body = 'éphémère'");
+  assert.equal((await as(A, 'select * from messages where conversation_id = $1', [c])).length, 0); assert.equal((await root('select purge_expired_messages() n'))[0].n, 1);
+  for (let i = 0; i < 20; i++) await send(C, c, 'spam ' + i); await no(send(C, c, 'de trop'), /trop de messages/);
+});
+test('groupes : ajout selon la confidentialité, rôles, départ', async () => {
+  const g = await val(A, "select create_group('Famille', array[$1, $2, $3]::uuid[])", [B, C, M]);
+  assert.equal((await as(A, 'select * from conversation_members where conversation_id = $1', [g])).length, 3, 'Mariam ne doit pas être ajoutée');
+  await as(A, 'update conversations set only_admins_send = true where id = $1', [g]); await no(send(B, g, 'non')); await as(A, "select set_member_role($1, $2, 'admin')", [g, B]); await send(B, g, 'oui');
+  await no(as(C, "select set_member_role($1, $2, 'removed')", [g, B])); await as(C, "update conversations set title = 'piraté' where id = $1", [g]); assert.equal((await as(A, 'select title from conversations where id = $1', [g]))[0].title, 'Famille');
+  await as(A, 'select leave_conversation($1)', [g]); assert.equal((await as(B, "select user_id from conversation_members where conversation_id = $1 and role = 'owner'", [g]))[0].user_id, B);
+  assert.equal((await as(A, 'select * from messages where conversation_id = $1', [g])).length, 0);
+});
+test('appels : accepté, refusé, invité, intrus', async () => {
+  const k = await val(A, 'select start_call(array[$1]::uuid[], true)', [B]); await as(B, "select set_call_status($1, 'accepted')", [k]); await no(as(C, "select set_call_status($1, 'accepted')", [k])); assert.equal((await as(C, 'select * from calls')).length, 0);
+  assert.deepEqual(await val(A, 'select invite_to_call($1, array[$2, $3]::uuid[])', [k, C, M]), [C]); await as(B, "select set_call_status($1, 'left')", [k]); await as(C, "select set_call_status($1, 'declined')", [k]);
+  assert.ok((await as(A, 'select ended_at from calls where id = $1', [k]))[0].ended_at);
+});
+test('stories : audience et 24 heures vérifiées par la base', async () => {
+  await as(A, "insert into stories (kind, body) values ('text', 'coucou')"); const s = (await as(A, 'select id from stories'))[0].id;
+  assert.equal((await as(B, 'select * from stories')).length, 1); assert.equal((await as(M, 'select * from stories')).length, 0);
+  await no(as(M, 'insert into story_views (story_id, user_id) values ($1, $2)', [s, M])); await as(B, 'insert into story_views (story_id, user_id) values ($1, $2)', [s, B]);
+  assert.equal((await as(A, 'select * from story_views')).length, 1); assert.equal((await as(C, 'select * from story_views')).length, 0);
+  await no(as(A, "insert into stories (kind, body, expires_at) values ('text', 'x', now() + interval '1 year')")); await root("update stories set expires_at = now() - interval '1 minute'"); assert.equal((await as(B, 'select * from stories')).length, 0);
+});
+test('communautés : rôles, annonces, modération, bannissement', async () => {
+  const k = await val(A, "select create_community('Codeurs')"); const code = await val(A, 'select create_invite($1)', [k]);
+  assert.equal((await as(B, 'select * from channels')).length, 0); await as(B, 'select join_community($1)', [code]); await as(C, 'select join_community($1)', [code]);
+  const ch = await as(B, 'select * from channels order by position'); await root("update messages set created_at = now() - interval '1 minute'");
+  await no(send(B, ch[0].conversation_id, 'annonce')); await send(B, ch[1].conversation_id, 'salut'); await no(send(M, ch[1].conversation_id, 'intrus')); assert.equal((await as(M, 'select * from messages')).length, 0);
+  await no(as(B, 'select moderate_member($1, $2, $3)', [k, C, 'ban'])); const mod = (await as(A, "select id from roles where name = 'Modérateur'"))[0].id; await no(as(B, 'select assign_role($1, $2, true)', [mod, B])); await as(A, 'select assign_role($1, $2, true)', [mod, B]);
+  await send(B, ch[0].conversation_id, 'annonce'); await no(as(B, 'select moderate_member($1, $2, $3)', [k, A, 'ban'])); await no(as(B, "select save_role($1, null, 'Chef', '#000000', 99, array['ban'])", [k]));
+  await as(B, 'select moderate_member($1, $2, $3)', [k, C, 'mute']); await no(send(C, ch[1].conversation_id, 'muet')); await as(B, 'select moderate_member($1, $2, $3)', [k, C, 'ban']); await no(as(C, 'select join_community($1)', [code]));
+  assert.ok((await as(B, 'select * from moderation_logs')).length >= 3); assert.equal((await as(C, 'select * from moderation_logs')).length, 0);
+});
+test('fichiers privés', async () => {
+  const c = await val(A, 'select open_direct($1)', [B]), id = uuid(), path = `${c}/${A}/photo.jpg`; await as(A, "select send_message($1, $2, '', 'image')", [id, c]);
+  const put = (u, b, name) => as(u, 'insert into storage.objects (bucket_id, name, owner_id) values ($1, $2, $3)', [b, name, u]), get = (u) => as(u, 'select * from storage.objects where name = $1', [path]);
+  await put(A, 'attachments', path); assert.equal((await get(B)).length, 0); await as(A, "insert into attachments (message_id, path, mime, size) values ($1, $2, 'image/jpeg', 10)", [id, path]);
+  assert.equal((await get(B)).length, 1); assert.equal((await get(C)).length, 0); await no(put(C, 'attachments', `${c}/${C}/x.jpg`)); await no(put(C, 'avatars', `${A}/faux.jpg`));
+});
+test('administration : aucun accès aux conversations privées', async () => {
+  await root("update accounts_private set role = 'admin' where user_id = $1", [C]); await as(B, "insert into reports (target_type, target_id, reason) values ('user', $1, 'propos insultants')", [A]);
+  assert.equal((await as(C, 'select * from reports')).length, 1); assert.equal((await as(A, 'select * from reports')).length, 0); const c = await val(A, 'select open_direct($1)', [B]); assert.equal((await as(C, 'select * from messages where conversation_id = $1', [c])).length, 0);
+});
+test('fonctions internes hors de portée de l\'API', async () => {
+  const pub = (await root("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')")).map((x) => x.proname);
+  for (const f of ['are_friends', 'is_blocked', 'allowed', 'is_minor', 'use_ai_credit', 'my_plan', 'purge_expired_messages', 'on_signup']) assert.ok(!pub.includes(f), f);
+  assert.equal((await root("select 1 from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')")).length, 0);
+});
+test('compte suspendu ou supprimé', async () => {
+  const c = await val(A, 'select open_direct($1)', [B]); await root("update accounts_private set suspended_until = now() + interval '1 day' where user_id = $1", [A]); await no(send(A, c, 'suspendu'), /suspendu/);
+  await root('delete from auth.users where id = $1', [A]); assert.equal((await root('select * from profiles where id = $1', [A])).length, 0); await as(B, 'select * from my_conversations()');
+});

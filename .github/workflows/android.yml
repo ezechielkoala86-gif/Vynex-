@@ -1,0 +1,38 @@
+name: Application Android
+on:
+  push:
+    branches: [main]
+    paths: ['apps/mobile/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm run verif && npm test
+      # Valeurs publiques seulement. Sans serveur en ligne, l'adresse de l'API reste vide et l'app le signale.
+      - run: grep '^EXPO_PUBLIC_SUPABASE' .env.example > .env
+      - run: npx expo prebuild --platform android --no-install
+        env: { CI: 1 }
+      - run: |
+          sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
+          cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g"
+      # Signée avec la clé d'essai : installable directement, mais pas publiable sur le Play Store.
+      - run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Vynex.apk
+          gh release create "essai-${{ github.run_number }}" Vynex.apk --prerelease --title "Vynex, version d'essai ${{ github.run_number }}" --notes "Ouvre Vynex.apk sur ton téléphone Android pour l'installer."
+        env: { GH_TOKEN: "${{ github.token }}" }
