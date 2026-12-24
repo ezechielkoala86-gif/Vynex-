@@ -36,6 +36,7 @@ import { EditProfile } from './src/features/profile/MyProfile';
 import { LockScreen } from './src/features/settings/lock';
 import { Plans } from './src/features/settings/Plans';
 import { Settings } from './src/features/settings/Settings';
+import { NewCall } from './src/features/calls/NewCall';
 import { StoryNew, StoryView } from './src/features/stories/Stories';
 import { ProfileSetup } from './src/features/profile/ProfileSetup';
 
@@ -72,7 +73,7 @@ function Main({ me }: { me: string }) {
       <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
         <Stack.Navigator screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none', animationDuration: 200 }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} />
-          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>

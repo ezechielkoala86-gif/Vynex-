@@ -7,7 +7,7 @@ import type { S } from '../../core/nav';
 import { useNav } from '../../core/nav';
 import { ago } from '../../core/profiles';
 import { useTheme } from '../../core/theme';
-import { Empty, Ico, Txt } from '../../core/ui';
+import { Button, Empty, Ico, Txt } from '../../core/ui';
 import { Ai } from '../ai/Ai';
 import { useServices } from '../ai/api';
 import { loadHistory } from '../calls/api';
@@ -25,7 +25,7 @@ import { useStories } from '../stories/data';
 const TABS = [['chats', 'Messages', MessageCircle], ['calls', 'Appels', Phone], ['stories', 'Stories', CircleDashed], ['ai', 'IA', Sparkles], ['contacts', 'Contacts', ContactRound], ['profile', 'Profil', UserRound]] as const;
 type Tab = (typeof TABS)[number][0];
 export function Home(_: S<'Home'>) {
-  const c = useTheme(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), inbox = useInbox().data, asks = useRequests().data, st = useStories();
+  const c = useTheme(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), inbox = useInbox().data, asks = useRequests().data, st = useStories(); useServices(); // état des appels et de l'IA connu dès l'ouverture
   const badge: Partial<Record<Tab, number>> = { chats: inbox?.filter((r) => r.unread && !r.archived_at).length, contacts: asks?.received.length, stories: st.others.filter((s) => !s.seen).length };
   const go = (t: Tab) => { setTab(t); setBeen((s) => new Set(s).add(t)); };
   const page: Record<Tab, () => React.ReactElement> = { chats: () => <Inbox onCommunities={() => <CommunityList />} />, calls: () => <Calls />, stories: () => <Stories />, ai: () => <Ai />, contacts: () => <Contacts />, profile: () => <MyProfile /> };
@@ -38,10 +38,10 @@ export function Home(_: S<'Home'>) {
   );
 }
 function Calls() {
-  const c = useTheme(), n = useNav(), { me, start, call } = useCalls(), idle = call.phase === 'idle', off = useServices().data?.appels === false, q = useQuery({ queryKey: ['calls'], queryFn: () => loadHistory(me) });
+  const c = useTheme(), n = useNav(), { me, start, call } = useCalls(), idle = call.phase === 'idle', svc = useServices(), off = svc.data?.appels === false, q = useQuery({ queryKey: ['calls'], queryFn: () => loadHistory(me) });
   useEffect(() => { if (idle) void q.refetch(); }, [idle]);
   return <FlatList data={q.data ?? []} keyExtractor={(x) => x.id} refreshing={false} onRefresh={() => void q.refetch()} contentContainerStyle={{ paddingBottom: 24 }}
-    ListHeaderComponent={<View style={{ gap: 10, paddingBottom: 6 }}><Txt bold style={{ fontSize: 26, lineHeight: 33, padding: 18, paddingBottom: 4 }}>Appels</Txt>{off && <View style={{ marginHorizontal: 18, padding: 16, borderRadius: 20, backgroundColor: c.bg2 }}><Txt bold>Les appels ne sont pas encore activés</Txt><Txt dim style={{ fontSize: 15 }}>Le responsable de Vynex doit ajouter les clés LiveKit dans Supabase.</Txt></View>}</View>}
-    ListEmptyComponent={<Empty q={q} title="Aucun appel pour le moment" text="Appelle un ami depuis Contacts ou une discussion." />}
+    ListHeaderComponent={<View style={{ gap: 10, paddingBottom: 6 }}><Txt bold style={{ fontSize: 26, lineHeight: 33, padding: 18, paddingBottom: 4 }}>Appels</Txt><Button label="Nouvel appel" icon={<Phone size={20} color={c.onMain} />} onPress={() => n.navigate('NewCall')} style={{ marginHorizontal: 18 }} />{off && <View style={{ marginHorizontal: 18, padding: 16, borderRadius: 20, backgroundColor: c.bg2 }}><Txt bold>Les appels ne sont pas encore activés</Txt><Txt dim style={{ fontSize: 15 }}>Le responsable de Vynex doit ajouter les clés LiveKit dans Supabase, ou les corriger.</Txt><Button label="Vérifier à nouveau" kind="link" busy={svc.isFetching} onPress={() => void svc.refetch()} /></View>}</View>}
+    ListEmptyComponent={<Empty q={q} title="Aucun appel pour le moment" text="Touche « Nouvel appel » pour appeler un ami." />}
     renderItem={({ item: x }) => <PersonRow p={x.people.length ? { ...x.people[0], name: names(x.people) } : undefined} on={() => x.people[0] && n.navigate('Person', { id: x.people[0].id })} sub={(x.out ? 'Sortant' : x.missed ? 'Manqué' : 'Entrant') + (x.seconds ? `, ${clock(x.seconds)}` : x.out && x.missed ? ', sans réponse' : '') + `, ${ago(x.at)}`} right={<Ico icon={x.video ? Video : Phone} label="Rappeler" color={x.missed && !x.out ? c.danger : c.main} on={() => start(x.people, x.video)} size={44} />} />} />;
 }

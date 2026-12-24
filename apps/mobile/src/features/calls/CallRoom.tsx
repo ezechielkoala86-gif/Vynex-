@@ -29,10 +29,10 @@ const OPTIONS: RoomOptions = {
 export function CallRoom() {
   const { call, connected } = useCalls();
   useEffect(() => {
-    void AudioSession.configureAudio({
+    void (async () => { await AudioSession.configureAudio({
       android: { preferredOutputList: call.video ? ['bluetooth', 'headset', 'speaker'] : ['bluetooth', 'headset', 'earpiece'], audioTypeOptions: { manageAudioFocus: true, audioMode: 'inCommunication' } },
       ios: { defaultOutput: call.video ? 'speaker' : 'earpiece' },
-    }).then(() => AudioSession.startAudioSession());
+    }); await AudioSession.startAudioSession(); })().catch((e) => console.warn('Audio', e));
     return () => { void AudioSession.stopAudioSession(); };
     // Réglé une seule fois : couper la caméra ne doit pas changer la sortie du son
     // eslint-disable-next-line react-hooks/exhaustive-deps
