@@ -5,10 +5,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 import { DIM, useTheme } from './theme';
 
-export function Txt({ children, style, bold, dim, n }: { children: ReactNode; style?: StyleProp<TextStyle>; bold?: boolean; dim?: boolean; n?: number }) {
+export function Txt({ children, style, bold, dim, n, fixed }: { fixed?: boolean; children: ReactNode; style?: StyleProp<TextStyle>; bold?: boolean; dim?: boolean; n?: number }) {
   const c = useTheme();
-  const f = StyleSheet.flatten(style) as TextStyle | undefined, k = c.size, fs = f?.fontSize ?? 16;
-  return <Text numberOfLines={n} style={[{ color: dim ? c.dim : c.text, fontFamily: bold ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style, { fontSize: fs * k, lineHeight: (f?.lineHeight ?? Math.round(fs * 1.42)) * k }]}>{children}</Text>;
+  const f = StyleSheet.flatten(style) as TextStyle | undefined, k = fixed ? 1 : c.size, fs = f?.fontSize ?? 16;
+  return <Text numberOfLines={n} maxFontSizeMultiplier={fixed ? 1.1 : 1.3} style={[{ color: dim ? c.dim : c.text, fontFamily: bold ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style, { fontSize: fs * k, lineHeight: (f?.lineHeight ?? Math.round(fs * 1.42)) * k }]}>{children}</Text>;
 }
 export const Title = ({ children }: { children: string }) => <Txt bold style={{ fontSize: 28, lineHeight: 34 }}>{children}</Txt>;
 export function Logo({ size = 72, color }: { size?: number; color?: string }) {
@@ -19,15 +19,15 @@ export function Logo({ size = 72, color }: { size?: number; color?: string }) {
 export const Brand = ({ children, title = 'Vynex' }: { children?: ReactNode; title?: string }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: DIM.side, minHeight: 60 }}><Logo size={30} /><Txt bold style={{ fontSize: 23, lineHeight: 30, flex: 1 }}>{title}</Txt>{children}</View>;
 /** Onglets : seul l'onglet actif est souligné. */
 export function Tabs<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
-  const c = useTheme(), many = options.length > 3, items = options.map(([v, t]) => { const a = v === value; return <Pressable key={v} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: a }} onPress={() => on(v)} style={{ flex: many ? undefined : 1, minHeight: 46, paddingHorizontal: many ? 14 : 4, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: a ? c.main : 'transparent' }}><Txt bold={a} n={1} style={{ fontSize: 15, color: a ? c.main : c.dim }}>{t}</Txt></Pressable>; });
+  const c = useTheme(), many = options.length > 3 || c.size > 1.1, items = options.map(([v, t]) => { const a = v === value; return <Pressable key={v} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: a }} onPress={() => on(v)} style={{ flex: many ? undefined : 1, minHeight: 46, paddingHorizontal: many ? 14 : 4, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: a ? c.main : 'transparent' }}><Txt bold={a} n={1} style={{ fontSize: 15, color: a ? c.main : c.dim }}>{t}</Txt></Pressable>; });
   return many ? <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, borderBottomWidth: 1, borderColor: c.line }} contentContainerStyle={{ paddingHorizontal: 6 }}>{items}</ScrollView> : <View style={{ flexDirection: 'row', marginHorizontal: DIM.side, borderBottomWidth: 1, borderColor: c.line }}>{items}</View>;
 }
 /** Trait fin entre deux lignes, aligné sur le texte. */
 export const Line = ({ inset = 0 }: { inset?: number }) => { const c = useTheme(); return <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line, marginLeft: inset }} />; };
-export function Button({ label, onPress, busy, kind = 'main', disabled, icon, style }: { label: string; onPress: () => void; busy?: boolean; kind?: 'main' | 'soft' | 'line' | 'link' | 'danger'; disabled?: boolean; icon?: ReactNode; style?: StyleProp<ViewStyle> }) {
+export function Button({ label, onPress, busy, kind = 'main', disabled, icon, style, fast }: { fast?: boolean; label: string; onPress: () => void; busy?: boolean; kind?: 'main' | 'soft' | 'line' | 'link' | 'danger'; disabled?: boolean; icon?: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme(), off = busy || disabled, fg = kind === 'main' ? c.onMain : kind === 'danger' ? c.danger : kind === 'link' || kind === 'line' ? c.main : c.text;
   // Un double appui ne doit jamais envoyer ou créer deux fois
-  const last = useRef(0), press = () => { const t = Date.now(); if (t - last.current < 1000) return; last.current = t; onPress(); };
+  const last = useRef(0), press = () => { const t = Date.now(); if (!fast && t - last.current < 1000) return; last.current = t; onPress(); };
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={press}
       style={({ pressed }) => [{ minHeight: DIM.button, borderRadius: DIM.radius, paddingHorizontal: 16, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: kind === 'main' ? c.main : kind === 'link' || kind === 'line' ? 'transparent' : c.bg2, borderWidth: kind === 'line' ? 1.5 : 0, borderColor: c.main, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
@@ -43,7 +43,7 @@ export function Field({ label, error, hint, secure, icon: L, ...p }: TextInputPr
       <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.field, borderRadius: DIM.radius, borderWidth: 1, borderColor: error ? c.danger : focus ? c.main : c.line }}>
         {L && <L size={20} color={focus ? c.main : c.dim} strokeWidth={1.8} style={{ marginLeft: 14 }} />}
         <TextInput placeholder={L ? label : undefined} {...p} accessibilityLabel={label} secureTextEntry={secure && !show} placeholderTextColor={c.dim} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)}
-          style={{ flex: 1, minHeight: DIM.field - 2, paddingHorizontal: L ? 11 : 14, paddingVertical: 12, fontSize: 16, color: c.text, fontFamily: 'Inter_400Regular' }} />
+          style={{ flex: 1, minWidth: 0, minHeight: DIM.field - 2, paddingHorizontal: L ? 11 : 14, paddingVertical: 12, fontSize: 16, color: c.text, fontFamily: 'Inter_400Regular' }} />
         {secure && <Pressable accessibilityRole="button" accessibilityLabel={show ? 'Masquer le mot de passe' : 'Afficher le mot de passe'} onPress={() => setShow(!show)} style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}><I size={20} color={c.dim} /></Pressable>}
       </View>
       {(error || hint) && <Text accessibilityLiveRegion="polite" style={{ color: error ? c.danger : c.dim, fontSize: 14, fontFamily: 'Inter_400Regular' }}>{error || hint}</Text>}
@@ -103,7 +103,7 @@ export function Chips<V extends string>({ options, value, on }: { options: [V, s
 }
 export function SearchBar({ value, on, placeholder }: { value: string; on: (v: string) => void; placeholder: string }) {
   const c = useTheme();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.field, borderRadius: DIM.radius, paddingLeft: 14, marginHorizontal: DIM.side, minHeight: 46 }}><Search size={20} strokeWidth={1.8} color={c.dim} /><TextInput accessibilityLabel={placeholder} value={value} onChangeText={on} placeholder={placeholder} placeholderTextColor={c.dim} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, minHeight: 46, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />{!!value && <Ico icon={X} label="Effacer la recherche" on={() => on('')} size={40} color={c.dim} />}</View>;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.field, borderRadius: DIM.radius, paddingLeft: 14, marginHorizontal: DIM.side, minHeight: 46 }}><Search size={20} strokeWidth={1.8} color={c.dim} /><TextInput accessibilityLabel={placeholder} value={value} onChangeText={on} placeholder={placeholder} placeholderTextColor={c.dim} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, minWidth: 0, minHeight: 46, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />{!!value && <Ico icon={X} label="Effacer la recherche" on={() => on('')} size={40} color={c.dim} />}</View>;
 }
 type Q = { isPending: boolean; isError: boolean; refetch: () => unknown };
 /** Chargement, erreur ou écran sans données : jamais une page vide. */

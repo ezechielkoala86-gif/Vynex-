@@ -38,8 +38,8 @@ export function Dialogs() {
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: b + 20, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
               {!!s?.title && <Txt bold style={{ fontSize: 20, lineHeight: 26 }}>{s.title}</Txt>}{!!s?.text && <Txt dim style={{ marginBottom: 6 }}>{s.text}</Txt>}
               {s?.body?.(closeSheet)}
-              {s?.actions?.map((a) => <Button key={a.label} label={a.label} kind={a.danger ? 'danger' : a.main ? 'main' : 'soft'} onPress={() => { closeSheet(); void a.on?.(); }} />)}
-              <Button label={s?.actions?.some((a) => a.danger || a.main) ? 'Annuler' : 'Fermer'} kind="link" onPress={closeSheet} />
+              {s?.actions?.map((a) => <Button key={`${s.title}${a.label}`} label={a.label} kind={a.danger ? 'danger' : a.main ? 'main' : 'soft'} onPress={() => { closeSheet(); void a.on?.(); }} />)}
+              <Button label={s?.actions?.some((a) => a.danger || a.main) ? 'Annuler' : 'Fermer'} kind="link" fast onPress={closeSheet} />
             </ScrollView>
           </View>
         </KeyboardAvoidingView>

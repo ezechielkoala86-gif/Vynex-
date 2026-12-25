@@ -56,7 +56,7 @@ export function Composer({ me, conv, send, onType, reply, clearReply, edit, clea
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, paddingVertical: 7 }}>
         <Ico icon={Plus} label="Ajouter" on={plus} size={46} off={!!edit} color={c.main} />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: c.field, borderRadius: 16 }}>
-          <TextInput accessibilityLabel="Message" value={text} onChangeText={(t) => { setText(t); if (t) onType(); }} placeholder="Écrire un message…" placeholderTextColor={c.dim} multiline maxLength={4000} style={{ flex: 1, minHeight: 46, maxHeight: 130, paddingLeft: 14, paddingVertical: 11, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />
+          <TextInput accessibilityLabel="Message" value={text} onChangeText={(t) => { setText(t); if (t) onType(); }} placeholder="Écrire un message…" placeholderTextColor={c.dim} multiline maxLength={4000} style={{ flex: 1, minWidth: 0, minHeight: 46, maxHeight: 130, paddingLeft: 14, paddingVertical: 11, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />
           <Ico icon={Smile} label="Émojis et autocollants" on={() => setPanel(panel ? '' : 'emoji')} size={46} bg="transparent" color={panel ? c.main : c.dim} />
         </View>
         {text.trim() || edit ? <Ico icon={Send} label="Envoyer" on={() => void go()} color={c.onMain} bg={c.main} size={46} /> : <Ico icon={Mic} label="Enregistrer un vocal" on={() => void startRec()} color={c.main} size={46} />}

@@ -1,6 +1,7 @@
 import { Compass, MessageCircle, Sparkles, User, Users } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
-import { Keyboard, Pressable, View } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useState } from 'react';
+import { BackHandler, Keyboard, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { goTab, type S } from '../../core/nav';
 import { useTheme } from '../../core/theme';
@@ -21,12 +22,14 @@ export function Home(_: S<'Home'>) {
   const badge: Partial<Record<Tab, number>> = { chats: inbox?.filter((r) => r.unread && !r.archived_at).length, friends: asks?.received.length, profile: news?.filter((x) => !x.read_at && x.kind !== 'friend_request').length };
   const go = (t: Tab) => { Keyboard.dismiss(); setTab(t); setBeen((s) => new Set(s).add(t)); };
   useEffect(() => { goTab.set = (t) => go(t as Tab); const a = Keyboard.addListener('keyboardDidShow', () => setTyping(true)), b = Keyboard.addListener('keyboardDidHide', () => setTyping(false)); return () => { a.remove(); b.remove(); }; }, []);
+  // Bouton retour d'Android : revient à l'accueil avant de quitter l'app
+  useFocusEffect(useCallback(() => { if (tab === 'chats') return; const b = BackHandler.addEventListener('hardwareBackPress', () => { go('chats'); return true; }); return () => b.remove(); }, [tab]));
   const page: Record<Tab, () => React.ReactElement> = { chats: () => <Inbox />, friends: () => <Friends />, ai: () => <Ai />, explore: () => <Explorer />, profile: () => <MyProfile /> };
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       {/* chaque onglet reste en mémoire : revenir dessus ne recharge rien */}
       <View style={{ flex: 1 }}>{TABS.map(([k]) => been.has(k) && <View key={k} style={{ flex: 1, display: tab === k ? 'flex' : 'none' }}>{page[k]()}</View>)}</View>
-      {!typing && <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg, paddingTop: 5, paddingBottom: 3 }}>{TABS.map(([k, t, I]) => { const on = tab === k, b = badge[k] ?? 0; return <Pressable key={k} accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View><I size={23} color={on ? c.main : c.tab} strokeWidth={1.8} />{b > 0 && <View style={{ position: 'absolute', right: -10, top: -5, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Txt bold style={{ fontSize: 10.5, lineHeight: 13, color: c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt bold={on} n={1} style={{ fontSize: 11.5, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>; })}</View>}
+      {!typing && <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg, paddingTop: 5, paddingBottom: 3 }}>{TABS.map(([k, t, I]) => { const on = tab === k, b = badge[k] ?? 0; return <Pressable key={k} accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View><I size={23} color={on ? c.main : c.tab} strokeWidth={1.8} />{b > 0 && <View style={{ position: 'absolute', right: -10, top: -5, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10.5, lineHeight: 13, color: c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt fixed bold={on} n={1} style={{ fontSize: 11.5, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>; })}</View>}
     </SafeAreaView>
   );
 }

@@ -1,6 +1,7 @@
 import { useKeepAwake } from 'expo-keep-awake';
 import { MessageSquareText, Phone, Video } from 'lucide-react-native';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect } from 'react';
+import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCalls } from './CallProvider';
@@ -11,7 +12,9 @@ const Awake = () => { useKeepAwake(); return null; };
 
 /** À placer une seule fois, au-dessus de la navigation de Vynex. */
 export function CallOverlay() {
-  const { call, minimized } = useCalls();
+  const { call, minimized, setMinimized, dismiss } = useCalls(), full = call.phase !== 'idle' && !minimized;
+  // Bouton retour d'Android : réduit l'appel ou ferme l'écran de fin, sans toucher à la page dessous
+  useEffect(() => { if (!full) return; const b = BackHandler.addEventListener('hardwareBackPress', () => { if (call.phase === 'ended') dismiss(); else if (call.phase !== 'incoming') setMinimized(true); return true; }); return () => b.remove(); }, [full, call.phase, dismiss, setMinimized]);
   if (call.phase === 'idle') return null;
   return (
     <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(180)} pointerEvents="box-none" style={[StyleSheet.absoluteFill, !minimized && { backgroundColor: C.bg }]}>

@@ -41,7 +41,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void supabase.rpc('mark_read', { c: id }).then(() => reload('inbox')); }, [id]);
   useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') { seen(); void client.invalidateQueries({ queryKey: ['msgs', id] }); } }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
   useEffect(() => hush, []);
-  const newest = server[0]?.id; useEffect(() => { if (newest) seen(); }, [newest, seen]);
+  // Un message arrivé : la personne n'est plus en train de l'écrire
+  const newest = server[0]?.id; useEffect(() => { if (!newest) return; seen(); const u = server[0]?.sender_id ?? ''; if (who.current.has(u)) { clearTimeout(who.current.get(u)); who.current.delete(u); setTyping([...who.current.keys()]); } }, [newest, seen]);
 
   /* « Écrit… » sur un canal privé réservé aux membres */
   const ch = useRef<ReturnType<typeof supabase.channel> | null>(null), last = useRef(0), who = useRef(new Map<string, ReturnType<typeof setTimeout>>());
