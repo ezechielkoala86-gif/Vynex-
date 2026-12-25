@@ -20,6 +20,7 @@ import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg, type Row } from './data';
 import { retry, useOutbox, useUp, type Out } from './outbox';
+import { keepFile } from './save';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
 import { hush } from './voice';
 
@@ -66,6 +67,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
       body: (close) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>{['👍', '❤️', '😂', '😮', '😢', '🙏'].map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`Réagir ${e}`} onPress={() => { close(); void react(m, e); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: m.message_reactions.some((r) => r.user_id === me && r.emoji === e) ? c.main : c.bg2 }}><Txt style={{ fontSize: 25, lineHeight: 33 }}>{e}</Txt></Pressable>)}</View>,
       actions: [
         ...(canWrite ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
+        ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
         ...(m.kind !== 'poll' ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
         ...(m.kind === 'text' ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => act(() => rpc('pin_message', { m: m.id, pinned: !m.pinned_at })) }] : []),

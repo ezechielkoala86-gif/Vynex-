@@ -14,6 +14,7 @@ import { setStringAsync } from 'expo-clipboard';
 import { api } from '../../core/api';
 import { client, ok, reload, rpc } from '../../core/db';
 import { forgetPics } from '../../core/pic';
+import { forgetFiles } from '../messages/save';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
 import { ago } from '../../core/profiles';
@@ -163,7 +164,7 @@ function Links() {
 /* ── Stockage et données ── */
 function Data() {
   const p = usePrefs(), { me } = useCalls(), q = useQuery({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file') }; } });
-  const clear = () => attempt(async () => { const d = new Directory(Paths.cache, 'vynex'); if (d.exists) d.delete(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); }, 'Fichiers temporaires effacés');
+  const clear = () => attempt(async () => { forgetFiles(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); }, 'Fichiers temporaires effacés');
   return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents']] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
     <Card><Item label="Effacer les fichiers temporaires" sub="Photos et copies gardées sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Sinon, touchez une photo pour la voir" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
 }

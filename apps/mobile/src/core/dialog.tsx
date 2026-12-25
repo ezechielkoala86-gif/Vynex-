@@ -26,6 +26,11 @@ export function why(e: unknown): string {
 }
 export const attempt = async (f: () => unknown, done?: string) => { try { await f(); if (done) toast(done); return true; } catch (e) { toast(why(e)); return false; } };
 
+/** Petit message du bas. Répété dans chaque fenêtre par-dessus l'app, sinon il s'affiche derrière et le bouton semble mort. */
+export function Toast() {
+  const c = useTheme(), t = useDialog((x) => x.toast), b = useSafeAreaInsets().bottom;
+  return t ? <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#191B25', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#191B25' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View> : null;
+}
 export function Dialogs() {
   const c = useTheme(), { sheet: s, toast: t } = useDialog(), w = useWork((x) => x.work), b = useSafeAreaInsets().bottom;
   useEffect(() => { if (!t) return; const x = setTimeout(() => toast(''), 3200); return () => clearTimeout(x); }, [t]);
@@ -43,6 +48,7 @@ export function Dialogs() {
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
+        <Toast />
       </Modal>
       <Modal visible={!!w} transparent animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }}><View style={{ backgroundColor: c.isDark ? '#121319' : c.bg, borderRadius: 16, padding: 20, gap: 12, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
@@ -51,7 +57,7 @@ export function Dialogs() {
           <Button label="Annuler" kind="link" onPress={() => w?.cancel()} />
         </View></View>
       </Modal>
-      {!!t && <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#191B25', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#191B25' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View>}
+      <Toast />
     </>
   );
 }

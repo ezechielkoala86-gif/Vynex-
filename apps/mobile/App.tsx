@@ -25,6 +25,7 @@ import { Admin } from './src/features/admin/Admin';
 import { Community, CommunityManage, CommunityNew } from './src/features/communities/Communities';
 import { Home } from './src/features/home/Home';
 import { Chat } from './src/features/messages/Chat';
+import { SaveBanner } from './src/features/messages/parts';
 import { ConvInfo } from './src/features/messages/ConvInfo';
 import { openDirect } from './src/features/messages/data';
 import { Forward, NewChat } from './src/features/messages/NewChat';
@@ -88,7 +89,7 @@ function Main({ me }: { me: string }) {
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>
-      <Live me={me} /><Dialogs /><LockScreen /><CallOverlay />
+      <Live me={me} /><SaveBanner /><Dialogs /><LockScreen /><CallOverlay />
     </CallProvider>
   );
 }

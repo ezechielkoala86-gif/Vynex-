@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.4.0",
+    "version": "1.4.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -99,6 +99,13 @@
         {
           "microphonePermission": "Vynex utilise le micro pour tes appels et tes messages vocaux.",
           "enableBackgroundPlayback": false
+        }
+      ],
+      [
+        "expo-media-library",
+        {
+          "savePhotosPermission": "Vynex enregistre dans ta galerie les photos et vidéos que tu choisis.",
+          "granularPermissions": []
         }
       ],
       "expo-video",

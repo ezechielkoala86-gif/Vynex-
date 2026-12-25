@@ -1,3 +1,4 @@
+import { forgetFiles } from '../messages/save';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import * as Device from 'expo-device';
@@ -31,7 +32,7 @@ export const useAuth = create<State>()((set, get) => {
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
         // Sans réseau, Supabase annonce « pas de session » alors qu'elle est toujours là : on ne déconnecte personne pour ça
         if (!session && event !== 'SIGNED_OUT') return void savedSession().then((s) => { if (!s) return set({ session: null, status: 'signedOut', recovering: false }); if (get().status === 'loading') set({ session: s, status: 'offline' }); later(); });
-        if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); return set({ session: null, status: 'signedOut', recovering: false }); }
+        if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); forgetFiles(); return set({ session: null, status: 'signedOut', recovering: false }); }
         set({ session });
         // Supabase interdit de l'appeler dans ce rappel : on sort d'abord de la pile
         if (session.user.id !== checked) setTimeout(() => void get().refresh(), 0);
@@ -57,6 +58,6 @@ export const useAuth = create<State>()((set, get) => {
       set({ status });
     },
     setRecovering: (recovering) => set({ recovering }),
-    signOut: async () => { clearTimeout(again); checked = ''; await unregisterPush().catch(() => {}); await AsyncStorage.removeItem(READY).catch(() => {}); await wipe(); await supabase.auth.signOut({ scope: 'local' }); set({ session: null, status: 'signedOut' }); },
+    signOut: async () => { clearTimeout(again); checked = ''; await unregisterPush().catch(() => {}); await AsyncStorage.removeItem(READY).catch(() => {}); await wipe(); forgetFiles(); await supabase.auth.signOut({ scope: 'local' }); set({ session: null, status: 'signedOut' }); },
   };
 });
