@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.vynex.video'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.vynexvideo"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+dependencies {
+  // Même version de Media3 que expo-video et expo-audio
+  def media3 = "1.9.1"
+  implementation "androidx.media3:media3-common:${media3}"
+  implementation "androidx.media3:media3-effect:${media3}"
+  implementation "androidx.media3:media3-transformer:${media3}"
+}
