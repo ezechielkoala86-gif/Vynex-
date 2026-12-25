@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { judge } from '../src/features/ai/listen.ts';
+let seed = 7; const rnd = (a: number, b: number) => { seed = (seed * 16807) % 2147483647; return a + (seed / 2147483647) * (b - a); }, fill = (ms: number, a: number, b: number) => Array.from({ length: Math.round(ms / 150) }, () => rnd(a, b)), speech = (ms: number, a = -22, b = -9) => fill(ms, a, b);
+const end = (l: number[], sens = 2) => { for (let i = 1; i <= l.length; i++) { const v = judge(l.slice(0, i), sens); if (v !== 'wait') return [v, i * 150] as const; } return ['wait', 0] as const; };
+test('pièce calme : envoie peu après la fin de la phrase', () => { const [v, t] = end([-160, -160, ...fill(900, -62, -54), ...speech(2400), ...fill(6000, -62, -54)]); assert.equal(v, 'send'); assert.ok(t < 5500, `${t}`); });
+test('rue bruyante : envoie quand même', () => { const [v, t] = end([-160, ...fill(900, -36, -30), ...speech(2700, -18, -6), ...fill(9000, -36, -30)]); assert.equal(v, 'send'); assert.ok(t < 6500, `${t}`); });
+test('parle dès l\'ouverture', () => { const [v, t] = end([-160, ...speech(1800), ...fill(6000, -58, -50)]); assert.equal(v, 'send'); assert.ok(t < 5000, `${t}`); });
+test('courte pause au milieu : ne coupe pas la phrase', () => { const l = [...fill(600, -60, -52), ...speech(1500), ...fill(750, -60, -52), ...speech(1500), ...fill(4000, -60, -52)]; const [v, t] = end(l); assert.equal(v, 'send'); assert.ok(t > 4300, `${t}`); });
+test('silence : arrête après 10 secondes sans rien envoyer', () => { const [v, t] = end(fill(20000, -60, -55)); assert.equal(v, 'none'); assert.ok(t <= 10200); });
+test('voix faible : entendue avec la sensibilité forte', () => assert.equal(end([...fill(900, -64, -60), ...speech(1800, -48, -40), ...fill(4000, -64, -60)], 3)[0], 'send'));
+test('jamais plus de 30 secondes', () => { const [v, t] = end(fill(60000, -30, -10)); assert.equal(v, 'send'); assert.ok(t <= 30150); });
+test('micro muet : ne reste pas bloqué', () => assert.equal(end(Array(100).fill(-160))[0], 'none'));

@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import * as Device from 'expo-device';
+import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { keepFor, restore, wipe } from '../../core/cache';
 import { client } from '../../core/db';
@@ -9,7 +10,7 @@ import { savedSession, supabase } from '../../core/supabase';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'mfa' | 'recovering' | 'onboarding' | 'suspended' | 'ready' | 'offline';
 type State = { status: AuthStatus; session: Session | null; recovering: boolean; start: () => () => void; refresh: () => Promise<void>; setRecovering: (v: boolean) => void; signOut: () => Promise<void> };
-const device = () => [Device.manufacturer && !Device.modelName?.toLowerCase().startsWith(Device.manufacturer.toLowerCase()) ? Device.manufacturer : '', Device.modelName ?? 'Appareil', Device.osName ? `, ${Device.osName} ${Device.osVersion ?? ''}` : ''].filter(Boolean).join(' ').replace(' ,', ',').trim();
+const device = () => [Device.manufacturer && !Device.modelName?.toLowerCase().startsWith(Device.manufacturer.toLowerCase()) ? Device.manufacturer : '', Device.modelName ?? 'Appareil', Platform.OS === 'android' ? `, Android ${Device.osVersion ?? ''}` : Device.osName ? `, ${Device.osName} ${Device.osVersion ?? ''}` : ''].filter(Boolean).join(' ').replace(' ,', ',').trim();
 const READY = 'vynex.ready'; // dernier compte entré dans l'app sur ce téléphone
 let again: ReturnType<typeof setTimeout> | undefined, checked = '';
 
