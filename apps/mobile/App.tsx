@@ -5,7 +5,7 @@ import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { AppState, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -55,13 +55,19 @@ export default function App() {
 function Gate() {
   const c = useTheme(), { status, session, refresh, signOut } = useAuth(), id = session?.user.id;
   useEffect(() => { if (!id) client.clear(); }, [id]); // aucune donnée d'un compte ne reste pour le suivant
-  if (status === 'loading') return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}><Logo size={96} /></View>;
+  if (status === 'loading') return <Wait />;
   if (status === 'signedOut') return <NavigationContainer><AuthNavigator /></NavigationContainer>;
   if (status === 'recovering') return <NewPassword />;
   if (status === 'onboarding') return <ProfileSetup key={id} />;
   if (status === 'suspended') return <Page center><Title>Compte suspendu</Title><Txt dim>Ton compte est suspendu pour le moment après un signalement.</Txt><Button label="Vérifier à nouveau" onPress={() => void refresh()} /><Button label="Se déconnecter" kind="link" onPress={() => void signOut()} /></Page>;
   if (status === 'offline' || !id) return <Page center><Title>Connexion impossible</Title><Txt dim>Tu restes connecté à ton compte. Vérifie ton réseau puis réessaie.</Txt><Button label="Réessayer" onPress={() => void refresh()} /></Page>;
   return <Main key={id} me={id} />;
+}
+/** Démarrage : si le réseau tarde, on le dit au lieu de laisser le logo seul. */
+function Wait() {
+  const c = useTheme(), [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
+  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.bg }}><Logo size={96} />{slow && <Txt dim style={{ textAlign: 'center' }}>Connexion lente. Vynex continue d'essayer…</Txt>}</View>;
 }
 function Main({ me }: { me: string }) {
   const c = useTheme(), motion = usePrefs((s) => s.motion);

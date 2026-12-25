@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.2.0",
+    "version": "1.2.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -19,6 +19,7 @@
     },
     "android": {
       "package": "com.vynex.app",
+      "allowBackup": false,
       "googleServicesFile": "./google-services.json",
       "permissions": [
         "android.permission.CAMERA",

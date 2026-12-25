@@ -1,34 +1,56 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
 import { create } from 'zustand';
+import { keepFor, restore, wipe } from '../../core/cache';
+import { client } from '../../core/db';
 import { unregisterPush } from '../../core/push';
-import { supabase } from '../../core/supabase';
+import { savedSession, supabase } from '../../core/supabase';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'recovering' | 'onboarding' | 'suspended' | 'ready' | 'offline';
 type State = { status: AuthStatus; session: Session | null; recovering: boolean; start: () => () => void; refresh: () => Promise<void>; setRecovering: (v: boolean) => void; signOut: () => Promise<void> };
+const READY = 'vynex.ready'; // dernier compte entré dans l'app sur ce téléphone
+let again: ReturnType<typeof setTimeout> | undefined, checked = '';
 
-export const useAuth = create<State>()((set, get) => ({
-  status: 'loading', session: null, recovering: false,
-  /** Restaure la session gardée dans le téléphone, puis suit les changements. */
-  start: () => {
-    const { data } = supabase.auth.onAuthStateChange((event, session) => {
-      const before = get().session?.user.id;
-      set({ session });
-      if (!session) return set({ status: 'signedOut', recovering: false });
-      // Supabase interdit de l'appeler dans ce rappel : on sort d'abord de la pile
-      if (session.user.id !== before || event === 'INITIAL_SESSION') setTimeout(() => void get().refresh(), 0);
-    });
-    return () => data.subscription.unsubscribe();
-  },
-  refresh: async () => {
-    const { session, recovering } = get();
-    if (!session) return set({ status: 'signedOut' });
-    if (recovering) return set({ status: 'recovering' });
-    const { data, error } = await supabase.from('accounts_private').select('onboarded_at, suspended_until').eq('user_id', session.user.id).maybeSingle();
-    if (get().session?.user.id !== session.user.id) return;
-    if (error) return set({ status: 'offline' });
-    if (!data) return void get().signOut(); // compte supprimé
-    set({ status: data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding' });
-  },
-  setRecovering: (recovering) => set({ recovering }),
-  signOut: async () => { await unregisterPush().catch(() => {}); await supabase.auth.signOut({ scope: 'local' }); set({ session: null, status: 'signedOut' }); },
-}));
+export const useAuth = create<State>()((set, get) => {
+  /** Ouvre l'app avec ce que le téléphone connaît déjà. Le serveur est vérifié juste après. */
+  const quick = async () => {
+    const [s, last] = await Promise.all([savedSession(), AsyncStorage.getItem(READY).catch(() => null)]);
+    if (!s || s.user.id !== last) return;
+    const fill = await restore(last); if (get().status !== 'loading') return;
+    fill?.(); keepFor(last); set({ session: s, status: 'ready' });
+  };
+  const later = () => { clearTimeout(again); again = setTimeout(() => void get().refresh(), 5000); };
+  return {
+    status: 'loading', session: null, recovering: false,
+    /** Restaure la session gardée dans le téléphone, puis suit les changements. */
+    start: () => {
+      void quick();
+      const { data } = supabase.auth.onAuthStateChange((event, session) => {
+        // Sans réseau, Supabase annonce « pas de session » alors qu'elle est toujours là : on ne déconnecte personne pour ça
+        if (!session && event !== 'SIGNED_OUT') return void savedSession().then((s) => { if (!s) return set({ session: null, status: 'signedOut', recovering: false }); if (get().status === 'loading') set({ session: s, status: 'offline' }); later(); });
+        if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); return set({ session: null, status: 'signedOut', recovering: false }); }
+        set({ session });
+        // Supabase interdit de l'appeler dans ce rappel : on sort d'abord de la pile
+        if (session.user.id !== checked) setTimeout(() => void get().refresh(), 0);
+      });
+      return () => data.subscription.unsubscribe();
+    },
+    refresh: async () => {
+      clearTimeout(again);
+      const { session, recovering } = get();
+      if (!session) return set({ status: 'signedOut' });
+      if (recovering) return set({ status: 'recovering' });
+      const id = session.user.id, { data: live } = await supabase.auth.getSession(); // renouvelle le jeton s'il est périmé
+      const { data, error } = live.session ? await supabase.from('accounts_private').select('onboarded_at, suspended_until').eq('user_id', id).maybeSingle() : { data: null, error: true };
+      if (get().session?.user.id !== id) return;
+      if (error) { if (get().status !== 'ready') set({ status: 'offline' }); return later(); } // l'app ouverte reste utilisable
+      if (!data) return void get().signOut(); // compte supprimé
+      const status = data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding', was = get().status;
+      checked = id;
+      if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void client.invalidateQueries(); }
+      set({ status });
+    },
+    setRecovering: (recovering) => set({ recovering }),
+    signOut: async () => { clearTimeout(again); checked = ''; await unregisterPush().catch(() => {}); await AsyncStorage.removeItem(READY).catch(() => {}); await wipe(); await supabase.auth.signOut({ scope: 'local' }); set({ session: null, status: 'signedOut' }); },
+  };
+});
