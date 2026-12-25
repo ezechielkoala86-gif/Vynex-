@@ -1,11 +1,13 @@
+import { useQuery } from '@tanstack/react-query';
 import { createAudioPlayer } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Download, FileText, MapPin, Pause, Play, Share2, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { rpc, useLink, usePerson, usePicture } from '../../core/db';
+import { link, rpc, useLink, usePerson, usePicture } from '../../core/db';
 import { Pic } from '../../core/pic';
+import { posterOf } from '../../core/video';
 import { attempt, confirm, Toast } from '../../core/dialog';
 import { useNav } from '../../core/nav';
 import { usePrefs, useTheme } from '../../core/theme';
@@ -13,6 +15,7 @@ import { Ico, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
 import { sizeText, type Msg } from './data';
 import { openFile } from './media';
+import { sentFiles } from './outbox';
 import { keepFile, savedCopy, stopSave, useSave } from './save';
 import { nextRate, pauseVoice, playVoice, resumeVoice, seekVoice, useVoice } from './voice';
 
@@ -30,11 +33,26 @@ export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
     </View>
   );
 }
+const jpeg = (t?: string) => (t ? `data:image/jpeg;base64,${t}` : undefined), PALE = '#DDD3F3', INK = '#5B2A9A'; // fond clair, jamais noir, tant que l'image n'est pas là
+const boxOf = (m: Msg, def: number) => ({ width: 240, height: Math.max(135, Math.min(320, m.payload.w && m.payload.h ? (240 * m.payload.h) / m.payload.w : def)) });
 export function Photo({ m, uri, onOpen }: { m: Msg; uri?: string; onOpen: () => void }) {
-  const auto = usePrefs((s) => s.autoPhotos && !s.saver), c = useTheme(), [go, setGo] = useState(false), q = usePicture('attachments', m.payload.path, !uri && (auto || go)), url = uri ?? q.data, w = 240, h = Math.max(110, Math.min(320, m.payload.w && m.payload.h ? (w * m.payload.h) / m.payload.w : 200));
-  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={url ? 'Agrandir la photo' : 'Télécharger la photo'} onPress={() => (url ? onOpen() : setGo(true))} style={{ width: w, height: h, borderRadius: 15, overflow: 'hidden', backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' }}>{url ? <Pic uri={url} style={{ width: w, height: h }} keep={!m.expires_at} /> : auto || go ? <ActivityIndicator /> : <><Download size={26} color={c.main} /><Txt style={{ fontSize: 14 }}>{sizeText(m.payload.size)}</Txt></>}</Pressable>;
+  const auto = usePrefs((s) => s.autoPhotos && !s.saver), [go, setGo] = useState(false), own = uri ?? sentFiles.get(m.id)?.uri, q = usePicture('attachments', m.payload.path, !own && (auto || go)), url = own ?? q.data, box = boxOf(m, 200), soft = jpeg(m.payload.thumb), wait = auto || go;
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={url ? 'Agrandir la photo' : 'Télécharger la photo'} onPress={() => (url ? onOpen() : setGo(true))} style={{ ...box, borderRadius: 15, overflow: 'hidden', backgroundColor: PALE, alignItems: 'center', justifyContent: 'center' }}>
+    {!!soft && <Pic uri={soft} style={{ position: 'absolute', ...box }} blur={6} />}
+    {url ? <Pic uri={url} style={box} keep={!m.expires_at} /> : wait ? <ActivityIndicator color={INK} /> : <View style={{ backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center' }}><Download size={24} color={INK} /><Txt style={{ fontSize: 14, color: INK }}>{sizeText(m.payload.size)}</Txt></View>}
+  </Pressable>;
 }
-export const Clip = ({ m, onOpen }: { m: Msg; onOpen: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel="Lire la vidéo" onPress={onOpen} style={{ width: 240, height: 150, borderRadius: 15, backgroundColor: '#23222e', alignItems: 'center', justifyContent: 'center', gap: 6 }}><Play size={38} color="#fff" fill="#fff" /><Txt style={{ color: '#fff', fontSize: 14 }}>{[m.payload.duration ? clock(Math.round(m.payload.duration)) : '', sizeText(m.payload.size)].filter(Boolean).join(', ')}</Txt></Pressable>;
+/** Vidéo : une vraie image de la vidéo, avec le bouton lecture. Les anciennes n'en ont pas, le téléphone la prépare puis l'expéditeur la partage. */
+export function Clip({ m, me, uri, onOpen }: { m: Msg; me: string; uri?: string; onOpen: () => void }) {
+  const auto = usePrefs((s) => s.autoPhotos && !s.saver), known = m.payload.thumb ?? sentFiles.get(m.id)?.thumb, box = boxOf(m, 150);
+  const q = useQuery({ queryKey: ['poster', m.id], enabled: !known && (!!uri || (auto && !!m.payload.path)), staleTime: Infinity, gcTime: Infinity, retry: 1, queryFn: async () => { const t = await posterOf(uri ?? savedCopy(m) ?? (await link('attachments', m.payload.path!))); if (t && !uri && m.sender_id === me) void rpc('add_poster', { m: m.id, p_thumb: t }).catch(() => {}); return t ?? ''; } });
+  const pic = jpeg(known || q.data), info = [m.payload.duration ? clock(Math.round(m.payload.duration)) : '', sizeText(m.payload.size)].filter(Boolean).join(', ');
+  return <Pressable accessibilityRole="button" accessibilityLabel="Lire la vidéo" onPress={onOpen} style={{ ...box, borderRadius: 15, overflow: 'hidden', backgroundColor: PALE, alignItems: 'center', justifyContent: 'center' }}>
+    {!!pic && <Pic uri={pic} style={{ position: 'absolute', ...box }} label="Aperçu de la vidéo" />}
+    <View style={{ width: 54, height: 54, borderRadius: 27, backgroundColor: 'rgba(255,255,255,0.92)', alignItems: 'center', justifyContent: 'center', paddingLeft: 3 }}><Play size={26} color={INK} fill={INK} /></View>
+    {!!info && <View style={{ position: 'absolute', left: 8, bottom: 8, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 9, paddingHorizontal: 8, paddingVertical: 2 }}><Txt style={{ color: '#2A1747', fontSize: 13 }}>{info}</Txt></View>}
+  </Pressable>;
+}
 export function Doc({ m, fg }: { m: Msg; fg: string }) {
   const job = useSave((s) => (s.job?.id === m.id ? s.job : null)), busy = !!job;
   return <Pressable accessibilityRole="button" accessibilityLabel={`Ouvrir ${m.payload.name}`} onPress={() => { if (!busy) void keepFile(m, 'share'); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, minWidth: 200, maxWidth: 250 }}><View style={{ width: 44, height: 44, borderRadius: 13, backgroundColor: 'rgba(128,128,150,0.22)', alignItems: 'center', justifyContent: 'center' }}>{busy ? <ActivityIndicator color={fg} /> : <FileText size={21} color={fg} />}</View><View style={{ flex: 1 }}><Txt bold n={2} style={{ color: fg, fontSize: 15 }}>{m.payload.name || 'Document'}</Txt><Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>{sizeText(m.payload.size)}</Txt></View></Pressable>;

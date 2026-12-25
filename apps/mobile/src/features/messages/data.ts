@@ -4,7 +4,7 @@ import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
-export type Payload = { path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean };
+export type Payload = { path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string };
 export type Msg = {
   id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null;
   message_reactions: { user_id: string; emoji: string }[]; message_receipts: { user_id: string; delivered_at: string; read_at: string | null }[]; poll_votes: { user_id: string; choice: number }[];

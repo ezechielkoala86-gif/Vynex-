@@ -4,10 +4,11 @@ import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import * as Location from 'expo-location';
 import * as Sharing from 'expo-sharing';
+import { Platform } from 'react-native';
 import { toast } from '../../core/dialog';
 import { link } from '../../core/db';
 import { usePrefs } from '../../core/theme';
-import { fitVideo } from '../../core/video';
+import { fitVideo, posterOf } from '../../core/video';
 import { MAX_VIDEO_S } from '../../core/videoPlan';
 import { MAX_FILE, type LocalFile } from './outbox';
 
@@ -17,8 +18,10 @@ export async function shrink(uri: string, w: number, h: number, mime = 'image/jp
   if (mime === 'image/gif') return { uri, mime, size: (await (await fetch(uri)).arrayBuffer()).byteLength, name, w, h };
   const max = usePrefs.getState().saver ? 1000 : 1600, k = Math.min(1, max / Math.max(w, h, 1)), ctx = ImageManipulator.manipulate(uri);
   if (k < 1) ctx.resize({ width: Math.round(w * k), height: Math.round(h * k) });
-  const r = await (await ctx.renderAsync()).saveAsync({ compress: usePrefs.getState().saver ? 0.6 : 0.8, format: SaveFormat.JPEG });
-  return { uri: r.uri, mime: 'image/jpeg', size: (await (await fetch(r.uri)).arrayBuffer()).byteLength, name: 'photo.jpg', w: r.width, h: r.height };
+  // Un PNG peut être transparent : en JPEG, le fond deviendrait noir
+  const clear = mime === 'image/png' && Platform.OS === 'android', r = await (await ctx.renderAsync()).saveAsync({ compress: usePrefs.getState().saver ? 0.6 : 0.8, format: clear ? SaveFormat.WEBP : SaveFormat.JPEG });
+  const thumb = clear ? undefined : await ImageManipulator.manipulate(r.uri).resize(w >= h ? { width: 40 } : { height: 40 }).renderAsync().then((x) => x.saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true })).then((x) => x.base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '')).catch(() => undefined);
+  return { ...(thumb && { thumb }), uri: r.uri, mime: clear ? 'image/webp' : 'image/jpeg', size: (await (await fetch(r.uri)).arrayBuffer()).byteLength, name: clear ? 'photo.webp' : 'photo.jpg', w: r.width, h: r.height };
 }
 export type Picked = { kind: 'image' | 'video'; file: LocalFile };
 async function convert(list: ImagePicker.ImagePickerAsset[]): Promise<Picked[]> {
@@ -26,7 +29,7 @@ async function convert(list: ImagePicker.ImagePickerAsset[]): Promise<Picked[]> 
   for (const a of list) {
     if (a.type === 'video') {
       const size = a.fileSize || new File(a.uri).size || 0, v = await fitVideo({ uri: a.uri, mime: a.mimeType ?? 'video/mp4', size, w: a.width, h: a.height, duration: (a.duration ?? 0) / 1000 });
-      if (v) out.push({ kind: 'video', file: { ...v, name: v.uri === a.uri ? a.fileName ?? 'video.mp4' : 'video.mp4' } });
+      if (v) out.push({ kind: 'video', file: { ...v, thumb: await posterOf(v.uri), name: v.uri === a.uri ? a.fileName ?? 'video.mp4' : 'video.mp4' } });
     }
     else { const f = await shrink(a.uri, a.width, a.height, a.mimeType, a.fileName ?? undefined); if (!tooBig(f.size)) out.push({ kind: 'image', file: f }); }
   }

@@ -4,9 +4,15 @@ import { useWork } from './dialog';
 import { usePrefs } from './theme';
 import { MAX_BYTES, MAX_VIDEO_S, videoPlan } from './videoPlan';
 
-type Native = { compress(input: string, output: string, w: number, h: number, bitrate: number): Promise<void>; progress(): Promise<number>; cancel(): Promise<void> };
+type Native = { compress(input: string, output: string, w: number, h: number, bitrate: number): Promise<void>; progress(): Promise<number>; cancel(): Promise<void>; poster(input: string, size: number): Promise<string | null> };
 const native = requireOptionalNativeModule<Native>('VynexVideo'); // absent sur iPhone et dans le navigateur
 
+/** Image de la vidéo, en base64. Vide si le téléphone n'y arrive pas : la vidéo part quand même. */
+export async function posterOf(uri: string): Promise<string | undefined> {
+  if (!native?.poster) return undefined;
+  for (const size of [320, 200]) try { const t = await Promise.race([native.poster(uri, size), new Promise<null>((r) => setTimeout(() => r(null), 15_000))]); if (!t) return undefined; if (t.length <= 45_000) return t; } catch { return undefined; }
+  return undefined;
+}
 export type Film = { uri: string; mime: string; size: number; w: number; h: number; duration: number };
 /** Allège une vidéo longue ou lourde avant l'envoi. null : la personne a annulé. */
 export async function fitVideo(v: Film): Promise<Film | null> {

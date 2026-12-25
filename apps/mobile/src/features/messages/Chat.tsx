@@ -19,7 +19,7 @@ import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg, type Row } from './data';
-import { retry, useOutbox, useUp, type Out } from './outbox';
+import { retry, useOutbox, useUp, type Out, sentFiles } from './outbox';
 import { keepFile } from './save';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
 import { hush } from './voice';
@@ -27,7 +27,7 @@ import { hush } from './voice';
 /** Discussion ouverte : pas de notification pour elle. */
 export const opened: { id: string | null } = { id: null };
 type Shown = Msg & { out?: Out };
-const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
+const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
 
 export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Chat'>) {
   const c = useTheme(), { me, start } = useCalls(), conv = useConv(id, me), v = conv.data, inbox = useInbox(), row = inbox.data?.find((x) => x.id === id);
@@ -112,7 +112,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         </View>
         {canWrite ? <Composer key={id} me={me} conv={id} send={send} onType={() => void onType()} reply={reply} clearReply={() => setReply(null)} edit={edit} clearEdit={() => setEdit(null)} draft={draft} context={context} saveEdit={(t) => act(() => rpc('edit_message', { m: edit!.id, p_body: t })).then((good) => { if (good) setEdit(null); return good; })} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
       </KeyboardAvoidingView>
-      <Viewer m={view} uri={view?.out?.file?.uri} onClose={() => setView(null)} />
+      <Viewer m={view} uri={view?.out?.file?.uri ?? (view ? sentFiles.get(view.id)?.uri : undefined)} onClose={() => setView(null)} />
     </SafeAreaView>
   );
 }
@@ -140,10 +140,10 @@ function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m:
   return (
     <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', alignItems: mine ? 'flex-end' : 'flex-start' }}>
       {!!name && <Txt bold style={{ fontSize: 13, color: c.main, marginLeft: 12, marginBottom: 2 }}>{name}</Txt>}
-      <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 16, borderBottomRightRadius: mine ? 5 : 16, borderBottomLeftRadius: mine ? 16 : 5, paddingHorizontal: big ? 0 : media ? 4 : 12, paddingVertical: big ? 0 : media ? 4 : 8, backgroundColor: big ? 'transparent' : mine ? c.main : c.field, opacity: m.out && !m.out.failed ? 0.75 : 1 }}>
+      <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 16, borderBottomRightRadius: mine ? 5 : 16, borderBottomLeftRadius: mine ? 16 : 5, paddingHorizontal: big ? 0 : media ? 4 : 12, paddingVertical: big ? 0 : media ? 4 : 8, backgroundColor: big ? 'transparent' : mine ? c.main : c.field, opacity: m.out && !m.out.failed && !media ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
         {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
-        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? <Place m={m} fg={fg} /> : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
+        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? <Place m={m} fg={fg} /> : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>
       </Pressable>

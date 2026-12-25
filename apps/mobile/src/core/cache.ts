@@ -24,6 +24,7 @@ function collect(): Entry[] {
 async function save() {
   if (!owner) return;
   const list = collect(); let s = JSON.stringify({ owner, list }, pack);
+  if (s.length > MAX) s = JSON.stringify({ owner, list }, (k, v) => (k === 'thumb' ? undefined : pack(k, v))); // les aperçus reviendront avec le réseau
   if (s.length > MAX) s = JSON.stringify({ owner, list: list.filter(([k]) => k[0] !== 'msgs') }, pack);
   if (s.length <= MAX) await AsyncStorage.setItem(KEY, s).catch(() => {});
 }

@@ -211,6 +211,13 @@ test('écoute de l\'IA : ne consomme pas de demande, mais reste plafonnée', asy
   for (let i = 0; i < lim; i++) assert.equal(await one('use_ai_credit'), true); assert.equal(await one('use_ai_credit'), false); assert.equal(await one('use_voice_credit'), false);
   await root('update ai_usage set count = 0, voices = $2 where user_id = $1', [C, lim * 2]); assert.equal(await one('use_voice_credit'), false);
 });
+test('aperçu : ajouté une fois, par l\'expéditeur seulement', async () => {
+  await db.exec("select set_config('request.jwt.claims', '{}', false)");
+  const c = await val(A, 'select open_direct($1)', [B]), id = crypto.randomUUID(), t = 'QUJD'.repeat(60), read = async () => (await as(B, 'select payload from messages where id = $1', [id]))[0].payload;
+  await as(A, "select id from send_file($1, $2, 'video', $3, 'video/mp4', 1000)", [id, c, `${c}/${A}/${id}.mp4`]);
+  await as(B, 'select add_poster($1, $2)', [id, t]); assert.equal((await read()).thumb, undefined); await no(as(A, 'select add_poster($1, $2)', [id, '<svg>'.repeat(40)]), /invalide/); await no(as(A, 'select add_poster($1, $2)', [id, 'A'.repeat(50000)]), /invalide/);
+  await as(A, 'select add_poster($1, $2)', [id, t]); await as(A, 'select add_poster($1, $2)', [id, 'RVpF'.repeat(60)]); const p = await read(); assert.equal(p.thumb, t); assert.equal(p.mime, 'video/mp4');
+});
 test('alertes : un téléphone suit le dernier compte connecté', async () => {
   await as(A, "select save_device_token('tel-1')"); await as(B, "select save_device_token('tel-1')");
   assert.deepEqual(await root("select user_id from device_tokens where token = 'tel-1'"), [{ user_id: B }]); assert.equal((await as(A, 'select * from device_tokens')).length, 0);

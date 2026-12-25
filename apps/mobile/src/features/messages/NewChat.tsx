@@ -28,7 +28,7 @@ export function Forward({ navigation: n, route: { params: { ids, from } } }: S<'
     for (const m of list) {
       if (!m.payload.path) { useOutbox.getState().add({ me, conv: to, kind: m.kind, body: m.body, payload: { ...m.payload, fwd: true } }); continue; }
       const id = randomUUID(), path = `${to}/${me}/${id}.${m.payload.path.split('.').pop()}`, { error } = await supabase.storage.from('attachments').copy(m.payload.path, path); if (error) throw error;
-      await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); void tell('message', id);
+      await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); if (m.payload.thumb) await rpc('add_poster', { m: id, p_thumb: m.payload.thumb }).catch(() => {}); void tell('message', id);
     }
     await reload('inbox', 'msgs');
   }, 'Message transféré'); setBusy(false); if (good) n.goBack(); };
