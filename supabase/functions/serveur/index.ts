@@ -18,7 +18,8 @@ type Me = { id: string; db: ReturnType<typeof createClient> };
 
 /* ── Appels ── */
 const LK_HOST = 'vynex-rgv75ijh.livekit.cloud'; // adresse publique du projet LiveKit
-const lk = () => ({ host: (env('LIVEKIT_URL').trim() || LK_HOST).replace(/^\w+:\/\//, '').replace(/\/+$/, ''), key: env('LIVEKIT_API_KEY').trim(), secret: env('LIVEKIT_API_SECRET').trim() });
+// Les deux valeurs sont reconnues même si elles ont été enregistrées l'une à la place de l'autre : une clé commence par API
+const lk = () => { const c = (k: string) => env(k).replace(/\s/g, ''), a = c('LIVEKIT_API_KEY'), b = c('LIVEKIT_API_SECRET'), swap = !/^API/.test(a) && /^API/.test(b); return { host: (env('LIVEKIT_URL').trim() || LK_HOST).replace(/^\w+:\/\//, '').replace(/\/+$/, ''), key: swap ? b : a, secret: swap ? a : b }; };
 const callsReady = () => Object.values(lk()).every(Boolean);
 const lkToken = (video: object, extra: Record<string, unknown> = {}) => new SignJWT({ ...extra, video }).setProtectedHeader({ alg: 'HS256' }).setIssuer(lk().key).setNotBefore('-10s');
 /** Essaie vraiment les clés auprès de LiveKit. Le journal ne contient que le résultat, jamais les valeurs. */
