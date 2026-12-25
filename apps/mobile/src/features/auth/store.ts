@@ -4,7 +4,7 @@ import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { keepFor, restore, wipe } from '../../core/cache';
-import { client } from '../../core/db';
+import { refreshOld } from '../../core/db';
 import { unregisterPush } from '../../core/push';
 import { savedSession, supabase } from '../../core/supabase';
 
@@ -53,7 +53,7 @@ export const useAuth = create<State>()((set, get) => {
       if (!data) return void get().signOut(); // compte supprimé
       const status = data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding', was = get().status;
       checked = id; if (status === 'ready') void supabase.rpc('note_login', { p_device: device() }).then(() => {});
-      if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void client.invalidateQueries(); }
+      if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void refreshOld(); }
       set({ status });
     },
     setRecovering: (recovering) => set({ recovering }),

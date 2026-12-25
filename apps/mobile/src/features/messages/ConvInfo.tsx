@@ -1,8 +1,9 @@
 import { Camera, LogOut, PenLine, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { ok, reload, rpc, useLink, usePeople } from '../../core/db';
+import { ok, reload, rpc, usePeople, usePicture } from '../../core/db';
+import { Pic } from '../../core/pic';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
 import { supabase } from '../../core/supabase';
@@ -19,7 +20,7 @@ export function Shared({ id }: { id: string }) {
   if (!q.data?.length) return null;
   return <><Head>Photos partagées</Head><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.data.map((m) => <Thumb key={m.id} path={m.payload.path} />)}</View></>;
 }
-const Thumb = ({ path }: { path?: string }) => { const c = useTheme(), q = useLink('attachments', path); return <View style={{ width: '31.8%', aspectRatio: 1, borderRadius: 13, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{q.data ? <Image source={{ uri: q.data }} style={{ width: '100%', height: '100%' }} accessibilityLabel="Photo partagée" /> : <ActivityIndicator />}</View>; };
+const Thumb = ({ path }: { path?: string }) => { const c = useTheme(), q = usePicture('attachments', path); return <View style={{ width: '31.8%', aspectRatio: 1, borderRadius: 13, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{q.data ? <Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo partagée" /> : <ActivityIndicator />}</View>; };
 function Edit({ v, close }: { v: Conv; close: () => void }) {
   const [t, setT] = useState(v.title ?? ''), [d, setD] = useState(v.description), [busy, setBusy] = useState(false);
   return <><Field label="Nom" value={t} onChangeText={setT} maxLength={80} /><Field label="Description" value={d} onChangeText={setD} maxLength={500} multiline /><Button label="Enregistrer" busy={busy} disabled={!t.trim()} onPress={async () => { setBusy(true); const good = await attempt(async () => { ok(await supabase.from('conversations').update({ title: t.trim(), description: d.trim() }).eq('id', v.id).select('id').single()); await reload('conv', 'inbox'); }, 'Groupe modifié'); setBusy(false); if (good) close(); }} /></>;

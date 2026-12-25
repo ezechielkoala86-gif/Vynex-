@@ -1,9 +1,10 @@
 import { BlurView } from 'expo-blur';
 import type { LucideIcon } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
-import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Pic } from '../../core/pic';
 import type { Profile } from '../../core/profiles';
 import { Logo } from '../../core/ui';
 
@@ -25,8 +26,8 @@ export function Avatar({ p, size = 128, online }: { p?: Partial<Profile>; size?:
   const [bg, fg] = tint(p?.id ?? '');
   const letters = (p?.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: bg };
-  if (p?.avatar_url) return <Image source={{ uri: p.avatar_url }} style={box} accessibilityLabel={`Photo de ${p.name}`} />;
-  return <View style={[box, s.center]}><T w={600} style={{ color: fg, fontSize: size * 0.35 }}>{letters}</T></View>;
+  const plain = <View style={[box, s.center]}><T w={600} style={{ color: fg, fontSize: size * 0.35 }}>{letters}</T></View>;
+  return p?.avatar_url ? <Pic uri={p.avatar_url} style={box} label={`Photo de ${p.name}`} instead={plain} /> : plain;
 }
 
 /** Verre dépoli. Le fond semi-transparent reste lisible là où le flou n'est pas pris en charge. */

@@ -15,9 +15,10 @@ import { GroupAvatar } from './Chat';
 import { isMuted, preview, setState, useInbox, type Row } from './data';
 import { useOutbox } from './outbox';
 
+const Sep = () => <Line inset={81} />;
 type F = 'all' | 'new' | 'group' | 'fav' | 'arch';
 export function Inbox() {
-  const c = useTheme(), n = useNav(), { me } = useCalls(), q = useInbox(), [f, setF] = useState<F>('all'), [t, setT] = useState(''), people = usePeople(q.data?.flatMap((r) => [r.other_id ?? '', r.type === 'group' ? r.last_sender ?? '' : '']) ?? []).data, out = useOutbox((s) => s.list);
+  const c = useTheme(), n = useNav(), { me } = useCalls(), q = useInbox(), [pull, setPull] = useState(false), [f, setF] = useState<F>('all'), [t, setT] = useState(''), people = usePeople(q.data?.flatMap((r) => [r.other_id ?? '', r.type === 'group' ? r.last_sender ?? '' : '']) ?? []).data, out = useOutbox((s) => s.list);
   const name = (r: Row) => (r.type === 'direct' ? people?.get(r.other_id!)?.name || 'Utilisateur' : r.title || 'Groupe'), rows = q.data ?? [], arch = rows.filter((r) => r.archived_at).length, fav = rows.filter((r) => r.favorite && !r.archived_at).length;
   const shown = useMemo(() => rows.filter((r) => (f === 'arch' ? r.archived_at : !r.archived_at || (f === 'all' && !!t)) && (f !== 'new' || r.unread) && (f !== 'group' || r.type === 'group') && (f !== 'fav' || r.favorite) && (!t || name(r).toLowerCase().includes(t.trim().toLowerCase()) || (r.last_body ?? '').toLowerCase().includes(t.trim().toLowerCase()))), [rows, f, t, people]);
   const menu = (r: Row) => { const set = (p: object, done: string) => attempt(() => setState(me, r.id, p), done), now = new Date().toISOString(), x = r.other_id ? people?.get(r.other_id) : undefined; sheet({ title: name(r), actions: [
@@ -38,7 +39,7 @@ export function Inbox() {
   );
   const foot = t.trim().length > 1 ? <Item icon={Search} label={`Chercher « ${t.trim()} » partout`} sub="Personnes, communautés et messages" on={() => n.navigate('Search')} /> : f === 'all' && (fav || arch) ? <>{!!fav && <Item icon={Heart} label={`Favoris (${fav})`} on={() => setF('fav')} />}{!!arch && <Item icon={Archive} label={`Archivées (${arch})`} on={() => setF('arch')} />}</> : undefined;
   return (
-    <FlatList data={shown} keyExtractor={(r) => r.id} ListHeaderComponent={top} ListFooterComponent={foot} ItemSeparatorComponent={() => <Line inset={81} />} keyboardShouldPersistTaps="handled" refreshing={q.isRefetching && !q.isPending} onRefresh={() => void q.refetch()} contentContainerStyle={{ paddingBottom: 20 }}
+    <FlatList data={shown} keyExtractor={(r) => r.id} ListHeaderComponent={top} ListFooterComponent={foot} ItemSeparatorComponent={Sep} keyboardShouldPersistTaps="handled" refreshing={pull} onRefresh={() => { setPull(true); void q.refetch().finally(() => setPull(false)); }} contentContainerStyle={{ paddingBottom: 20 }}
       ListEmptyComponent={<Empty q={q} title={t ? 'Aucun résultat' : { all: 'Aucune conversation', new: 'Tout est lu', group: 'Aucun groupe', fav: 'Aucun favori', arch: 'Aucune archive' }[f]} text={t ? undefined : { all: 'Ajoutez un ami, puis écrivez-lui.', new: 'Vous êtes à jour.', group: 'Créez un groupe avec vos amis.', fav: 'Appuyez longuement sur une discussion pour l\'ajouter.', arch: '' }[f]} action={t || (f !== 'all' && f !== 'group') ? undefined : f === 'group' ? { label: 'Créer un groupe', on: () => n.navigate('NewChat', { group: true }) } : { label: 'Nouvelle conversation', on: () => n.navigate('NewChat') }} />}
       renderItem={({ item: r }) => { const p = r.other_id ? people?.get(r.other_id) : undefined, wait = out.find((o) => o.conv === r.id && o.me === me), S = r.last_state === 'sent' ? Check : CheckCheck, at = r.last_message_at; return (
         <Pressable accessibilityRole="button" accessibilityLabel={`${name(r)}${r.unread ? `, ${r.unread} non lus` : ''}`} onPress={() => n.navigate('Chat', { id: r.id })} onLongPress={() => menu(r)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? c.bg2 : 'transparent' })}>

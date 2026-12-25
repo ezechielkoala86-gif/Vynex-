@@ -2,9 +2,10 @@ import { createAudioPlayer } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Download, FileText, MapPin, Pause, Play, X } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, Linking, Modal, Pressable, View } from 'react-native';
+import { ActivityIndicator, Linking, Modal, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { rpc, useLink, usePerson } from '../../core/db';
+import { rpc, useLink, usePerson, usePicture } from '../../core/db';
+import { Pic } from '../../core/pic';
 import { attempt, confirm } from '../../core/dialog';
 import { useNav } from '../../core/nav';
 import { usePrefs, useTheme } from '../../core/theme';
@@ -29,8 +30,8 @@ export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
   );
 }
 export function Photo({ m, uri, onOpen }: { m: Msg; uri?: string; onOpen: () => void }) {
-  const auto = usePrefs((s) => s.autoPhotos && !s.saver), c = useTheme(), [go, setGo] = useState(false), q = useLink('attachments', m.payload.path, !uri && (auto || go)), url = uri ?? q.data, w = 240, h = Math.max(110, Math.min(320, m.payload.w && m.payload.h ? (w * m.payload.h) / m.payload.w : 200));
-  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={url ? 'Agrandir la photo' : 'Télécharger la photo'} onPress={() => (url ? onOpen() : setGo(true))} style={{ width: w, height: h, borderRadius: 15, overflow: 'hidden', backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' }}>{url ? <Image source={{ uri: url }} style={{ width: w, height: h }} /> : auto || go ? <ActivityIndicator /> : <><Download size={26} color={c.main} /><Txt style={{ fontSize: 14 }}>{sizeText(m.payload.size)}</Txt></>}</Pressable>;
+  const auto = usePrefs((s) => s.autoPhotos && !s.saver), c = useTheme(), [go, setGo] = useState(false), q = usePicture('attachments', m.payload.path, !uri && (auto || go)), url = uri ?? q.data, w = 240, h = Math.max(110, Math.min(320, m.payload.w && m.payload.h ? (w * m.payload.h) / m.payload.w : 200));
+  return <Pressable accessibilityRole="imagebutton" accessibilityLabel={url ? 'Agrandir la photo' : 'Télécharger la photo'} onPress={() => (url ? onOpen() : setGo(true))} style={{ width: w, height: h, borderRadius: 15, overflow: 'hidden', backgroundColor: c.line, alignItems: 'center', justifyContent: 'center' }}>{url ? <Pic uri={url} style={{ width: w, height: h }} keep={!m.expires_at} /> : auto || go ? <ActivityIndicator /> : <><Download size={26} color={c.main} /><Txt style={{ fontSize: 14 }}>{sizeText(m.payload.size)}</Txt></>}</Pressable>;
 }
 export const Clip = ({ m, onOpen }: { m: Msg; onOpen: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel="Lire la vidéo" onPress={onOpen} style={{ width: 240, height: 150, borderRadius: 15, backgroundColor: '#23222e', alignItems: 'center', justifyContent: 'center', gap: 6 }}><Play size={38} color="#fff" fill="#fff" /><Txt style={{ color: '#fff', fontSize: 14 }}>{[m.payload.duration ? clock(Math.round(m.payload.duration)) : '', sizeText(m.payload.size)].filter(Boolean).join(', ')}</Txt></Pressable>;
 export function Doc({ m, fg }: { m: Msg; fg: string }) {
@@ -47,11 +48,11 @@ export function Poll({ m, fg, me }: { m: Msg; fg: string; me: string }) {
   return <View style={{ gap: 8, width: 244 }}><Txt bold style={{ color: fg }}>{m.body}</Txt>{o.map((t, i) => { const v = m.poll_votes.filter((x) => x.choice === i).length, mine = m.poll_votes.some((x) => x.user_id === me && x.choice === i), k = n ? v / n : 0; return <Pressable key={i} accessibilityRole="radio" accessibilityState={{ checked: mine }} onPress={() => void attempt(() => rpc('vote_poll', { m: m.id, p_choice: i }))} style={{ borderRadius: 13, overflow: 'hidden', backgroundColor: 'rgba(128,128,150,0.18)', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: mine ? 1.5 : 0, borderColor: fg }}><View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(k * 100)}%`, backgroundColor: 'rgba(128,128,150,0.3)' }} /><View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ color: fg, flex: 1, fontSize: 15 }}>{t}</Txt><Txt bold style={{ color: fg, fontSize: 15 }}>{`${Math.round(k * 100)} %`}</Txt></View></Pressable>; })}<Txt style={{ color: fg, fontSize: 13, opacity: 0.85 }}>{n ? `${n} vote${n > 1 ? 's' : ''}` : 'Aucun vote pour le moment'}</Txt></View>;
 }
 export function Viewer({ m, uri, onClose }: { m: Msg | null; uri?: string; onClose: () => void }) {
-  const t = useSafeAreaInsets().top, q = useLink('attachments', m?.payload.path, !!m && !uri), url = uri ?? q.data;
+  const t = useSafeAreaInsets().top, film = m?.kind === 'video', q = useLink('attachments', m?.payload.path, !!m && film && !uri), pic = usePicture('attachments', m?.payload.path, !!m && !film && !uri), url = uri ?? (film ? q.data : pic.data);
   return (
     <Modal visible={!!m} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <View style={{ flex: 1, backgroundColor: '#000', alignItems: 'center', justifyContent: 'center' }}>
-        {!url || !m ? <ActivityIndicator color="#fff" /> : m.kind === 'video' ? <Film url={url} /> : <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" accessibilityLabel={m.body || 'Photo'} />}
+        {!url || !m ? <ActivityIndicator color="#fff" /> : m.kind === 'video' ? <Film url={url} /> : <Pic uri={url} style={{ width: '100%', height: '100%' }} fit="contain" keep={!m.expires_at} label={m.body || 'Photo'} />}
         <View style={{ position: 'absolute', top: t + 14, left: 16, right: 16, flexDirection: 'row', justifyContent: 'space-between' }}><Ico icon={X} label="Fermer" on={onClose} color="#fff" bg="rgba(40,40,50,0.75)" />{!!m?.payload.path && <Ico icon={Download} label="Enregistrer ou partager" on={() => void attempt(() => openFile(m.payload.path!, m.payload.name, m.payload.mime))} color="#fff" bg="rgba(40,40,50,0.75)" />}</View>
       </View>
     </Modal>

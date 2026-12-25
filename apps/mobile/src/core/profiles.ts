@@ -1,3 +1,4 @@
+import { kept } from './pic';
 import { supabase } from './supabase';
 
 export type Profile = { id: string; name: string; username: string | null; avatar_url: string | null; bio: string | null; is_friend: boolean; cover_path?: string | null; phone?: string | null; presence?: string | null; status_text?: string | null; last_seen_at?: string | null };
@@ -8,8 +9,10 @@ const signed = new Map<string, { url: string; until: number }>();
 /** Les photos sont privées : on demande des liens valables une heure, gardés en mémoire. */
 export async function withPhotos(rows: Row[]): Promise<Profile[]> {
   const now = Date.now(), need = [...new Set(rows.flatMap((r) => (r.avatar_path && (signed.get(r.avatar_path)?.until ?? 0) < now ? [r.avatar_path] : [])))];
-  if (need.length) {
-    const { data } = await supabase.storage.from('avatars').createSignedUrls(need, 3600);
+  await Promise.all(need.map(async (p) => { const url = await kept('avatars', p); if (url) signed.set(p, { url, until: now + 3_000_000 }); }));
+  const ask = need.filter((p) => (signed.get(p)?.until ?? 0) < now);
+  if (ask.length) {
+    const { data } = await supabase.storage.from('avatars').createSignedUrls(ask, 3600);
     data?.forEach((d) => { if (d.path && d.signedUrl) signed.set(d.path, { url: d.signedUrl, until: now + 3_000_000 }); });
   }
   return rows.map(({ avatar_path, ...r }) => ({ ...r, avatar_url: avatar_path ? signed.get(avatar_path)?.url ?? null : null }));
@@ -42,9 +45,11 @@ export function seenText(p?: Profile): string {
   if (isOnline(p)) return ({ away: 'Absent', busy: 'Occupé', dnd: 'Ne pas déranger' } as Record<string, string>)[p.presence!] ?? 'En ligne';
   return p.last_seen_at ? `Vu ${ago(p.last_seen_at)}` : '';
 }
-export const hour = (d: string | number) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+// Écrites à la main : le calendrier intégré d'Android est lent, et une discussion affiche des dizaines d'heures
+const two = (n: number) => String(n).padStart(2, '0'), DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'], MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+export const hour = (d: string | number) => { const x = new Date(d); return `${two(x.getHours())}:${two(x.getMinutes())}`; };
 export function dayName(d: string | number): string {
   const x = new Date(d), t = new Date(), n = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime() - new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()) / 864e5);
-  return n <= 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : n < 7 ? x.toLocaleDateString('fr-FR', { weekday: 'long' }).replace(/^./, (l) => l.toUpperCase()) : x.toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: x.getFullYear() === t.getFullYear() ? undefined : 'numeric' });
+  return n <= 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : n < 7 ? DAYS[x.getDay()] : `${x.getDate()}${x.getDate() === 1 ? 'er' : ''} ${MONTHS[x.getMonth()]}${x.getFullYear() === t.getFullYear() ? '' : ` ${x.getFullYear()}`}`;
 }
 export const ago = (d: string) => { const n = dayName(d); return (n === "Aujourd'hui" ? '' : n.toLowerCase() + ' ') + 'à ' + hour(d); };

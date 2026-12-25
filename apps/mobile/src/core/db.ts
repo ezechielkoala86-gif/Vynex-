@@ -1,8 +1,11 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
 import { fetchProfiles, type Profile } from './profiles';
+import { kept } from './pic';
 import { supabase } from './supabase';
 
 export const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 2 } } });
+/** Redemande seulement ce qui a vieilli ou échoué. Évite de tout charger deux fois à l'ouverture. */
+export const refreshOld = (keys?: string[], ms = 15_000) => client.invalidateQueries({ predicate: (q) => (!keys || keys.includes(String(q.queryKey[0]))) && q.state.fetchStatus !== 'fetching' && (q.state.status === 'error' || Date.now() - q.state.dataUpdatedAt > ms) });
 export const reload = (...keys: string[]) => Promise.all(keys.map((k) => client.invalidateQueries({ queryKey: [k] })));
 /** Appelle une fonction de la base et lève son erreur. */
 export async function rpc<T = unknown>(fn: string, args?: object): Promise<T> { const { data, error } = await supabase.rpc(fn, args); if (error) throw error; return data as T; }
@@ -18,6 +21,8 @@ export async function link(bucket: 'attachments' | 'stories' | 'avatars', path: 
   return url;
 }
 export const useLink = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['link', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: () => link(bucket, path!) });
+/** Photo privée : lue sur le téléphone si elle y est déjà, sinon demandée au serveur. */
+export const usePicture = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['pic', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: async () => (await kept(bucket, path!)) ?? link(bucket, path!) });
 /** Profils demandés par plusieurs écrans : une entrée par personne. */
 export const usePeople = (ids: string[]) => { const list = [...new Set(ids.filter(Boolean))].sort(); return useQuery({ queryKey: ['people', list.join()], enabled: !!list.length, staleTime: 60_000, placeholderData: (x) => x, queryFn: () => fetchProfiles(list) }); };
 export const usePerson = (id?: string | null): Profile | undefined => usePeople(id ? [id] : []).data?.get(id ?? '');

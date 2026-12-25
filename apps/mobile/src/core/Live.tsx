@@ -6,13 +6,20 @@ import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Msg, type Row } from '../features/messages/data';
 import { flush } from '../features/messages/outbox';
 import { ding } from '../features/messages/parts';
-import { client } from './db';
+import { client, refreshOld } from './db';
+import type { InfiniteData } from '@tanstack/react-query';
 import { nav } from './nav';
 import { msgChannel, pushOn } from './push';
 import { fetchProfiles, searchProfiles } from './profiles';
 import { supabase } from './supabase';
 import { pickPrefs, usePrefs } from './theme';
 
+let joined = false; // liaison directe active : inutile de redemander les données chaque minute
+/** Un message reçu s'affiche tout de suite, avant même la vérification auprès du serveur. */
+function show(m: Msg) {
+  if (!m.id || !m.conversation_id || !m.created_at) return;
+  client.setQueriesData<InfiniteData<Msg[]>>({ queryKey: ['msgs', m.conversation_id] }, (d) => (!d?.pages.length || d.pages.some((p) => p.some((x) => x.id === m.id)) || (d.pages[0][0]?.created_at ?? '') > m.created_at ? d : { ...d, pages: [[{ ...m, payload: m.payload ?? {}, message_reactions: [], message_receipts: [], poll_votes: [] }, ...d.pages[0]], ...d.pages.slice(1)] }));
+}
 /** Temps réel : la base n'envoie que ce que j'ai le droit de lire. Les écrans ouverts se rechargent. */
 export function Live({ me }: { me: string }) {
   const wait = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -20,17 +27,17 @@ export function Live({ me }: { me: string }) {
     const soon = (k: string, key: unknown[]) => { if (wait.current.has(k)) return; wait.current.set(k, setTimeout(() => { wait.current.delete(k); void client.invalidateQueries({ queryKey: key }); }, 250)); };
     const t = (table: string, keys: string[], event: '*' | 'INSERT' = '*') => ch.on('postgres_changes', { event, schema: 'public', table }, () => keys.forEach((k) => soon(k, [k])));
     const ch = supabase.channel(`vynex-${me}`);
-    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => { const m = (p.new ?? {}) as Partial<Msg>; if (m.conversation_id) soon('m' + m.conversation_id, ['msgs', m.conversation_id]); else soon('msgs', ['msgs']); soon('inbox', ['inbox']); if (p.eventType === 'INSERT' && m.sender_id && m.sender_id !== me) void arrived(m as Msg); });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => { const m = (p.new ?? {}) as Partial<Msg>; if (p.eventType === 'INSERT') show(m as Msg); if (m.conversation_id) soon('m' + m.conversation_id, ['msgs', m.conversation_id]); else soon('msgs', ['msgs']); soon('inbox', ['inbox']); if (p.eventType === 'INSERT' && m.sender_id && m.sender_id !== me) void arrived(m as Msg); });
     t('message_receipts', ['msgs', 'inbox']); t('message_reactions', ['msgs']); t('poll_votes', ['msgs']); t('conversations', ['inbox', 'conv']); t('conversation_members', ['inbox', 'conv']); t('friend_requests', ['requests']); t('friendships', ['friends', 'requests', 'search', 'people']); t('notifications', ['notices']); t('story_views', ['stories']); t('story_reactions', ['stories']);
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! }, true)); });
-    ch.subscribe((s) => { if (s === 'SUBSCRIBED') { for (const k of ['inbox', 'msgs', 'requests', 'stories', 'notices']) soon(k, [k]); void flush(); } });
+    ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { for (const k of ['inbox', 'msgs']) soon(k, [k]); void refreshOld(['requests', 'stories', 'notices']); void flush(); } });
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
   }, [me]);
 
   /* Présence : un signe de vie par minute, app visible seulement */
   useEffect(() => {
     const beat = () => { if (AppState.currentState === 'active') void supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', me).then(() => {}); };
-    beat(); const i = setInterval(beat, 60_000), p = setInterval(() => { if (AppState.currentState === 'active') for (const k of ['people', 'inbox', 'requests']) void client.invalidateQueries({ queryKey: [k] }); }, 60_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(); for (const k of ['inbox', 'stories', 'notices']) void client.invalidateQueries({ queryKey: [k] }); } });
+    beat(); const i = setInterval(beat, 60_000), p = setInterval(() => { if (AppState.currentState === 'active') for (const k of joined ? ['people'] : ['people', 'inbox', 'msgs', 'requests']) void client.invalidateQueries({ queryKey: [k] }); }, 60_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(); void refreshOld(['inbox', 'stories', 'notices'], 3000); } });
     return () => { clearInterval(i); clearInterval(p); s.remove(); };
   }, [me]);
 

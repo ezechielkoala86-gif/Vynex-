@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { InfiniteData } from '@tanstack/react-query';
 import { client } from './db';
+import { forgetPics, noToken } from './pic';
 
 /** Copie locale des discussions récentes : l'app s'ouvre tout de suite, même sans réseau, puis se met à jour. */
 const KEY = 'vynex.cache', KEEP = ['inbox', 'people', 'friends', 'conv', 'msgs'], MAX = 1_200_000;
@@ -14,8 +15,8 @@ function collect(): Entry[] {
   let chats = 0, groups = 0;
   return all.flatMap((q): Entry[] => {
     const k = q.queryKey as unknown[], d = q.state.data;
-    if (k[0] === 'people') return groups++ < 12 && d instanceof Map ? [[k, new Map([...d].map(([id, p]) => [id, { ...p, avatar_url: null, last_seen_at: null }]))]] : []; // les liens des photos expirent
-    if (k[0] === 'friends') return Array.isArray(d) ? [[k, d.map((p) => ({ ...p, avatar_url: null, last_seen_at: null }))]] : [];
+    if (k[0] === 'people') return groups++ < 12 && d instanceof Map ? [[k, new Map([...d].map(([id, p]) => [id, { ...p, avatar_url: p.avatar_url && noToken(p.avatar_url), last_seen_at: null }]))]] : []; // photo relue sur le téléphone
+    if (k[0] === 'friends') return Array.isArray(d) ? [[k, d.map((p) => ({ ...p, avatar_url: p.avatar_url && noToken(p.avatar_url), last_seen_at: null }))]] : [];
     if (k[0] === 'msgs') { const i = d as InfiniteData<unknown>; return chats++ < 10 && i?.pages ? [[k, { pages: i.pages.slice(0, 1), pageParams: i.pageParams.slice(0, 1) }]] : []; }
     return [[k, d]];
   });
@@ -39,4 +40,4 @@ export async function restore(id: string): Promise<(() => void) | null> {
     return () => { for (const [k, d] of c.list) client.setQueryData(k, k[0] === 'msgs' ? { ...(d as InfiniteData<{ expires_at?: string | null }[]>), pages: (d as InfiniteData<{ expires_at?: string | null }[]>).pages.map((x) => x.filter(fresh)) } : d, { updatedAt: 1 }); };
   } catch { return null; }
 }
-export async function wipe() { owner = ''; clearTimeout(timer); timer = undefined; await AsyncStorage.removeItem(KEY).catch(() => {}); }
+export async function wipe() { owner = ''; clearTimeout(timer); timer = undefined; await AsyncStorage.removeItem(KEY).catch(() => {}); await forgetPics(); }

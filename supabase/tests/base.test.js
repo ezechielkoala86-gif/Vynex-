@@ -205,6 +205,12 @@ test('appareils et double authentification imposés par la base', async () => {
   await jwt({ session_id: s1, aal: 'aal2' }); await as(A, 'select vx_guard()'); assert.ok((await as(A, 'select * from messages')).length); await root('delete from auth.mfa_factors'); await db.exec("select set_config('request.jwt.claims', '', false)");
   assert.equal((await root("select count(*)::int n from pg_tables t where schemaname = 'public' and not exists (select 1 from pg_policies p where p.tablename = t.tablename and p.policyname = 'mfa')"))[0].n, 0);
 });
+test('écoute de l\'IA : ne consomme pas de demande, mais reste plafonnée', async () => {
+  await no(as(C, 'select use_voice_credit($1)', [C])); await root('delete from ai_usage where user_id = $1', [C]); const one = async (f) => Object.values((await root(`select ${f}($1)`, [C]))[0])[0], lim = (await root("select ai_daily_limit from plans where id = 'free'"))[0].ai_daily_limit;
+  for (let i = 0; i < 3; i++) assert.equal(await one('use_voice_credit'), true); assert.equal((await root('select count from ai_usage where user_id = $1', [C]))[0].count, 0);
+  for (let i = 0; i < lim; i++) assert.equal(await one('use_ai_credit'), true); assert.equal(await one('use_ai_credit'), false); assert.equal(await one('use_voice_credit'), false);
+  await root('update ai_usage set count = 0, voices = $2 where user_id = $1', [C, lim * 2]); assert.equal(await one('use_voice_credit'), false);
+});
 test('alertes : un téléphone suit le dernier compte connecté', async () => {
   await as(A, "select save_device_token('tel-1')"); await as(B, "select save_device_token('tel-1')");
   assert.deepEqual(await root("select user_id from device_tokens where token = 'tel-1'"), [{ user_id: B }]); assert.equal((await as(A, 'select * from device_tokens')).length, 0);

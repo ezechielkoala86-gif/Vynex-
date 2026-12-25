@@ -140,6 +140,8 @@ const models = (): Model[] => {
 };
 const planOf = async (me: Me) => { const { data } = await admin.rpc('my_plan', { u: me.id }); return (Array.isArray(data) ? data[0] : data) as { id: string; ai_daily_limit: number } | null; };
 async function credit(me: Me) { const { data, error } = await admin.rpc('use_ai_credit', { u: me.id }); check(error); if (!data) throw new Fail(429, 'La limite de demandes à Vynex AI est atteinte pour aujourd\'hui.'); }
+/** Parler à l'IA : seule la réponse consomme une demande. L'écoute a son propre plafond, pour éviter les abus. */
+async function voice(me: Me) { const { data, error } = await admin.rpc('use_voice_credit', { u: me.id }); check(error); if (!data) throw new Fail(429, 'La limite de demandes à Vynex AI est atteinte pour aujourd\'hui.'); }
 async function openai(path: string, init: RequestInit, stop?: AbortSignal) {
   if (!env('OPENAI_API_KEY')) throw new Fail(503, 'Vynex AI n\'est pas encore activé : il manque la clé OpenAI.');
   const limit = AbortSignal.timeout(110_000), r = await fetch('https://api.openai.com/v1/' + path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${env('OPENAI_API_KEY')}` }, signal: stop ? AbortSignal.any([limit, stop]) : limit });
@@ -177,7 +179,7 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
       file = data;
     }
     if (file.size > 24e6) throw new Fail(400, 'Message vocal trop long.');
-    await credit(me);
+    if (b?.audio) await voice(me); else await credit(me);
     const f = new FormData(); f.append('file', new File([file], 'vocal.m4a', { type: 'audio/mp4' })); f.append('model', env('OPENAI_TRANSCRIBE_MODEL') || 'gpt-transcribe');
     return { text: String((await (await openai('audio/transcriptions', { method: 'POST', body: f })).json()).text ?? '') };
   }

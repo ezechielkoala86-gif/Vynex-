@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Ban, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from 'lucide-react-native';
-import { Image, Pressable, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
-import { ok, useLink, usePeople } from '../../core/db';
+import { ok, usePeople, usePicture } from '../../core/db';
+import { Pic } from '../../core/pic';
 import { attempt } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
 import { isOnline, seenText, type Profile } from '../../core/profiles';
@@ -17,8 +18,8 @@ import { addFriend, answer, block, cancelAsk, report, unfriend } from './actions
 import { useRequests } from './Contacts';
 
 export function Banner({ p, children }: { p?: Profile; children?: React.ReactNode }) {
-  const c = useTheme(), q = useLink('avatars', p?.cover_path);
-  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Image source={{ uri: q.data }} style={{ width: '100%', height: '100%' }} accessibilityLabel="Photo de couverture" /></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Avatar p={p} size={110} online={isOnline(p)} /></View></> : <Avatar p={p} size={118} online={isOnline(p)} />}<Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center' }}>{p?.name ?? ''}</Txt>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
+  const c = useTheme(), q = usePicture('avatars', p?.cover_path);
+  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo de couverture" /></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Avatar p={p} size={110} online={isOnline(p)} /></View></> : <Avatar p={p} size={118} online={isOnline(p)} />}<Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center' }}>{p?.name ?? ''}</Txt>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
 }
 const Big = ({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" onPress={on} style={({ pressed }) => ({ flex: 1, minHeight: 68, borderRadius: 14, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}><I size={23} color={c.main} strokeWidth={1.8} /><Txt style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
 export function Person({ route: { params: { id } } }: S<'Person'>) {

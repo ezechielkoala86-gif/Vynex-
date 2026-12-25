@@ -1,10 +1,10 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
 import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, Pin, Video } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { client, reload, rpc, useLink, usePeople } from '../../core/db';
+import { client, reload, rpc, usePicture, usePeople } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
@@ -18,7 +18,7 @@ import { Avatar } from '../calls/ui';
 import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
-import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg } from './data';
+import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg, type Row } from './data';
 import { retry, useOutbox, useUp, type Out } from './outbox';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
 import { hush } from './voice';
@@ -30,7 +30,7 @@ const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id
 
 export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Chat'>) {
   const c = useTheme(), { me, start } = useCalls(), conv = useConv(id, me), v = conv.data, inbox = useInbox(), row = inbox.data?.find((x) => x.id === id);
-  const msgs = useMessages(id, v?.cleared_at ?? null, !!v), out = useOutbox((s) => s.list), queue = useMemo(() => out.filter((x) => x.conv === id && x.me === me), [out, id, me]);
+  const msgs = useMessages(id, (v ? v.cleared_at : row?.cleared_at) ?? null, !!v || !!row), out = useOutbox((s) => s.list), queue = useMemo(() => out.filter((x) => x.conv === id && x.me === me), [out, id, me]);
   const server = useMemo(() => msgs.data?.pages.flat() ?? [], [msgs.data]), known = useMemo(() => new Set(server.map((m) => m.id)), [server]);
   const all: Shown[] = useMemo(() => [...queue.filter((o) => !known.has(o.id)).map(asMsg).reverse(), ...server], [queue, known, server]);
   const people = usePeople([...(v?.members.map((m) => m.user_id) ?? []), ...server.flatMap((m) => (m.sender_id ? [m.sender_id] : []))]).data, other = v?.type === 'direct' ? v.members.find((m) => m.user_id !== me)?.user_id : undefined, p = other ? people?.get(other) : undefined;
@@ -38,11 +38,11 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const [reply, setReply] = useState<Msg | null>(null), [edit, setEdit] = useState<Msg | null>(null), [view, setView] = useState<Shown | null>(null), [find, setFind] = useState<string | null>(null), [typing, setTyping] = useState<string[]>([]), [far, setFar] = useState(false), list = useRef<FlatList>(null);
   const canWrite = !v ? false : v.type === 'direct' ? true : v.type === 'group' ? !v.only_admins_send || admin : perms.has(v.channel?.kind === 'announcement' ? 'announce' : 'send');
 
-  const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void supabase.rpc('mark_read', { c: id }).then(() => reload('inbox')); }, [id]);
+  const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void markRead(id); }, [id]);
   useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') { seen(); void client.invalidateQueries({ queryKey: ['msgs', id] }); } }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
   useEffect(() => hush, []);
   // Un message arrivé : la personne n'est plus en train de l'écrire
-  const newest = server[0]?.id; useEffect(() => { if (!newest) return; seen(); const u = server[0]?.sender_id ?? ''; if (who.current.has(u)) { clearTimeout(who.current.get(u)); who.current.delete(u); setTyping([...who.current.keys()]); } }, [newest, seen]);
+  const newest = server[0]?.id; useEffect(() => { if (!newest) return; const m = server[0]; if (m.sender_id !== me && !m.message_receipts.some((r) => r.user_id === me && r.read_at)) seen(); const u = server[0]?.sender_id ?? ''; if (who.current.has(u)) { clearTimeout(who.current.get(u)); who.current.delete(u); setTyping([...who.current.keys()]); } }, [newest, seen]);
 
   /* « Écrit… » sur un canal privé réservé aux membres */
   const ch = useRef<ReturnType<typeof supabase.channel> | null>(null), last = useRef(0), who = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -89,6 +89,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
     if (v!.members.length > 1) return toast('Chargement des membres, réessayez dans un instant.');
     sheet({ title: 'Personne à appeler', text: 'Vous êtes seul dans ce groupe. Ajoutez des membres pour lancer un appel.', actions: [{ label: 'Ajouter des membres', main: true, on: () => n.navigate('ConvInfo', { id }) }] }); };
   const status = typing.length ? (v?.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v?.type === 'direct' ? seenText(p) : v?.type === 'group' ? `${v.members.length} membre${v.members.length > 1 ? 's' : ''}` : v?.channel?.kind === 'announcement' ? 'Annonces' : v ? 'Salon' : '';
+  const hand = useRef<Hand>(null!); hand.current = { menu, view: setView, react: (m, e) => void react(m, e) };
   if (conv.isPending || conv.isError || !v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
@@ -103,7 +104,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         <View style={{ flex: 1, backgroundColor: c.wall }}>
           {msgs.isPending ? <ActivityIndicator style={{ flex: 1 }} /> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? (
             <FlatList ref={list} inverted data={data} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12, gap: 5 }} keyboardShouldPersistTaps="handled" onEndReachedThreshold={0.4} onEndReached={() => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }} onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > 500)} scrollEventThrottle={120} onScrollToIndexFailed={(i) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index })} ListFooterComponent={msgs.isFetchingNextPage ? <ActivityIndicator style={{ margin: 14 }} /> : undefined}
-              renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at); return <>{/* liste inversée : le jour s'affiche au-dessus */}<View style={{ gap: 6 }}>{day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{dayName(m.created_at)}</Txt></View>}<Bubble m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined} quoteName={(q) => (q.sender_id === me ? 'Vous' : people?.get(q.sender_id ?? '')?.name ?? 'Utilisateur')} onMenu={() => menu(m)} onView={() => setView(m)} onReact={(e) => void react(m, e)} /></View></>; }} />
+              renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at); const quote = m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined; return <Line_ day={day ? dayName(m.created_at) : ''} hand={hand} m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={quote} quoteName={!quote ? '' : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur'} />; }} initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9} />
           ) : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           {far && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View>}
         </View>
@@ -114,9 +115,22 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   );
 }
 const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'], staleTime: 300_000, queryFn: async () => (await supabase.from('privacy_settings').select('typing').eq('user_id', me).single()).data?.typing !== false });
-export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: useLink('avatars', path).data ?? null }} size={size} />;
+export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: usePicture('avatars', path).data ?? null }} size={size} />;
 
-function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m: Shown; me: string; name: string; quote?: Shown; quoteName: (q: Msg) => string; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
+type Hand = { menu: (m: Shown) => void; view: (m: Shown) => void; react: (m: Shown, e: string) => void };
+type LineProps = { m: Shown; me: string; name: string; day: string; quote?: Shown; quoteName: string; hand: React.RefObject<Hand> };
+/** Une ligne de la discussion. Redessinée seulement si son message change, pas à chaque événement. */
+const Line_ = memo(function Line_({ day, hand, ...b }: LineProps) {
+  const c = useTheme(), { m } = b; // liste inversée : le jour s'affiche au-dessus
+  return <View style={{ gap: 6 }}>{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}<Bubble {...b} onMenu={() => hand.current.menu(m)} onView={() => hand.current.view(m)} onReact={(e) => hand.current.react(m, e)} /></View>;
+});
+/** Lu : la pastille disparaît tout de suite, le serveur suit. */
+let later: ReturnType<typeof setTimeout> | undefined;
+async function markRead(id: string) {
+  client.setQueryData<Row[]>(['inbox'], (l) => (l?.some((x) => x.id === id && x.unread) ? l.map((x) => (x.id === id ? { ...x, unread: 0 } : x)) : l));
+  await supabase.rpc('mark_read', { c: id }); clearTimeout(later); later = setTimeout(() => void reload('inbox'), 1200);
+}
+function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
   const up = useUp((s) => s[m.id]), c = useTheme(), mine = m.sender_id === me, fg = mine ? c.onMain : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
@@ -126,7 +140,7 @@ function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m:
       {!!name && <Txt bold style={{ fontSize: 13, color: c.main, marginLeft: 12, marginBottom: 2 }}>{name}</Txt>}
       <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 16, borderBottomRightRadius: mine ? 5 : 16, borderBottomLeftRadius: mine ? 16 : 5, paddingHorizontal: big ? 0 : media ? 4 : 12, paddingVertical: big ? 0 : media ? 4 : 8, backgroundColor: big ? 'transparent' : mine ? c.main : c.field, opacity: m.out && !m.out.failed ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
-        {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName(quote)}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
+        {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
         {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? <Place m={m} fg={fg} /> : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>

@@ -10,6 +10,7 @@ import { GroupAvatar } from '../messages/Chat';
 import { JoinForm, joinPublic } from './Communities';
 import { CATS, useExplore, type Cat, type Found } from './data';
 
+const Sep = () => <Line inset={81} />;
 export function CommunityRow({ x }: { x: Found }) {
   const c = useTheme(), n = useNav(), [busy, setBusy] = useState(false), open = () => n.navigate('Community', { id: x.id }), k = Number(x.members);
   return <Pressable accessibilityRole="button" accessibilityLabel={x.name} onPress={open} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 9, opacity: pressed ? 0.65 : 1 })}>
@@ -23,6 +24,6 @@ export function Explorer() {
   const plus = () => sheet({ title: 'Communautés', actions: [{ label: 'Créer une communauté', main: true, on: () => n.navigate('CommunityNew') }, { label: 'Rejoindre avec un code', on: () => sheet({ title: 'Rejoindre une communauté', body: (close) => <JoinForm close={close} open={(id) => n.navigate('Community', { id })} /> }) }] });
   return <View style={{ flex: 1 }}><Brand title="Explorer"><Ico icon={Plus} label="Créer ou rejoindre une communauté" on={plus} color={c.main} /></Brand><SearchBar value={text} on={setText} placeholder="Rechercher des communautés" /><View style={{ height: 6 }} />
     <Tabs value={cat} on={setCat} options={[['', 'Tous'], ...CATS]} />
-    <FlatList data={r.data ?? []} keyExtractor={(x) => x.id} keyboardShouldPersistTaps="handled" refreshing={false} onRefresh={() => void reload('communities')} contentContainerStyle={{ paddingVertical: 4, paddingBottom: 24 }} ItemSeparatorComponent={() => <Line inset={81} />} renderItem={({ item }) => <CommunityRow x={item} />}
+    <FlatList data={r.data ?? []} keyExtractor={(x) => x.id} keyboardShouldPersistTaps="handled" refreshing={false} onRefresh={() => void reload('communities')} contentContainerStyle={{ paddingVertical: 4, paddingBottom: 24 }} ItemSeparatorComponent={Sep} renderItem={({ item }) => <CommunityRow x={item} />}
       ListEmptyComponent={<Empty q={r} title={q ? 'Aucun résultat' : 'Aucune communauté pour le moment'} text={q ? 'Essayez un autre mot ou une autre catégorie.' : 'Créez la première, avec ses salons, ses rôles et ses événements.'} action={q ? undefined : { label: 'Créer une communauté', on: () => n.navigate('CommunityNew') }} />} /></View>;
 }
