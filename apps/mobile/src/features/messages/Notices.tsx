@@ -11,7 +11,7 @@ import { PersonRow } from '../people/Picker';
 
 type Notice = { id: string; kind: string; actor_id: string | null; created_at: string; read_at: string | null };
 export const useNotices = () => useQuery({ queryKey: ['notices'], queryFn: async () => ok(await supabase.from('notifications').select('id, kind, actor_id, created_at, read_at').order('created_at', { ascending: false }).limit(60)) as Notice[] });
-const TEXT: Record<string, string> = { friend_request: 'veut devenir ton ami', friend_accepted: 'a accepté ta demande' };
+const TEXT: Record<string, string> = { friend_request: 'veut devenir votre ami', friend_accepted: 'a accepté votre demande' };
 export function Notices({ navigation: n }: S<'Notices'>) {
   const q = useNotices(), people = usePeople(q.data?.flatMap((x) => (x.actor_id ? [x.actor_id] : [])) ?? []).data;
   useEffect(() => { if (q.data?.some((x) => !x.read_at)) void supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).then(() => client.invalidateQueries({ queryKey: ['notices'], refetchType: 'none' })); }, [q.data]);

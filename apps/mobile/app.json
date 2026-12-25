@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.2.1",
+    "version": "1.3.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -14,8 +14,7 @@
           "audio",
           "voip"
         ]
-      },
-      "usesAppleSignIn": true
+      }
     },
     "android": {
       "package": "com.vynex.app",
@@ -30,7 +29,12 @@
         "android.permission.POST_NOTIFICATIONS",
         "android.permission.FOREGROUND_SERVICE",
         "android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"
-      ]
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive.png",
+        "monochromeImage": "./assets/adaptive.png",
+        "backgroundColor": "#0B0C11"
+      }
     },
     "plugins": [
       "expo-dev-client",
@@ -57,12 +61,12 @@
             "./assets/sonnerie.wav",
             "./assets/message.wav"
           ],
-          "defaultChannel": "msg-son"
+          "defaultChannel": "msg-son",
+          "icon": "./assets/notif.png",
+          "color": "#C084FC"
         }
       ],
       "expo-secure-store",
-      "expo-apple-authentication",
-      "expo-web-browser",
       [
         "expo-image-picker",
         {
@@ -99,12 +103,23 @@
       ],
       "expo-video",
       "expo-sharing",
-      "expo-system-ui"
+      "expo-system-ui",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash.png",
+          "imageWidth": 120,
+          "resizeMode": "contain",
+          "backgroundColor": "#0B0C11"
+        }
+      ]
     ],
     "extra": {
       "eas": {
         "projectId": "A_REMPLACER"
       }
-    }
+    },
+    "icon": "./assets/icon.png",
+    "backgroundColor": "#0B0C11"
   }
 }

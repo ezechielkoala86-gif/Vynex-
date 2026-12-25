@@ -1,9 +1,40 @@
 import { useQuery } from '@tanstack/react-query';
-import { api } from '../../core/api';
+import { fetch as streamFetch } from 'expo/fetch';
+import { api, BASE } from '../../core/api';
+import { supabase } from '../../core/supabase';
+import { usePrefs } from '../../core/theme';
 
-export type AiMsg = { role: 'user' | 'assistant'; content: string };
+export type AiFile = { name: string; data: string };
+export type AiMsg = { role: 'user' | 'assistant'; content: string; images?: string[]; files?: AiFile[]; joined?: string[] };
+export type AiModel = { id: string; name: string; about: string; plus: boolean; model: string };
+export type Catalogue = { plan: string; limit: number; used: number; models: AiModel[] };
 export const useServices = () => useQuery({ queryKey: ['services'], staleTime: 60_000, queryFn: () => api<{ appels: boolean; ia: boolean; notifs?: boolean }>('GET', '/etat') });
-export const askAi = (messages: AiMsg[], conversation?: string, save = false) => api<{ text: string; conversation?: string }>('POST', '/ai', { messages, conversation, save }, 70_000);
+export const useModels = () => useQuery({ queryKey: ['ai-models'], staleTime: 60_000, queryFn: () => api<Catalogue>('GET', '/modeles') });
+/** Rien ne part vers OpenAI si la personne a déconnecté Vynex AI dans Intégrations. */
+const allowed = () => { if (!usePrefs.getState().ai) throw new Error('Vynex AI est déconnecté. Réactivez-le dans Paramètres, Intégrations.'); };
+export const askAi = async (messages: AiMsg[]) => { allowed(); return api<{ text: string }>('POST', '/ai', { messages }, 110_000); };
+export const transcribeAudio = async (audio: string) => { allowed(); return (await api<{ text: string }>('POST', '/ai/transcribe', { audio }, 70_000)).text.trim(); };
+type Opts = { conversation?: string; model?: string; voice?: boolean; stop: AbortSignal; on: (t: string) => void };
+/** Réponse affichée au fur et à mesure : le serveur envoie une ligne JSON par morceau. */
+export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string }> {
+  allowed();
+  const { data } = await supabase.auth.getSession(), clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>;
+  try { r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify({ messages: clean, stream: true, save: true, conversation: o.conversation, model: o.model, voice: o.voice }) }); }
+  catch (e) { if (o.stop.aborted) return { text: '' }; throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
+  if (!r.ok || !r.body) { const j = await r.json().catch(() => null) as { message?: string } | null; throw new Error(j?.message ?? 'Vynex AI ne répond pas pour le moment.'); }
+  const read = r.body.getReader(), utf = new TextDecoder(); let rest = new Uint8Array(0), text = '', end: { conversation?: string } | null = null;
+  const line = (b: Uint8Array) => { if (!b.length) return; const x = JSON.parse(utf.decode(b)) as { t?: string; done?: boolean; error?: string; conversation?: string }; if (x.t) { text += x.t; o.on(text); } else if (x.done) end = x; else if (x.error) throw new Error(x.error); };
+  try {
+    for (;;) {
+      const { value, done } = await read.read(); if (done) break;
+      const all = new Uint8Array(rest.length + value.length); all.set(rest); all.set(value, rest.length); let from = 0; // une lettre accentuée peut être coupée entre deux morceaux
+      for (let i = all.indexOf(10); i >= 0; i = all.indexOf(10, from)) { line(all.subarray(from, i)); from = i + 1; }
+      rest = all.slice(from);
+    }
+  } catch (e) { if (o.stop.aborted) return { text }; if (/^[A-ZÉ].*[.]$/.test((e as Error).message)) throw e; throw new Error('La connexion a été coupée. Réessayez.'); }
+  if (!end && !o.stop.aborted) throw new Error('La connexion a été coupée. Réessayez.');
+  return { text, conversation: (end as { conversation?: string } | null)?.conversation };
+}
 const data = (t: string) => `<donnees>\n${t}\n</donnees>`;
 export const LANGS = ['Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais'];
 export const PROMPTS = {

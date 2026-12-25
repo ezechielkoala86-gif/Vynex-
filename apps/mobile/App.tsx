@@ -17,7 +17,7 @@ import type { Profile } from './src/core/profiles';
 import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
-import { AuthNavigator, NewPassword } from './src/features/auth/AuthScreens';
+import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
 import { useAuth } from './src/features/auth/store';
 import { CallOverlay } from './src/features/calls/CallOverlay';
 import { CallProvider } from './src/features/calls/CallProvider';
@@ -36,8 +36,12 @@ import { EditProfile } from './src/features/profile/MyProfile';
 import { LockScreen } from './src/features/settings/lock';
 import { Plans } from './src/features/settings/Plans';
 import { Settings } from './src/features/settings/Settings';
+import { Calls } from './src/features/calls/History';
+import { Salon } from './src/features/communities/Salon';
+import { Search } from './src/features/home/Search';
+import { AiVoice } from './src/features/ai/Voice';
 import { NewCall } from './src/features/calls/NewCall';
-import { StoryNew, StoryView } from './src/features/stories/Stories';
+import { Stories, StoryNew, StoryView } from './src/features/stories/Stories';
 import { ProfileSetup } from './src/features/profile/ProfileSetup';
 
 const Stack = createNativeStackNavigator<Routes>();
@@ -56,11 +60,12 @@ function Gate() {
   const c = useTheme(), { status, session, refresh, signOut } = useAuth(), id = session?.user.id;
   useEffect(() => { if (!id) client.clear(); }, [id]); // aucune donnée d'un compte ne reste pour le suivant
   if (status === 'loading') return <Wait />;
-  if (status === 'signedOut') return <NavigationContainer><AuthNavigator /></NavigationContainer>;
+  if (status === 'signedOut') return <><NavigationContainer theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg } }}><AuthNavigator /></NavigationContainer><Dialogs /></>;
   if (status === 'recovering') return <NewPassword />;
+  if (status === 'mfa') return <MfaCode />;
   if (status === 'onboarding') return <ProfileSetup key={id} />;
-  if (status === 'suspended') return <Page center><Title>Compte suspendu</Title><Txt dim>Ton compte est suspendu pour le moment après un signalement.</Txt><Button label="Vérifier à nouveau" onPress={() => void refresh()} /><Button label="Se déconnecter" kind="link" onPress={() => void signOut()} /></Page>;
-  if (status === 'offline' || !id) return <Page center><Title>Connexion impossible</Title><Txt dim>Tu restes connecté à ton compte. Vérifie ton réseau puis réessaie.</Txt><Button label="Réessayer" onPress={() => void refresh()} /></Page>;
+  if (status === 'suspended') return <Page center><Title>Compte suspendu</Title><Txt dim>Votre compte est suspendu pour le moment après un signalement.</Txt><Button label="Vérifier à nouveau" onPress={() => void refresh()} /><Button label="Se déconnecter" kind="link" onPress={() => void signOut()} /></Page>;
+  if (status === 'offline' || !id) return <Page center><Title>Connexion impossible</Title><Txt dim>Vous restez connecté à votre compte. Vérifiez votre réseau puis réessayez.</Txt><Button label="Réessayer" onPress={() => void refresh()} /></Page>;
   return <Main key={id} me={id} />;
 }
 /** Démarrage : si le réseau tarde, on le dit au lieu de laisser le logo seul. */
@@ -77,10 +82,10 @@ function Main({ me }: { me: string }) {
   return (
     <CallProvider me={me} onOpenChat={open}>
       <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none', animationDuration: 200 }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} />
-          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
-          <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
+          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Calls" component={Calls} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>
       <Live me={me} /><Dialogs /><LockScreen /><CallOverlay />

@@ -18,7 +18,8 @@ export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
   const mine = useVoice((s) => s.id === m.id), v = useVoice((s) => (s.id === m.id ? s : null)), rate = useVoice((s) => s.rate), total = v?.total || m.payload.duration || 0, at = v?.at ?? 0, k = total ? Math.min(1, at / total) : 0, phase = v?.phase ?? 'off';
   const start = async (from = 0) => { try { await playVoice(m.id, m.payload.path ?? '', m.payload.duration ?? 0, uri, from); } catch (e) { confirm('Écoute impossible', (e as Error).message, 'Ouvrir avec une autre app', () => attempt(() => openFile(m.payload.path!, 'vocal.m4a', 'audio/mp4')), false); } };
   const toggle = () => { if (phase === 'play') pauseVoice(); else if (phase === 'pause') resumeVoice(); else if (phase === 'off') void start(); };
-  const bars = [...m.id.replace(/-/g, '')].map((x) => 6 + parseInt(x, 16) * 1.2);
+  // Forme d'onde mesurée à l'enregistrement ; les anciens vocaux n'en ont pas, leur barre est plate
+  const wave = m.payload.wave, bars = wave?.length ? wave.map((x) => 4 + Math.max(0, Math.min(100, x)) * 0.22) : Array<number>(32).fill(4);
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: 236 }}>
       {phase === 'load' ? <View accessibilityLabel="Chargement du vocal" style={{ width: 42, height: 42, alignItems: 'center', justifyContent: 'center' }}><ActivityIndicator color={fg} /></View> : <Ico icon={phase === 'play' ? Pause : Play} label={phase === 'play' ? 'Pause' : 'Écouter le vocal'} on={toggle} size={42} color={fg} bg="rgba(128,128,150,0.22)" />}

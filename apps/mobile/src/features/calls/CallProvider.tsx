@@ -5,12 +5,13 @@ import { Alert, AppState, Linking, PermissionsAndroid, Platform, Vibration } fro
 import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { pushOn } from '../../core/push';
+import { usePrefs } from '../../core/theme';
 import * as api from './api';
 
 export type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'live' | 'ended';
 export type Call = {
   phase: Phase; id?: string; video: boolean; group: boolean; people: Profile[]; access?: api.Access;
-  ringing?: boolean; mic: boolean; cam: boolean; startedAt?: number; seconds?: number; reason?: string;
+  ringing?: boolean; mic: boolean; cam: boolean; startedAt?: number; seconds?: number; reason?: string; missed?: boolean;
 };
 type Ctx = {
   me: string; call: Call; minimized: boolean; setMinimized: (v: boolean) => void;
@@ -33,7 +34,7 @@ async function askPermissions(video: boolean) {
   const wanted = [P.RECORD_AUDIO, ...(video ? [P.CAMERA] : []), ...(Number(Platform.Version) >= 31 ? [P.BLUETOOTH_CONNECT] : [])];
   const r = await PermissionsAndroid.requestMultiple(wanted);
   const mic = r[P.RECORD_AUDIO] === 'granted';
-  if (!mic) Alert.alert('Micro bloqué', "Autorise le micro pour parler pendant l'appel.", [{ text: 'Plus tard' }, { text: 'Ouvrir les réglages', onPress: () => void Linking.openSettings() }]);
+  if (!mic) Alert.alert('Micro bloqué', "Autorisez le micro pour parler pendant l'appel.", [{ text: 'Plus tard' }, { text: 'Ouvrir les réglages', onPress: () => void Linking.openSettings() }]);
   return { mic, cam: video && r[P.CAMERA] === 'granted' };
 }
 
@@ -50,7 +51,8 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   const back = useAudioPlayer(require('../../../assets/tonalite.wav'));
   useEffect(() => {
     const p = call.phase === 'incoming' ? ring : call.phase === 'outgoing' ? back : null;
-    if (!p) return;
+    // Ne pas déranger, ou alertes d'appel coupées : l'écran s'affiche, sans sonner
+    const { notif } = usePrefs.getState(); if (!p || (call.phase === 'incoming' && (notif.dnd || !notif.calls))) return;
     p.loop = true;
     void p.seekTo(0);
     p.play();
@@ -58,13 +60,13 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     return () => { p.pause(); Vibration.cancel(); };
   }, [call.phase, ring, back]);
 
-  const finish = useCallback((reason: string, silent = false) => {
+  const finish = useCallback((reason: string, silent = false, missed = false) => {
     const c = ref.current;
     if (c.phase === 'idle' || c.phase === 'ended') return;
     if (c.id) seen.current.add(c.id);
     setMinimized(false);
     // Démonter la salle LiveKit relâche la caméra et le micro
-    update(silent ? IDLE : { ...c, phase: 'ended', access: undefined, reason, seconds: c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0 });
+    update(silent ? IDLE : { ...c, phase: 'ended', access: undefined, reason, missed, seconds: c.startedAt ? Math.round((Date.now() - c.startedAt) / 1000) : 0 });
   }, [update]);
 
   const hangUp = useCallback((reason?: string) => {
@@ -100,7 +102,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     update({ phase: 'incoming', id, video: c.video, group: c.group, people: first, mic: false, cam: false });
     void api.setStatus(id, 'ringing');
     // App en arrière-plan : son écran d'appel ne se voit pas, le téléphone sonne par une notification
-    if (AppState.currentState !== 'active' && !pushOn()) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appels' } as never }).catch(() => {});
+    const { notif } = usePrefs.getState(); if (AppState.currentState !== 'active' && !pushOn() && notif.calls && !notif.dnd) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appels' } as never }).catch(() => {});
   }, [me, update]);
 
   const accept = useCallback(async () => {
@@ -134,7 +136,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const { phase, id } = call;
     const t = setTimeout(() => {
       if (ref.current.phase !== phase) return;
-      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish('', true); }
+      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish('Appel manqué', false, true); }
       else hangUp(phase === 'outgoing' ? 'Pas de réponse' : "La connexion n'a pas abouti");
     }, phase === 'connecting' ? 20_000 : RING_MS);
     return () => clearTimeout(t);
@@ -173,7 +175,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
         const c = ref.current;
         if (c.id !== id) return;
         if (p.new.is_group !== c.group) patch({ group: p.new.is_group });
-        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : 'Pas de réponse', c.phase === 'incoming');
+        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : c.phase === 'incoming' ? 'Appel manqué' : 'Pas de réponse', false, c.phase === 'incoming');
       }).subscribe(async (s) => {
         if (s !== 'SUBSCRIBED') return; // rattrape ce qui a changé avant l'abonnement
         const { data } = await supabase.from('call_participants').select('user_id, status').eq('call_id', id);
@@ -203,7 +205,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     dismiss: () => update(IDLE),
     again: () => { const c = ref.current; void start(c.people, c.video); },
     openChat: () => { const p = ref.current.people[0]; if (ref.current.phase === 'ended') update(IDLE); else setMinimized(true); if (p) onOpenChat(p); },
-    add: async (p) => { const { id, people } = ref.current; if (!id) return; const { added } = await api.invite(id, p.map((x) => x.id)); if (!added.length) throw new Error("Cette personne n'accepte pas tes appels."); patch({ group: true, people: [...people, ...p.filter((x) => added.includes(x.id))] }); },
+    add: async (p) => { const { id, people } = ref.current; if (!id) return; const { added } = await api.invite(id, p.map((x) => x.id)); if (!added.length) throw new Error("Cette personne n'accepte pas vos appels."); patch({ group: true, people: [...people, ...p.filter((x) => added.includes(x.id))] }); },
   }), [me, call, minimized, start, accept, decline, hangUp, onOpenChat, patch, update]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;

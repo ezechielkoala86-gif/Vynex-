@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query';
-import { ok } from '../../core/db';
+import { ok, rpc } from '../../core/db';
 import { supabase } from '../../core/supabase';
 
 export type Role = { id: string; community_id: string; name: string; color: string; rank: number; is_default: boolean; role_permissions: { permission: string }[] };
 export type Channel = { id: string; conversation_id: string; name: string; category: string; kind: 'text' | 'announcement' | 'voice' | 'video'; position: number };
 export type Event = { id: string; title: string; details: string; starts_at: string; created_by: string };
-export type Community = { id: string; owner_id: string; name: string; description: string; avatar_path: string | null; channels: Channel[]; roles: Role[]; community_members: { user_id: string; muted_until: string | null }[]; member_roles: { user_id: string; role_id: string }[]; community_events: Event[] };
+export type Community = { id: string; owner_id: string; name: string; description: string; avatar_path: string | null; category: Cat; is_public: boolean; channels: Channel[]; roles: Role[]; community_members: { user_id: string; muted_until: string | null }[]; member_roles: { user_id: string; role_id: string }[]; community_events: Event[] };
 export const PERMS: [string, string][] = [['send', 'Écrire'], ['invite', 'Inviter'], ['announce', 'Publier des annonces'], ['manage_channels', 'Gérer les salons'], ['manage_roles', 'Gérer les rôles'], ['manage_events', 'Gérer les événements'], ['moderate', 'Modérer les messages'], ['ban', 'Exclure et bannir']];
-export const useCommunities = () => useQuery({ queryKey: ['communities'], queryFn: async () => ok(await supabase.from('communities').select('id, name, description, avatar_path, owner_id').order('name')) });
+export type Cat = 'tech' | 'design' | 'gaming' | 'autres';
+export const CATS: [Cat, string][] = [['tech', 'Tech'], ['design', 'Design'], ['gaming', 'Gaming'], ['autres', 'Autres']];
+export type Found = { id: string; name: string; description: string; avatar_path: string | null; category: Cat; is_public: boolean; owner_id: string; members: number; joined: boolean };
+export const useExplore = (q: string, cat: Cat | '') => useQuery({ queryKey: ['communities', q, cat], placeholderData: (x) => x, queryFn: () => rpc<Found[]>('explore_communities', { q, cat }) });
 export const useCommunity = (id?: string) => useQuery({
   queryKey: ['community', id], enabled: !!id, staleTime: 5000, refetchInterval: 20_000, queryFn: async (): Promise<Community | null> => {
     const [a, m] = await Promise.all([supabase.from('communities').select('*, channels(*), roles(*, role_permissions(permission)), community_members(user_id, muted_until), community_events(*)').eq('id', id!).maybeSingle(), supabase.from('member_roles').select('user_id, role_id').eq('community_id', id!)]);

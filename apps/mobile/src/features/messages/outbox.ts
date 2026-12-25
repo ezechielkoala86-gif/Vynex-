@@ -10,7 +10,7 @@ import { tell } from '../../core/push';
 import { supabase } from '../../core/supabase';
 import type { Kind, Payload } from './data';
 
-export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number };
+export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[] };
 export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string };
 export const MAX_FILE = 50e6;
 /** Progression des gros envois, en pourcentage. */
@@ -44,7 +44,7 @@ async function deliver(o: Out) {
   const f = o.file, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
   const error = big(o) && Platform.OS !== 'web' ? await stream(o.id, path, f) : (await supabase.storage.from('attachments').upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   if (error && !/exists|duplicate/i.test(error.message)) throw error; // déjà envoyé lors d'un essai précédent
-  return rpc('send_file', { ...base, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null });
+  return rpc('send_file', { ...base, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, ...(f.wave && { p_wave: f.wave }) });
 }
 const running = { gros: false, petit: false }; let timer: ReturnType<typeof setTimeout> | undefined;
 /** Deux voies : une longue vidéo n'empêche pas les messages suivants de partir. */

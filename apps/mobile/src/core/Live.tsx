@@ -56,6 +56,7 @@ export function Live({ me }: { me: string }) {
   return null;
 }
 async function alertUser(title: string, body: string, data: Record<string, string>, local = false, id?: string) {
+  if (usePrefs.getState().notif.dnd) return; // Ne pas déranger
   const front = AppState.currentState === 'active'; if (!front && !local && pushOn()) return; // le serveur prévient déjà
   const { notif: n } = usePrefs.getState();
   if (front) { ding(); if (n.vibrate && !n.silent) Vibration.vibrate(70); }

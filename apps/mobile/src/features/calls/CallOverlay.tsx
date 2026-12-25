@@ -26,16 +26,16 @@ function Incoming() {
   const b = useSafeAreaInsets().bottom;
   return (
     <View style={s.page}>
-      <Backdrop p={call.people[0]} />
+      <Backdrop />
       <View style={s.mid}>
-        <Pulse><Avatar p={call.people[0]} /></Pulse>
+        <Pulse><Avatar p={call.people[0]} size={148} /></Pulse>
         <T w={600} style={s.name} numberOfLines={2}>{call.people[0]?.name || 'Contact'}</T>
         <T style={s.sub}>{(call.video ? 'Appel vidéo entrant' : 'Appel audio entrant') + (call.group ? ', groupe' : '')}</T>
       </View>
       <View style={[s.row, { paddingBottom: b + 44 }]}>
-        <Round icon={Phone} turn label="Refuser" onPress={decline} color={C.red} size={72} />
+        <Round icon={Phone} turn label="Refuser" onPress={decline} color={C.red} size={70} />
         <Round icon={MessageSquareText} label="Répondre par message" onPress={replyByMessage} />
-        <Round icon={call.video ? Video : Phone} label="Accepter" onPress={accept} color={C.green} size={72} />
+        <Round icon={call.video ? Video : Phone} label="Accepter" onPress={accept} color={C.green} size={70} />
       </View>
     </View>
   );
@@ -49,15 +49,15 @@ function Ended() {
   );
   return (
     <View style={s.page}>
-      <Backdrop p={call.people[0]} />
+      <Backdrop />
       <View style={s.mid}>
-        <Avatar p={call.people[0]} />
-        <T w={600} style={s.name}>{call.reason || 'Appel terminé'}</T>
-        <T style={s.sub} numberOfLines={2}>{call.seconds ? `Durée : ${clock(call.seconds)}` : names(call.people)}</T>
+        <Avatar p={call.people[0]} size={128} />
+        <T w={600} style={s.name} numberOfLines={2}>{names(call.people)}</T>
+        <T style={[s.sub, call.missed && { color: '#FF7A88' }]}>{call.reason || 'Appel terminé'}</T>{!!call.seconds && <T style={s.sub}>{`Durée : ${clock(call.seconds)}`}</T>}
       </View>
       <View style={{ width: '100%', maxWidth: 380, gap: 10, paddingHorizontal: 24, paddingBottom: b + 28 }}>
         <Btn t="Rappeler" on={again} bg={C.green} />
-        <Btn t="Retourner à la conversation" on={openChat} bg="rgba(255,255,255,0.17)" />
+        <Btn t="Retourner à la conversation" on={openChat} bg="rgba(255,255,255,0.14)" />
         <Btn t="Fermer" on={dismiss} bg="transparent" />
       </View>
     </View>
@@ -70,5 +70,5 @@ const s = StyleSheet.create({
   name: { fontSize: 27, marginTop: 32, textAlign: 'center' },
   sub: { color: C.dim, marginTop: 8, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 28 },
-  wide: { minHeight: 54, borderRadius: 27, alignItems: 'center', justifyContent: 'center' },
+  wide: { minHeight: 50, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });

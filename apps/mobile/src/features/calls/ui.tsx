@@ -3,9 +3,11 @@ import type { LucideIcon } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Image, Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { Profile } from '../../core/profiles';
+import { Logo } from '../../core/ui';
 
-export const C = { bg: '#14131a', accent: '#5850e6', red: '#f23d4d', green: '#1fae6d', dim: 'rgba(255,255,255,0.78)', line: 'rgba(255,255,255,0.14)' };
+export const C = { bg: '#0B0C11', accent: '#C084FC', red: '#EF4444', green: '#22C55E', dim: '#A1A1AA', line: 'rgba(255,255,255,0.14)' };
 const TINTS = [['#e6e4ff', '#4a42d6'], ['#cfe5e1', '#0a665b'], ['#f0ddd0', '#94431a'], ['#d3e0ed', '#1d5389'], ['#f0d3df', '#92154a']];
 export const tint = (id: string) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
 export const clock = (s: number) => {
@@ -37,8 +39,8 @@ export function Round({ icon: Icon, label, onPress, active, color, size = 54, tu
 }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} hitSlop={4}
-      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(255,255,255,0.17)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon size={size * 0.43} color={active ? '#1b1a22' : '#fff'} strokeWidth={2} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
+      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(255,255,255,0.14)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
+      <Icon size={size * 0.43} color={active ? '#17161C' : '#fff'} strokeWidth={1.8} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
     </Pressable>
   );
 }
@@ -50,19 +52,12 @@ function Ring({ delay }: { delay: number }) {
     return () => cancelAnimation(v);
   }, [delay, v]);
   const st = useAnimatedStyle(() => ({ opacity: 0.7 * (1 - v.value), transform: [{ scale: 1 + v.value * 0.9 }] }));
-  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: '#fff' }, st]} />;
+  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: C.accent }, st]} />;
 }
 export const Pulse = ({ children }: { children: ReactNode }) => <View><Ring delay={0} /><Ring delay={1200} />{children}</View>;
 
-/** Fond flouté fait avec la photo ou la couleur du contact. */
-export function Backdrop({ p }: { p?: Partial<Profile> }) {
-  return (
-    <View style={[StyleSheet.absoluteFill, { backgroundColor: tint(p?.id ?? '')[1] }]}>
-      {p?.avatar_url ? <Image source={{ uri: p.avatar_url }} blurRadius={30} style={StyleSheet.absoluteFill} /> : null}
-      <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(16,14,22,0.62)' }]} />
-    </View>
-  );
-}
+/** Fond sombre uniforme, avec le logo en haut. */
+export function Backdrop() { const top = useSafeAreaInsets().top; return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', paddingTop: top + 22 }]}><Logo size={34} color="#C084FC" /></View>; }
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },

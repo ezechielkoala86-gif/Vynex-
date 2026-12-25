@@ -21,3 +21,11 @@ Essais : deux comptes simulés, avec une vraie base PostgreSQL et la vraie fonct
 - La taille maximale des fichiers est de 50 Mo, la limite de l'offre gratuite de Supabase.
 - Un abonnement vendu dans l'app doit passer par Google Play et l'App Store.
 - Version ordinateur (React) : à créer.
+
+## Version 1.3.0 : nouvelle interface
+- Identité sombre violette, 5 onglets (Accueil, Amis, Vynex AI, Explorer, Profil), connexion par e-mail et mot de passe.
+- Navigation conservée (React Navigation) au lieu d'Expo Router, pour ne pas modifier l'architecture existante.
+- Vynex AI : réponses progressives, Markdown, images, PDF, dictée, mode vocal, choix du modèle.
+- Communautés publiques, salons vocaux, suggestions d'amis, appareils connectés, double authentification imposée par la base.
+- Ordre de mise en ligne : migration 0011, puis fonction `serveur`, puis l'app.
+- À configurer : SMTP (e-mails), Firebase (alertes app fermée), prix de Vynex Plus (table `plans`).

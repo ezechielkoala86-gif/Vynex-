@@ -1,13 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Session } from '@supabase/supabase-js';
+import * as Device from 'expo-device';
 import { create } from 'zustand';
 import { keepFor, restore, wipe } from '../../core/cache';
 import { client } from '../../core/db';
 import { unregisterPush } from '../../core/push';
 import { savedSession, supabase } from '../../core/supabase';
 
-export type AuthStatus = 'loading' | 'signedOut' | 'recovering' | 'onboarding' | 'suspended' | 'ready' | 'offline';
+export type AuthStatus = 'loading' | 'signedOut' | 'mfa' | 'recovering' | 'onboarding' | 'suspended' | 'ready' | 'offline';
 type State = { status: AuthStatus; session: Session | null; recovering: boolean; start: () => () => void; refresh: () => Promise<void>; setRecovering: (v: boolean) => void; signOut: () => Promise<void> };
+const device = () => [Device.manufacturer && !Device.modelName?.toLowerCase().startsWith(Device.manufacturer.toLowerCase()) ? Device.manufacturer : '', Device.modelName ?? 'Appareil', Device.osName ? `, ${Device.osName} ${Device.osVersion ?? ''}` : ''].filter(Boolean).join(' ').replace(' ,', ',').trim();
 const READY = 'vynex.ready'; // dernier compte entré dans l'app sur ce téléphone
 let again: ReturnType<typeof setTimeout> | undefined, checked = '';
 
@@ -41,12 +43,15 @@ export const useAuth = create<State>()((set, get) => {
       if (!session) return set({ status: 'signedOut' });
       if (recovering) return set({ status: 'recovering' });
       const id = session.user.id, { data: live } = await supabase.auth.getSession(); // renouvelle le jeton s'il est périmé
+      const level = live.session ? (await supabase.auth.mfa.getAuthenticatorAssuranceLevel()).data : null;
+      if (level?.nextLevel === 'aal2' && level.currentLevel !== 'aal2') return set({ status: 'mfa' });
       const { data, error } = live.session ? await supabase.from('accounts_private').select('onboarded_at, suspended_until').eq('user_id', id).maybeSingle() : { data: null, error: true };
       if (get().session?.user.id !== id) return;
+      if ((error as { hint?: string } | null)?.hint === 'mfa') return set({ status: 'mfa' }); // activée depuis un autre appareil
       if (error) { if (get().status !== 'ready') set({ status: 'offline' }); return later(); } // l'app ouverte reste utilisable
       if (!data) return void get().signOut(); // compte supprimé
       const status = data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding', was = get().status;
-      checked = id;
+      checked = id; if (status === 'ready') void supabase.rpc('note_login', { p_device: device() }).then(() => {});
       if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void client.invalidateQueries(); }
       set({ status });
     },

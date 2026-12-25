@@ -38,7 +38,7 @@ export async function pickMedia(only: ImagePicker.MediaType[] = ['images', 'vide
 }
 export async function takePhoto(video = false): Promise<Picked[]> {
   const p = await ImagePicker.requestCameraPermissionsAsync();
-  if (!p.granted) { toast('Autorise l\'appareil photo dans les réglages du téléphone.'); return []; }
+  if (!p.granted) { toast('Autorisez l\'appareil photo dans les réglages du téléphone.'); return []; }
   const r = await ImagePicker.launchCameraAsync({ mediaTypes: video ? ['images', 'videos'] : ['images'], quality: 1, videoMaxDuration: MAX_VIDEO_S });
   return r.canceled ? [] : convert(r.assets);
 }
@@ -48,7 +48,7 @@ export async function pickDocs(): Promise<LocalFile[]> {
 }
 /** Position envoyée une seule fois, à la demande. Rien n'est suivi ensuite. */
 export async function whereAmI(): Promise<{ lat: number; lng: number } | null> {
-  if (!(await Location.requestForegroundPermissionsAsync()).granted) { toast('Autorise la position dans les réglages du téléphone.'); return null; }
+  if (!(await Location.requestForegroundPermissionsAsync()).granted) { toast('Autorisez la position dans les réglages du téléphone.'); return null; }
   const { coords: x } = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
   return { lat: Number(x.latitude.toFixed(5)), lng: Number(x.longitude.toFixed(5)) };
 }

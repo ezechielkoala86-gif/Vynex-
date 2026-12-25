@@ -20,9 +20,11 @@ const friends = async (x, y) => { await as(x, 'select send_friend_request($1)', 
 
 before(async () => {
   // Ce que Supabase fournit déjà
-  await db.exec(`create role anon; create role authenticated; create role service_role;
+  await db.exec(`create role anon; create role authenticated; create role service_role; create role authenticator noinherit login;
     create schema auth; create schema storage; grant usage on schema auth, storage, public to anon, authenticated, service_role;
     create table auth.users (id uuid primary key, email text, phone text, phone_confirmed_at timestamptz, raw_user_meta_data jsonb default '{}');
+    create table auth.sessions (id uuid primary key, user_id uuid references auth.users on delete cascade, created_at timestamptz default now(), updated_at timestamptz default now(), refreshed_at timestamp, not_after timestamptz, aal text);
+    create table auth.mfa_factors (id uuid primary key default gen_random_uuid(), user_id uuid references auth.users on delete cascade, status text);
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('my.uid', true), '')::uuid $$;
     create table storage.buckets (id text primary key, name text, public boolean, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects (id uuid default gen_random_uuid(), bucket_id text, name text, owner_id text); alter table storage.objects enable row level security;
@@ -52,7 +54,7 @@ test('inscription : âge, identifiant unique et réservé', async () => {
 test('visiteur non connecté : rien', async () => {
   for (const t of ['profiles', 'messages', 'visible_profiles', 'reports']) await no(as(null, `select * from ${t}`));
   await no(as(null, 'select open_direct($1)', [A]));
-  assert.equal((await as(null, 'select * from plans')).length, 3);
+  assert.equal((await as(null, 'select * from plans')).length, 2);
 });
 test('nul ne se donne un rôle, une offre ou un autre profil', async () => {
   await no(as(A, "update accounts_private set role = 'admin'"));
@@ -176,7 +178,32 @@ test('administration : chiffres réservés, suspension journalisée', async () =
 test('fonctions internes hors de portée de l\'API', async () => {
   const pub = (await root("select proname from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('authenticated', p.oid, 'execute')")).map((x) => x.proname);
   for (const f of ['are_friends', 'is_blocked', 'allowed', 'is_minor', 'use_ai_credit', 'my_plan', 'purge_expired_messages', 'on_verified_phone', 'on_signup']) assert.ok(!pub.includes(f), f);
-  assert.equal((await root("select 1 from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')")).length, 0);
+  assert.equal((await root("select 1 from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute') and proname <> 'vx_guard'")).length, 0);
+});
+test('Explorer : une communauté publique se rejoint, une privée reste invisible', async () => {
+  const pub = await val(A, "select create_community('Club Tech', 'Code', 'tech', true)"), priv = await val(A, "select create_community('Secret')");
+  const seen = (await as(C, "select id, joined, members from explore_communities('club', 'tech')")); assert.equal(seen[0].id, pub); assert.equal(seen[0].joined, false);
+  assert.ok(!(await as(C, 'select id from explore_communities()')).some((x) => x.id === priv)); assert.equal((await as(C, 'select * from channels where community_id = $1', [pub])).length, 0);
+  await no(as(C, 'select join_public($1)', [priv]), /invitation/); await as(C, 'select join_public($1)', [pub]); const ch = await as(C, 'select id, kind from channels where community_id = $1', [pub]); assert.equal(ch.length, 3);
+  const voice = ch.find((x) => x.kind === 'voice').id; assert.equal(await val(C, 'select voice_channel($1)', [voice]), voice); await no(as(B, 'select voice_channel($1)', [voice]), /refusé/);
+  await no(as(C, 'select voice_channel($1)', [ch.find((x) => x.kind === 'text').id]), /refusé/); await as(A, "select moderate_member($1, $2, 'mute')", [pub, C]); await no(as(C, 'select voice_channel($1)', [voice]), /refusé/);
+  await as(A, "select moderate_member($1, $2, 'ban')", [pub, C]); await no(as(C, 'select join_public($1)', [pub])); assert.ok(!(await as(C, 'select id from explore_communities()')).some((x) => x.id === pub)); assert.equal((await as(C, 'select * from communities where id = $1', [pub])).length, 0);
+  await no(as(null, 'select * from explore_communities()'));
+});
+test('identifiant, suggestions, liste d\'attente, forme d\'onde', async () => {
+  await no(as(B, "select set_username('chantal')"), /déjà pris/); await no(as(B, "select set_username('A B')"), /invalide/); const old = (await root('select username from profiles where id = $1', [B]))[0].username; await as(B, "select set_username('@Nouveau.Nom')"); assert.equal((await root('select username from profiles where id = $1', [B]))[0].username, 'nouveau.nom'); await as(B, 'select set_username($1)', [old]);
+  for (const u of [A, B, C]) for (const s of await as(u, 'select id from friend_suggestions()')) { assert.notEqual(s.id, u); assert.notEqual(s.id, M); assert.equal((await root('select 1 from friendships where a = least($1::uuid, $2::uuid) and b = greatest($1::uuid, $2::uuid)', [u, s.id])).length, 0); }
+  await as(B, 'insert into plus_waitlist (user_id) values (auth.uid())'); assert.equal((await as(A, 'select * from plus_waitlist')).length, 0); await no(as(A, 'insert into plus_waitlist (user_id) values ($1)', [B]));
+  const c = await val(A, 'select open_direct($1)', [B]), id = uuid(); await as(A, "select send_file($1, $2, 'voice', $3, 'audio/mp4', 900, p_duration => 2, p_wave => array[1,5,9])", [id, c, `${c}/${A}/v.m4a`]); assert.deepEqual((await as(B, 'select payload from messages where id = $1', [id]))[0].payload.wave, [1, 5, 9]);
+});
+test('appareils et double authentification imposés par la base', async () => {
+  const s1 = uuid(), s2 = uuid(), s3 = uuid(), jwt = (o) => db.exec(`select set_config('request.jwt.claims', '${JSON.stringify(o)}', false)`); await root('insert into auth.sessions (id, user_id) values ($1, $4), ($2, $4), ($3, $5)', [s1, s2, s3, A, B]);
+  await jwt({ session_id: s1 }); await as(A, "select note_login('Mon téléphone')"); const l = await as(A, 'select * from my_sessions()'); assert.equal(l.length, 2); assert.equal(l[0].current, true); assert.equal(l[0].device, 'Mon téléphone'); assert.equal((await as(B, 'select * from logins')).length, 0);
+  await no(as(A, 'select end_session($1)', [s3]), /déjà/); await no(as(A, 'select end_session($1)', [s1]), /Se déconnecter/); await as(A, 'select end_session($1)', [s2]); assert.equal((await as(A, 'select * from my_sessions()')).length, 1);
+  const f = (await root("insert into auth.mfa_factors (user_id, status) values ($1, 'unverified') returning id", [A]))[0].id; await as(A, 'select vx_guard()'); await root("update auth.mfa_factors set status = 'verified' where id = $1", [f]);
+  await no(as(A, 'select vx_guard()'), /double/); assert.equal((await as(A, 'select * from messages')).length, 0); assert.ok((await as(B, 'select * from messages')).length); await as(B, 'select vx_guard()'); await as(null, 'select vx_guard()');
+  await jwt({ session_id: s1, aal: 'aal2' }); await as(A, 'select vx_guard()'); assert.ok((await as(A, 'select * from messages')).length); await root('delete from auth.mfa_factors'); await db.exec("select set_config('request.jwt.claims', '', false)");
+  assert.equal((await root("select count(*)::int n from pg_tables t where schemaname = 'public' and not exists (select 1 from pg_policies p where p.tablename = t.tablename and p.policyname = 'mfa')"))[0].n, 0);
 });
 test('alertes : un téléphone suit le dernier compte connecté', async () => {
   await as(A, "select save_device_token('tel-1')"); await as(B, "select save_device_token('tel-1')");

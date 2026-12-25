@@ -23,7 +23,7 @@ async function local(id: string, path: string): Promise<string> {
   try {
     await Promise.race([File.downloadFileAsync(await link('attachments', path), part), wait(45_000).then(() => { throw new Error('délai'); })]);
     await part.move(f);
-  } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } throw new Error('Vocal non téléchargé. Vérifie ta connexion et réessaie.'); }
+  } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } throw new Error('Vocal non téléchargé. Vérifiez votre connexion et réessayez.'); }
   return new File(dir, f.name).uri;
 }
 const tick = (me: number) => {
@@ -51,7 +51,7 @@ export async function playVoice(id: string, path: string, duration = 0, uri?: st
       for (let i = 0; i < 30; i++) { await wait(100); if (me !== run || !p) return; if (p.currentTime > from + 0.05 || p.currentStatus.didJustFinish) { tick(me); set({ phase: 'play' }); return; } }
       close();
     }
-    throw new Error('Ton téléphone n\'arrive pas à lire ce vocal.');
+    throw new Error('Votre téléphone n\'arrive pas à lire ce vocal.');
   } catch (e) { if (me !== run) return; hush(); throw e; }
 }
 export const pauseVoice = () => { try { p?.pause(); set({ phase: 'pause' }); } catch { hush(); } };

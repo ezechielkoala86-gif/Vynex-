@@ -22,9 +22,3 @@ export async function savedSession(): Promise<Session | null> { try { const s = 
 // Le jeton ne se renouvelle que lorsque l'app est visible : moins de batterie
 AppState.addEventListener('change', (s) => { if (s === 'active') void supabase.auth.startAutoRefresh(); else void supabase.auth.stopAutoRefresh(); });
 
-/** Quelles connexions sont activées dans Supabase ? On n'affiche que celles-là. */
-export async function enabledProviders(): Promise<{ google: boolean; apple: boolean; phone: boolean }> {
-  const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key! } });
-  const { external } = await r.json();
-  return { google: !!external?.google, apple: !!external?.apple, phone: !!external?.phone };
-}

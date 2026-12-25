@@ -10,7 +10,7 @@ export const startCall = (userIds: string[], video: boolean) => api<Access>('POS
 export const joinCall = (callId: string) => api<Access>('POST', `/calls/${callId}/join`);
 export const invite = (callId: string, userIds: string[]) => api<{ added: string[] }>('POST', `/calls/${callId}/invite`, { userIds });
 
-// Un changement de statut perdu laisserait l'autre téléphone sonner : on réessaie
+// Un changement de statut perdu laisserait l'autre téléphone sonner : on réessayez
 export async function setStatus(callId: string, status: Status) {
   for (let i = 0; i < 3; i++) {
     const { error } = await supabase.rpc('set_call_status', { c: callId, s: status });

@@ -7,14 +7,15 @@ import {
   ConnectionQuality, ConnectionState, DisconnectReason, LocalAudioTrack, LocalVideoTrack, ParticipantEvent, RemoteTrackPublication, RemoteVideoTrack, RoomEvent, Track, VideoPresets, VideoQuality,
   type Participant, type RoomOptions,
 } from 'livekit-client';
-import { ChevronDown, Ellipsis, MessageSquareText, Mic, MicOff, Phone, SwitchCamera, Video, VideoOff } from 'lucide-react-native';
+import { ChevronDown, Ellipsis, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2 } from 'lucide-react-native';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCalls } from './CallProvider';
 import { CallOptions, type Quality } from './CallOptions';
+import { usePrefs } from '../../core/theme';
 import { Avatar, Backdrop, C, clock, Glass, names, Pulse, Round, T } from './ui';
 
 export const CAPTURE = { low: VideoPresets.h360, auto: VideoPresets.h720, high: VideoPresets.h1080 };
@@ -39,7 +40,7 @@ export function CallRoom() {
   }, []);
   if (!call.access) return <Waiting />;
   return (
-    <LiveKitRoom serverUrl={call.access.url} token={call.access.token} connect audio={call.mic} video={call.cam} options={OPTIONS}
+    <LiveKitRoom serverUrl={call.access.url} token={call.access.token} connect audio={call.mic} video={call.cam} options={{ ...OPTIONS, audioCaptureDefaults: { ...OPTIONS.audioCaptureDefaults, noiseSuppression: usePrefs.getState().noise } }}
       onMediaDeviceFailure={() => Alert.alert('Caméra ou micro indisponible', "Une autre application l'utilise peut-être.")}>
       <Stage onConnected={connected} />
     </LiveKitRoom>
@@ -51,9 +52,9 @@ function Waiting() {
   const ins = useSafeAreaInsets();
   return (
     <View style={{ flex: 1, alignItems: 'center' }}>
-      <Backdrop p={call.people[0]} />
+      <Backdrop />
       <Center />
-      <View style={{ paddingBottom: ins.bottom + 40 }}><Round icon={Phone} turn label="Annuler" onPress={() => hangUp()} color={C.red} size={68} /></View>
+      <View style={{ paddingBottom: ins.bottom + 40 }}><Round icon={PhoneOff} label="Annuler" onPress={() => hangUp()} color={C.red} size={68} /></View>
     </View>
   );
 }
@@ -62,7 +63,7 @@ function Center() {
   const { call } = useCalls();
   return (
     <View style={s.center} pointerEvents="none">
-      <Pulse><Avatar p={call.people[0]} /></Pulse>
+      <Pulse><Avatar p={call.people[0]} size={148} /></Pulse>
       <T w={600} style={{ fontSize: 27, marginTop: 32, textAlign: 'center' }} numberOfLines={2}>{names(call.people)}</T>
       <T style={{ color: C.dim, marginTop: 8 }}>{call.phase === 'connecting' ? 'Connexion…' : call.ringing ? 'Sonnerie…' : 'Appel en cours…'}</T>
     </View>
@@ -70,7 +71,7 @@ function Center() {
 }
 
 function Stage({ onConnected }: { onConnected: () => void }) {
-  const { call, minimized, setMinimized, hangUp, openChat } = useCalls();
+  const { call, minimized, setMinimized, hangUp } = useCalls();
   const { width, height } = useWindowDimensions();
   const ins = useSafeAreaInsets();
   const room = useRoomContext();
@@ -80,7 +81,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   const tracks = useTracks([{ source: Track.Source.Camera, withPlaceholder: true }, { source: Track.Source.ScreenShare, withPlaceholder: false }], { onlySubscribed: false });
   const [bars, setBars] = useState(true), [swap, setSwap] = useState(false), [menu, setMenu] = useState(false);
   const [pin, setPin] = useState<{ key: string; full: boolean } | null>(null);
-  const [front, setFront] = useState(true), [quality, setQuality] = useState<Quality>('auto'), [eco, setEco] = useState(false), [noise, setNoise] = useState(true);
+  const [front, setFront] = useState(true), [quality, setQuality] = useState<Quality>('auto'), [eco, setEco] = useState(false), [noise, setNoise] = useState(usePrefs.getState().noise), [loud, setLoud] = useState(call.video);
 
   const others = tracks.filter((t) => !t.participant.isLocal), mine = tracks.find((t) => t.participant.isLocal && t.source === Track.Source.Camera);
   const live = call.phase === 'live', solo = others.length <= 1;
@@ -112,13 +113,14 @@ function Stage({ onConnected }: { onConnected: () => void }) {
 
   const toggleMic = () => safe(() => localParticipant.setMicrophoneEnabled(!isMicrophoneEnabled, { noiseSuppression: noise, echoCancellation: true }), 'Micro indisponible');
   const toggleCam = () => safe(() => localParticipant.setCameraEnabled(!isCameraEnabled, camOpts()), 'Caméra indisponible');
-  const flip = () => (isCameraEnabled ? safe(async () => { await recapture(!front, quality, eco); setFront(!front); }, "Impossible de changer de caméra") : Alert.alert("Active d'abord la caméra."));
+  const flip = () => (isCameraEnabled ? safe(async () => { await recapture(!front, quality, eco); setFront(!front); }, "Impossible de changer de caméra") : Alert.alert("Activez d'abord la caméra."));
   const applyNoise = (on: boolean) => safe(async () => {
     const t = localParticipant.getTrackPublication(Track.Source.Microphone)?.track;
     if (t instanceof LocalAudioTrack) await t.restartTrack({ noiseSuppression: on, echoCancellation: true, autoGainControl: true });
     setNoise(on);
   }, 'Réglage indisponible');
 
+  const speaker = () => safe(async () => { await AudioSession.selectAudioOutput(Platform.OS === 'ios' ? (loud ? 'default' : 'force_speaker') : loud ? 'earpiece' : 'speaker'); setLoud(!loud); }, 'Sortie indisponible');
   const main = swap && solo && mine ? mine : others[0];
   if (minimized)
     return (
@@ -133,12 +135,14 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   const list = pin ? [...others].sort((a, b) => Number(keyOf(b) === pin.key) - Number(keyOf(a) === pin.key)) : others;
   const cols = width > height ? Math.min(list.length, 3) : list.length <= 2 ? 1 : list.length <= 6 ? 2 : 3;
   const tapTile = (k: string) => setPin((p) => (p?.key !== k ? { key: k, full: false } : p.full ? null : { key: k, full: true }));
-  const show = !live || bars;
+  const cams = isCameraEnabled || tracks.some((t) => t.source === Track.Source.ScreenShare || (isTrackReference(t) && !t.publication.isMuted && !!t.publication.track)), show = !live || bars || !cams || state !== ConnectionState.Connected;
+  // Vidéo : les commandes s'effacent seules, un toucher les ramène
+  useEffect(() => { if (!live || !cams || !bars || menu) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, isMicrophoneEnabled, loud, front]);
 
   return (
     <View style={{ flex: 1 }}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => live && setBars((b) => !b)} accessibilityLabel="Afficher ou masquer les commandes">
-        {!live ? <><Backdrop p={call.people[0]} /><Center /></> : solo ? <Tile t={main} fallback={call.people[0]} mirror={main?.participant.isLocal && front} pip /> : (
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => live && cams && setBars((b) => !b)} accessibilityLabel="Afficher ou masquer les commandes">
+        {!live ? <><Backdrop /><Center /></> : solo && !cams ? <Still p={call.people[0]} /> : solo ? <Tile t={main} fallback={call.people[0]} mirror={main?.participant.isLocal && front} pip /> : (
           <View style={[s.grid, { paddingTop: ins.top + 84, paddingBottom: ins.bottom + 126 }, pin?.full && { padding: 0, paddingTop: 0, paddingBottom: 0 }]}>
             {(pin?.full ? list.slice(0, 1) : list).map((t, i) => {
               const big = !!pin && i === 0;
@@ -154,21 +158,21 @@ function Stage({ onConnected }: { onConnected: () => void }) {
         )}
       </Pressable>
 
-      {show && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'transparent']} style={s.shadeTop} />}
+      {show && cams && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'transparent']} style={s.shadeTop} />}
       {show && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={[s.head, { paddingTop: ins.top + 12 }]}>
-          <Glass style={s.pill}><Round icon={ChevronDown} label="Réduire l'appel" onPress={() => setMinimized(true)} size={48} /></Glass>
+          <Round icon={ChevronDown} label="Réduire l'appel" onPress={() => setMinimized(true)} size={46} />
           <View style={{ flex: 1, alignItems: 'center' }}>
-            {live && <T w={600} style={{ fontSize: 19 }} numberOfLines={1}>{names(call.people)}</T>}
-            {live && <View style={s.status}><Bars p={remotes[0]} local={localParticipant} /><Timer /><Definition t={others[0]} /></View>}
+            {live && cams && <T w={600} style={{ fontSize: 17 }} numberOfLines={1}>{names(call.people)}</T>}
+            {live && cams && <View style={s.status}><Bars p={remotes[0]} local={localParticipant} /><Timer /><Definition t={others[0]} /></View>}
           </View>
-          <Glass style={s.pill}><Round icon={Ellipsis} label="Options de l'appel" onPress={() => setMenu(true)} size={48} /></Glass>
+          <Round icon={Ellipsis} label="Options de l'appel" onPress={() => setMenu(true)} size={46} />
         </Animated.View>
       )}
 
-      {(isCameraEnabled || live) && (
+      {(isCameraEnabled || (live && cams)) && (
         <Floating onDoubleTap={live && solo ? () => setSwap((v) => !v) : undefined}>
-          <Tile t={swap && solo && live ? others[0] : mine} fallback={swap && solo && live ? call.people[0] : { id: room.localParticipant.identity, name: 'Vous' }} mirror={!(swap && solo && live) && front} size={52} top />
+          <Tile t={swap && solo && live ? others[0] : mine} fallback={swap && solo && live ? call.people[0] : { id: room.localParticipant.identity, name: 'Moi' }} mirror={!(swap && solo && live) && front} size={52} top />
           {!isMicrophoneEnabled && <View style={s.muted}><MicOff size={14} color="#fff" /></View>}
         </Floating>
       )}
@@ -179,13 +183,13 @@ function Stage({ onConnected }: { onConnected: () => void }) {
 
       {show && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={[s.foot, { bottom: ins.bottom + 24 }]} pointerEvents="box-none">
-          <Glass style={s.bar}>
-            <Round icon={isMicrophoneEnabled ? Mic : MicOff} active={!isMicrophoneEnabled} label={isMicrophoneEnabled ? 'Couper le micro' : 'Activer le micro'} onPress={toggleMic} />
-            <Round icon={isCameraEnabled ? Video : VideoOff} active={!isCameraEnabled} label={isCameraEnabled ? 'Couper la caméra' : 'Activer la caméra'} onPress={toggleCam} />
-            <Round icon={Phone} turn color={C.red} size={66} label={live ? 'Raccrocher' : 'Annuler'} onPress={() => hangUp()} />
-            <Round icon={SwitchCamera} label="Changer de caméra" onPress={flip} />
-            <Round icon={MessageSquareText} label="Ouvrir la conversation" onPress={openChat} />
-          </Glass>
+          <View style={s.bar}>
+            <Round icon={isMicrophoneEnabled ? Mic : MicOff} active={!isMicrophoneEnabled} label={isMicrophoneEnabled ? 'Couper le micro' : 'Activer le micro'} onPress={toggleMic} size={BTN} />
+            <Round icon={Volume2} active={loud} label="Haut-parleur" onPress={() => void speaker()} size={BTN} />
+            {cams && <Round icon={SwitchCamera} label="Changer de caméra" onPress={flip} size={BTN} />}
+            <Round icon={isCameraEnabled ? Video : VideoOff} label={isCameraEnabled ? 'Couper la vidéo' : 'Activer la vidéo'} onPress={toggleCam} size={BTN} />
+            <Round icon={PhoneOff} color={C.red} label={live ? 'Raccrocher' : 'Annuler'} onPress={() => hangUp()} size={BTN} />
+          </View>
         </Animated.View>
       )}
 
@@ -196,6 +200,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   );
 }
 
+const BTN = 56;
 const keyOf = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}-${t.source}`;
 
 function useQuality(p?: Participant) {
@@ -242,9 +247,11 @@ function Timer() {
 function Tile({ t, fallback, mirror, rounded, label, size = 128, top, pip }: {
   t?: TrackReferenceOrPlaceholder; fallback?: { id: string; name: string; avatar_url?: string | null }; mirror?: boolean; rounded?: boolean; label?: boolean; size?: number; top?: boolean; pip?: boolean;
 }) {
-  return t ? <LiveTile {...{ t, fallback, mirror, rounded, label, size, top, pip }} /> : <Still p={fallback} size={size} />;
+  return t ? <LiveTile {...{ t, fallback, mirror, rounded, label, size, top, pip }} /> : <Face p={fallback} size={size} />;
 }
-const Still = ({ p, size }: { p?: { id: string; name: string; avatar_url?: string | null }; size: number }) => <View style={[StyleSheet.absoluteFill, s.still]}><Avatar p={p} size={size} /></View>;
+/** Appel audio en cours : grande photo, nom, durée. */
+const Still = ({ p }: { p?: { id: string; name: string; avatar_url?: string | null } }) => <><Backdrop /><View style={s.center} pointerEvents="none"><Avatar p={p} size={164} /><T w={600} style={{ fontSize: 26, marginTop: 28, textAlign: 'center' }} numberOfLines={2}>{p?.name ?? 'Contact'}</T><T style={{ color: C.dim, marginTop: 8 }}>En appel</T><View style={{ marginTop: 6 }}><Timer /></View></View></>;
+const Face = ({ p, size }: { p?: { id: string; name: string; avatar_url?: string | null }; size: number }) => <View style={[StyleSheet.absoluteFill, s.still]}><Avatar p={p} size={size} /></View>;
 
 function LiveTile({ t, fallback, mirror, rounded, label, size, top, pip }: { t: TrackReferenceOrPlaceholder; fallback?: { id: string; name: string; avatar_url?: string | null }; mirror?: boolean; rounded?: boolean; label?: boolean; size: number; top?: boolean; pip?: boolean }) {
   const { call } = useCalls();
@@ -252,12 +259,12 @@ function LiveTile({ t, fallback, mirror, rounded, label, size, top, pip }: { t: 
   const who = call.people.find((p) => p.id === id) ?? fallback ?? { id, name: t.participant.name || 'Invité' };
   const on = isTrackReference(t) && !t.publication.isMuted && !!t.publication.track, quiet = !t.participant.isMicrophoneEnabled;
   return (
-    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#2b2a35' }]}>
+    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#191A21' }]}>
       {on ? <VideoTrack trackRef={t as TrackReference} style={StyleSheet.absoluteFill as object} objectFit={t.source === Track.Source.ScreenShare ? 'contain' : 'cover'} mirror={!!mirror} zOrder={top ? 1 : 0}
-        iosPIP={pip ? { enabled: true, startAutomatically: true, preferredSize: { width: 9, height: 16 } } : undefined} /> : <Still p={who} size={size} />}
+        iosPIP={pip ? { enabled: true, startAutomatically: true, preferredSize: { width: 9, height: 16 } } : undefined} /> : <Face p={who} size={size} />}
       {label && <View style={s.label}><T style={{ fontSize: 14 }} numberOfLines={1}>{(who.name || 'Invité') + (t.source === Track.Source.ScreenShare ? ', écran' : '')}</T></View>}
       {quiet && !t.participant.isLocal && <View style={[s.muted, !label && { bottom: '26%', right: '46%' }]}><MicOff size={14} color="#fff" /></View>}
-      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#5fe3a4' }]} />}
+      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#C084FC' }]} />}
     </View>
   );
 }
@@ -286,15 +293,14 @@ const s = StyleSheet.create({
   grid: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 8 },
   shadeTop: { position: 'absolute', top: 0, left: 0, right: 0, height: 170 },
   head: { position: 'absolute', top: 0, left: 0, right: 0, flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18 },
-  pill: { borderRadius: 26 },
   status: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 3, minHeight: 22 },
   tag: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 8, paddingHorizontal: 7, paddingVertical: 1 },
   foot: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
-  bar: { flexDirection: 'row', alignItems: 'center', gap: 11, padding: 13, borderRadius: 46 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   note: { position: 'absolute', alignSelf: 'center', bottom: 160, flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 },
-  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#2c2e39' },
+  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#191A21' },
   label: { position: 'absolute', left: 10, bottom: 10, maxWidth: '72%', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   muted: { position: 'absolute', right: 8, bottom: 8, backgroundColor: '#e33c4c', borderRadius: 20, padding: 6 },
   miniTime: { position: 'absolute', top: 8, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 8 },
-  float: { position: 'absolute', left: 0, top: 0, borderRadius: 20, borderWidth: 2, borderColor: 'rgba(255,255,255,0.42)', overflow: 'hidden', backgroundColor: '#2c2e39' },
+  float: { position: 'absolute', left: 0, top: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', backgroundColor: '#191A21' },
 });

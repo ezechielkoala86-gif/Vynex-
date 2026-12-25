@@ -1,5 +1,5 @@
 import { AudioSession, useLocalParticipant } from '@livekit/react-native';
-import { Bluetooth, Ear, Headphones, MonitorUp, UserPlus, Volume2, type LucideIcon } from 'lucide-react-native';
+import { Bluetooth, Ear, Headphones, MessageSquareText, MonitorUp, UserPlus, Volume2, type LucideIcon } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -15,7 +15,7 @@ const OUT: Record<string, [string, LucideIcon]> = {
 type Props = { visible: boolean; onClose: () => void; noise: boolean; setNoise: (v: boolean) => void; eco: boolean; setEco: (v: boolean) => void; quality: Quality; setQuality: (q: Quality) => void };
 
 export function CallOptions({ visible, onClose, noise, setNoise, eco, setEco, quality, setQuality }: Props) {
-  const { call, me, add } = useCalls();
+  const { call, me, add, openChat } = useCalls();
   const { localParticipant, isScreenShareEnabled } = useLocalParticipant();
   const ins = useSafeAreaInsets();
   const [outs, setOuts] = useState<string[]>([]), [out, setOut] = useState(''), [people, setPeople] = useState<Profile[] | null>(null);
@@ -48,14 +48,15 @@ export function CallOptions({ visible, onClose, noise, setNoise, eco, setEco, qu
           ) : (
             <>
               <T w={600} style={s.h}>Options de l'appel</T>
-              {outs.length > 0 && <View style={s.chips}>{outs.map((o) => { const [t, I] = OUT[o] ?? [o, Volume2]; return <Pressable key={o} onPress={() => void pickOut(o)} accessibilityRole="button" accessibilityState={{ selected: out === o }} style={[s.chip, out === o && { backgroundColor: C.accent }]}><I size={18} color="#fff" /><T style={{ fontSize: 14 }}>{t}</T></Pressable>; })}</View>}
+              {outs.length > 0 && <View style={s.chips}>{outs.map((o) => { const [t, I] = OUT[o] ?? [o, Volume2]; return <Pressable key={o} onPress={() => void pickOut(o)} accessibilityRole="button" accessibilityState={{ selected: out === o }} style={[s.chip, out === o && { backgroundColor: C.accent }]}><I size={18} color={out === o ? '#17161C' : '#fff'} /><T style={{ fontSize: 14, color: out === o ? '#17161C' : '#fff' }}>{t}</T></Pressable>; })}</View>}
               {Platform.OS === 'ios' && <Row icon={Bluetooth} t="Choisir des écouteurs Bluetooth" on={() => void AudioSession.showAudioRoutePicker()} />}
               {Platform.OS === 'android' && <Row icon={MonitorUp} t={isScreenShareEnabled ? "Arrêter le partage d'écran" : 'Partager mon écran'} on={() => void share()} />}
+              <Row icon={MessageSquareText} t="Ouvrir la conversation" on={() => { onClose(); openChat(); }} />
               {call.phase === 'live' && <Row icon={UserPlus} t="Ajouter des participants" on={() => void loadPeople()} />}
-              <Sw t="Réduction du bruit" d="Filtre les bruits autour de toi" v={noise} on={setNoise} />
+              <Sw t="Réduction du bruit" d="Filtre les bruits autour de vous" v={noise} on={setNoise} />
               <Sw t="Économie de données" d="Vidéo en basse qualité, envoyée et reçue" v={eco} on={setEco} />
               <T style={{ marginTop: 14, marginBottom: 8 }}>Qualité vidéo</T>
-              <View style={s.chips}>{([['low', '360p'], ['auto', 'Auto, 720p'], ['high', '1080p']] as [Quality, string][]).map(([q, t]) => <Pressable key={q} disabled={eco} onPress={() => setQuality(q)} accessibilityRole="button" accessibilityState={{ selected: quality === q, disabled: eco }} style={[s.chip, quality === q && { backgroundColor: C.accent }, eco && { opacity: 0.4 }]}><T style={{ fontSize: 14 }}>{t}</T></Pressable>)}</View>
+              <View style={s.chips}>{([['low', '360p'], ['auto', 'Auto, 720p'], ['high', '1080p']] as [Quality, string][]).map(([q, t]) => <Pressable key={q} disabled={eco} onPress={() => setQuality(q)} accessibilityRole="button" accessibilityState={{ selected: quality === q, disabled: eco }} style={[s.chip, quality === q && { backgroundColor: C.accent }, eco && { opacity: 0.4 }]}><T style={{ fontSize: 14, color: quality === q ? '#17161C' : '#fff' }}>{t}</T></Pressable>)}</View>
             </>
           )}
         </ScrollView>
@@ -65,10 +66,10 @@ export function CallOptions({ visible, onClose, noise, setNoise, eco, setEco, qu
 }
 
 const s = StyleSheet.create({
-  sheet: { backgroundColor: '#201f29', borderTopLeftRadius: 26, borderTopRightRadius: 26, padding: 20, maxHeight: '78%', width: '100%', maxWidth: 560, alignSelf: 'center' },
+  sheet: { backgroundColor: '#191A21', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, maxHeight: '78%', width: '100%', maxWidth: 560, alignSelf: 'center' },
   h: { fontSize: 19, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 6 },
   dim: { color: 'rgba(255,255,255,0.65)', fontSize: 14 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 6 },
-  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, borderRadius: 22, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.12)' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, borderRadius: 14, paddingHorizontal: 16, backgroundColor: 'rgba(255,255,255,0.12)' },
 });

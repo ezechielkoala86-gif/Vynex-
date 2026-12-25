@@ -1,18 +1,28 @@
 import Constants from 'expo-constants';
 import { useQuery } from '@tanstack/react-query';
+import { AudioLines, Bell, Blocks, CircleHelp, Crown, HardDrive, Info, Lock, LogOut, Palette, Shield, Smartphone, Sparkles, UserRound, type LucideIcon } from 'lucide-react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { Linking, View } from 'react-native';
+import { getCameraPermissionsAsync, getMediaLibraryPermissionsAsync } from 'expo-image-picker';
+import { getForegroundPermissionsAsync } from 'expo-location';
+import { getRecordingPermissionsAsync } from 'expo-audio';
+import { getPermissionsAsync } from 'expo-notifications';
+import { setStringAsync } from 'expo-clipboard';
 import { api } from '../../core/api';
-import { ok, reload } from '../../core/db';
+import { ok, reload, rpc } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
-import type { S } from '../../core/nav';
+import { useNav, type S } from '../../core/nav';
+import { ago } from '../../core/profiles';
 import { pushOn } from '../../core/push';
 import { supabase } from '../../core/supabase';
 import { COLORS, usePrefs, WALLS, type Notif } from '../../core/theme';
-import { Button, Card, Empty, Field, Head, Item, Screen, Toggle, Txt } from '../../core/ui';
-import { useServices } from '../ai/api';
+import { Button, Card, Empty, Field, Head, Item, Line, Screen, Toggle, Txt } from '../../core/ui';
+import { ModelList } from '../ai/Ai';
+import { useModels, useServices } from '../ai/api';
+import { frenchVoices, quiet, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
 import { emailError, passwordError, phoneE164 } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
@@ -22,10 +32,16 @@ import { PersonRow, useFriends } from '../people/Picker';
 import { Choice } from '../profile/ProfileSetup';
 import { canLock, unlock, useLock } from './lock';
 
-export const PAGES: Record<string, string> = { compte: 'Mon compte', confidentialite: 'Confidentialité', securite: 'Sécurité', notifications: 'Notifications', apparence: 'Apparence', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos' };
+export const PAGES: Record<string, string> = { menu: 'Paramètres', compte: 'Mon compte', securite: 'Sécurité', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', integrations: 'Intégrations', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
 export function Settings({ navigation: n, route: { params: { page } } }: S<'Settings'>) {
-  const P = ({ compte: Account, confidentialite: Privacy, securite: Security, notifications: Notifs, apparence: Look, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
+  const P = ({ menu: Menu, compte: Account, securite: Security, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, integrations: Links, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
   return <Screen title={PAGES[page] ?? ''} onBack={() => n.goBack()} scroll><P /></Screen>;
+}
+const Models = () => <ModelList />;
+function Menu() {
+  const n = useNav(), out = useAuth((x) => x.signOut), group = (l: [string, LucideIcon][]) => <Card>{l.map(([k, I], i) => <View key={k}>{i > 0 && <Line inset={50} />}<Item icon={I} label={k === 'offres' ? 'Abonnement' : PAGES[k]} on={() => (k === 'offres' ? n.navigate('Plans') : n.push('Settings', { page: k }))} /></View>)}</Card>;
+  return <>{group([['compte', UserRound], ['securite', Shield], ['confidentialite', Lock], ['notifications', Bell], ['apparence', Palette]])}{group([['voix', AudioLines], ['modeles', Sparkles], ['integrations', Blocks], ['donnees', HardDrive]])}{group([['offres', Crown], ['aide', CircleHelp], ['apropos', Info]])}
+    <Card><Item icon={LogOut} label="Déconnexion" danger on={() => confirm('Se déconnecter ?', 'Vos messages restent enregistrés dans votre compte.', 'Se déconnecter', out)} /></Card></>;
 }
 /* ── Mon compte ── */
 function Change({ kind, close }: { kind: 'email' | 'phone' | 'password'; close: () => void }) {
@@ -33,11 +49,11 @@ function Change({ kind, close }: { kind: 'email' | 'phone' | 'password'; close: 
   const bad = kind === 'email' ? emailError(v) : kind === 'password' ? passwordError(v) : phoneE164(v) ? '' : 'Numéro incorrect.';
   const go = async () => { setBusy(true); const good = await attempt(async () => {
     if (sent) { const { error } = await supabase.auth.verifyOtp({ phone: sent, token: code, type: 'phone_change' }); if (error) throw new Error('Code incorrect ou expiré.'); toast('Numéro vérifié'); return close(); }
-    const phone = phoneE164(v), { error } = await supabase.auth.updateUser(kind === 'email' ? { email: v.trim() } : kind === 'phone' ? { phone: phone! } : { password: v });
-    if (error) throw new Error(({ same_password: 'Choisis un mot de passe différent.', sms_send_failed: 'Le SMS n\'est pas parti.', phone_exists: 'Ce numéro est déjà utilisé.', email_exists: 'Cette adresse est déjà utilisée.', reauthentication_needed: 'Reconnecte-toi puis réessaie.' } as Record<string, string>)[error.code ?? ''] ?? 'Modification impossible pour le moment.');
-    if (kind === 'phone') setSent(phone!); else { toast(kind === 'email' ? 'Confirme avec le lien envoyé à cette adresse' : 'Mot de passe enregistré'); close(); }
+    const phone = phoneE164(v), { data, error } = await supabase.auth.updateUser(kind === 'email' ? { email: v.trim() } : kind === 'phone' ? { phone: phone! } : { password: v });
+    if (error) throw new Error(({ same_password: 'Choisissez un mot de passe différent.', sms_send_failed: 'Le SMS n\'est pas parti.', phone_exists: 'Ce numéro est déjà utilisé.', email_exists: 'Cette adresse est déjà utilisée.', email_address_not_authorized: 'Vynex ne peut pas encore envoyer d\'e-mail à cette adresse.', over_email_send_rate_limit: 'Trop d\'e-mails envoyés. Attendez quelques minutes.', email_address_invalid: 'Cette adresse n\'est pas acceptée.', weak_password: 'Mot de passe trop facile à deviner.', insufficient_aal: 'Reconnectez-vous avec votre code de double authentification.', reauthentication_needed: 'Reconnectez-vous puis réessayez.' } as Record<string, string>)[error.code ?? ''] ?? 'Modification impossible pour le moment.');
+    if (kind === 'phone') setSent(phone!); else { toast(kind === 'password' ? 'Mot de passe enregistré' : data.user?.email === v.trim().toLowerCase() ? 'Adresse enregistrée' : 'Confirmez avec le lien envoyé à cette adresse'); close(); }
   }); setBusy(false); if (good) await reload('people'); };
-  return sent ? <><Txt dim>{`Entre le code envoyé au ${sent}.`}</Txt><Field label="Code" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" /><Button label="Valider" busy={busy} disabled={code.length < 6} onPress={() => void go()} /></> : <><Field label={{ email: 'Nouvelle adresse', phone: 'Nouveau numéro', password: 'Nouveau mot de passe' }[kind]} value={v} onChangeText={setV} secure={kind === 'password'} keyboardType={kind === 'email' ? 'email-address' : kind === 'phone' ? 'phone-pad' : undefined} autoCapitalize="none" error={v.length > 3 ? bad : ''} /><Button label="Enregistrer" busy={busy} disabled={!!bad} onPress={() => void go()} /></>;
+  return sent ? <><Txt dim>{`Entrez le code envoyé au ${sent}.`}</Txt><Field label="Code" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" /><Button label="Valider" busy={busy} disabled={code.length < 6} onPress={() => void go()} /></> : <><Field label={{ email: 'Nouvelle adresse', phone: 'Nouveau numéro', password: 'Nouveau mot de passe' }[kind]} value={v} onChangeText={setV} secure={kind === 'password'} keyboardType={kind === 'email' ? 'email-address' : kind === 'phone' ? 'phone-pad' : undefined} autoCapitalize="none" error={v.length > 3 ? bad : ''} /><Button label="Enregistrer" busy={busy} disabled={!!bad} onPress={() => void go()} /></>;
 }
 const TABLES = ['profiles', 'user_settings', 'privacy_settings', 'friendships', 'friend_requests', 'blocked_users', 'conversations', 'stories', 'calls', 'subscriptions', 'payments', 'reports', 'ai_conversations'];
 /** Export lu avec mes propres droits : la base ne donne que ce qui m'appartient ou que je peux voir. */
@@ -47,11 +63,13 @@ async function exportAll(me: string) {
   const messages: unknown[] = []; for (let i = 0; i < 50_000; i += 1000) { const d = ok(await supabase.from('messages').select('*').eq('sender_id', me).order('created_at').range(i, i + 999)); messages.push(...d); if (d.length < 1000) break; }
   const f = new File(Paths.cache, 'mes-donnees-vynex.json'); if (f.exists) f.delete(); f.create(); f.write(JSON.stringify({ ...out, messages }, null, 2)); await Sharing.shareAsync(f.uri, { mimeType: 'application/json' });
 }
-function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut); return <><Field label="Écris SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== 'SUPPRIMER'} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: 'SUPPRIMER' }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
+function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut); return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== 'SUPPRIMER'} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: 'SUPPRIMER' }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
 function Account() {
   const u = useAuth((s) => s.session?.user), { me } = useCalls(), [busy, setBusy] = useState(false), form = (kind: 'email' | 'phone' | 'password', title: string) => sheet({ title, body: (close) => <Change kind={kind} close={close} /> });
-  return <><Card><Item label="Adresse e-mail" sub={u?.email || 'Aucune'} on={() => form('email', 'Adresse e-mail')} /><Item label="Téléphone" sub={u?.phone ? `+${u.phone.replace(/^\+/, '')}, vérifié` : 'Aucun'} on={() => form('phone', 'Numéro de téléphone')} /><Item label="Mot de passe" sub="Pour te connecter aussi avec ton e-mail" on={() => form('password', 'Mot de passe')} /></Card>
-    <Card><Item label="Exporter mes données" sub={busy ? 'Préparation…' : 'Un fichier avec ton profil et tes messages'} off={busy} on={async () => { setBusy(true); await attempt(() => exportAll(me)); setBusy(false); }} /><Item label="Supprimer mon compte" danger on={() => sheet({ title: 'Supprimer ton compte ?', text: 'Ton profil, tes messages, tes photos et tes stories seront effacés pour toujours, pour tout le monde.', body: (close) => <Delete close={close} /> })} /></Card></>;
+  const n = useNav();
+  return <><Head>Informations personnelles</Head><Card><Item label="Nom, identifiant et biographie" on={() => n.navigate('EditProfile')} /></Card><Head>Connexion</Head><Card><Item label="Adresse e-mail" sub={u?.email || 'Aucune'} on={() => form('email', 'Adresse e-mail')} /><Item label="Téléphone" sub={u?.phone ? `+${u.phone.replace(/^\+/, '')}, vérifié` : 'Aucun'} on={() => form('phone', 'Numéro de téléphone')} /><Item label="Mot de passe" sub={u?.email ? 'Modifier le mot de passe' : 'Ajoutez d\'abord un e-mail, puis un mot de passe'} on={() => form('password', 'Mot de passe')} /></Card>
+    {!u?.email && <Txt dim style={{ fontSize: 14 }}>Ajoutez un e-mail et un mot de passe : la connexion à Vynex passe maintenant par eux.</Txt>}
+    <Head>Données</Head><Card><Item label="Exporter mes données" sub={busy ? 'Préparation…' : 'Un fichier avec votre profil et vos messages'} off={busy} on={async () => { setBusy(true); await attempt(() => exportAll(me)); setBusy(false); }} /><Item label="Supprimer mon compte" danger on={() => sheet({ title: 'Supprimer votre compte ?', text: 'Votre profil, vos messages, vos photos et vos stories seront effacés pour toujours, pour tout le monde.', body: (close) => <Delete close={close} /> })} /></Card></>;
 }
 /* ── Confidentialité ── */
 type Aud = 'everyone' | 'friends' | 'friends_except' | 'nobody';
@@ -59,45 +77,96 @@ const AUD: [Aud, string][] = [['everyone', 'Tout le monde'], ['friends', 'Mes am
 function Except({ now, save, close }: { now: string[]; save: (l: string[]) => void; close: () => void }) { const q = useFriends(), [l, setL] = useState(now); return q.data?.length ? <>{q.data.map((p) => <PersonRow key={p.id} p={p} picked={l.includes(p.id)} on={() => setL((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))} />)}<Button label="Enregistrer" onPress={() => { save(l); close(); }} /></> : <Empty q={q} title="Aucun ami pour le moment" />; }
 function Privacy() {
   const { me } = useCalls(), q = useQuery({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> }), v = q.data;
-  const blocked = useQuery({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
+  const n = useNav();
   const save = (p: object) => attempt(async () => { ok(await supabase.from('privacy_settings').update(p).eq('user_id', me).select('user_id').single()); await reload('privacy', 'typing-ok'); });
   if (!v) return <Empty q={q} title="" />;
   const except = () => sheet({ title: 'Masquer à ces amis', body: (close) => <Except now={v.excluded} save={(excluded) => void save({ excluded })} close={close} /> });
   const row = (k: string, label: string) => <Item key={k} label={label} sub={AUD.find((a) => a[0] === v[k])?.[1]} on={() => sheet({ title: label, actions: AUD.map(([a, l]) => ({ label: v[k] === a ? `${l} ✓` : l, on: async () => { await save({ [k]: a }); if (a === 'friends_except') except(); } })) })} />;
-  return <><Head>Qui peut voir</Head><Card>{row('photo', 'Ma photo')}{row('bio', 'Ma biographie')}{row('online', 'Mon statut en ligne')}{row('last_seen', 'Ma dernière connexion')}{row('stories', 'Mes stories')}{row('phone', 'Mon numéro de téléphone')}</Card>
+  return <><Head>Visibilité du profil</Head><Card>{row('photo', 'Ma photo')}{row('bio', 'Ma biographie')}{row('online', 'Mon statut en ligne')}{row('last_seen', 'Ma dernière connexion')}{row('stories', 'Mes stories')}{row('phone', 'Mon numéro de téléphone')}</Card>
     <Head>Qui peut</Head><Card>{row('messages', 'M\'écrire')}{row('calls', 'M\'appeler')}{row('groups', 'M\'ajouter à un groupe')}</Card>
     <Card><Item label="Amis exclus" sub={v.excluded.length ? `${v.excluded.length} personne${v.excluded.length > 1 ? 's' : ''}` : 'Pour le choix « Mes amis, sauf… »'} on={except} /></Card>
-    <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand tu as lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que tu tapes" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
-    <Head>Utilisateurs bloqués</Head>{blocked.data?.length ? <Card>{blocked.data.map((b) => <Item key={b.id} label={b.name} sub={`@${b.username}`} on={() => confirm(`Débloquer ${b.name} ?`, '', 'Débloquer', () => unblock(b.id), false)} />)}</Card> : <Txt dim style={{ marginLeft: 4 }}>Tu n'as bloqué personne.</Txt>}
-    <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls tes amis peuvent te contacter et voir ton profil, quels que soient ces choix.</Txt></>;
+    <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
+    <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
+    <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt></>;
+}
+function Blocked() {
+  const q = useQuery({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
+  return q.data?.length ? <Card>{q.data.map((b, i) => <View key={b.id}>{i > 0 && <Line inset={14} />}<Item label={b.name} sub={`@${b.username}`} right={<Button label="Débloquer" kind="link" onPress={() => confirm(`Débloquer ${b.name} ?`, '', 'Débloquer', () => unblock(b.id), false)} />} /></View>)}</Card> : <Empty q={q} title="Aucun utilisateur bloqué" text="Les personnes que vous bloquez apparaîtront ici." />;
 }
 /* ── Sécurité ── */
 function Security() {
-  const { on, after, set } = useLock();
-  const flip = (x: boolean) => attempt(async () => { if (x && !(await canLock())) return toast('Ajoute d\'abord une empreinte ou un code dans les réglages du téléphone.'); if (await unlock()) set({ on: x }); });
+  const { on, after, set } = useLock(), n = useNav(), mfa = useMfa();
+  const flip = (x: boolean) => attempt(async () => { if (x && !(await canLock())) return toast('Ajoutez d\'abord une empreinte ou un code dans les réglages du téléphone.'); if (await unlock()) set({ on: x }); });
   return <><Card><Toggle label="Verrouiller Vynex" sub="Empreinte, visage ou code du téléphone à l'ouverture" value={on} on={(x) => void flip(x)} /></Card>{on && <Choice label="Verrouillage automatique" value={String(after)} onChange={(x) => set({ after: Number(x) })} options={[['0', 'Tout de suite'], ['1', 'Après 1 min'], ['5', 'Après 5 min'], ['30', 'Après 30 min']]} />}
-    <Card><Item label="Déconnecter mes autres appareils" sub="Ton téléphone actuel reste connecté" on={() => confirm('Déconnecter les autres appareils ?', 'Ils devront se reconnecter à Vynex. Cela peut prendre jusqu\'à une heure.', 'Déconnecter', () => attempt(async () => { const { error } = await supabase.auth.signOut({ scope: 'others' }); if (error) throw error; }, 'Autres appareils déconnectés'))} /></Card>
-    <Head>Pas encore disponible</Head><Card><Item label="Double authentification" sub="Prévue dans une prochaine version" off /><Item label="Alertes de connexion" sub="Prévues dans une prochaine version" off /></Card>
+    <Card><Item label="Double authentification" sub={mfa.data === undefined ? undefined : mfa.data ? 'Activée' : 'Désactivée'} on={() => n.push('Settings', { page: 'double' })} /><Line inset={14} /><Item label="Appareils connectés" sub="Voir et fermer les sessions" on={() => n.push('Settings', { page: 'appareils' })} /><Line inset={14} /><Item label="Historique des connexions" on={() => n.push('Settings', { page: 'connexions' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Les échanges avec Vynex passent par une connexion sécurisée. Les messages ne sont pas chiffrés de bout en bout : le responsable du serveur pourrait techniquement y accéder.</Txt></>;
+}
+type Factor = { id: string } | null;
+const useMfa = () => useQuery({ queryKey: ['mfa'], queryFn: async (): Promise<Factor> => { const { data, error } = await supabase.auth.mfa.listFactors(); if (error) throw error; return data.totp[0] ?? null; } });
+const MFA_BAD: Record<string, string> = { mfa_verification_failed: 'Code incorrect. Attendez le suivant et réessayez.', mfa_totp_enroll_not_enabled: 'La double authentification est désactivée dans Supabase.', insufficient_aal: 'Reconnectez-vous avec votre code, puis réessayez.' };
+const mfaFail = (e: { code?: string }) => new Error(MFA_BAD[e.code ?? ''] ?? 'Action impossible pour le moment. Réessayez.');
+/** Application d'authentification (codes à 6 chiffres). Une fois activée, la base refuse toute session sans ce code. */
+function Mfa() {
+  const q = useMfa(), [f, setF] = useState<{ id: string; secret: string; uri: string } | null>(null), [code, setCode] = useState(''), [busy, setBusy] = useState(false);
+  const act = async (g: () => Promise<unknown>, done?: string) => { setBusy(true); const good = await attempt(g, done); setBusy(false); return good; };
+  const begin = () => act(async () => { const old = await supabase.auth.mfa.listFactors(); for (const x of old.data?.all.filter((y) => y.status !== 'verified') ?? []) await supabase.auth.mfa.unenroll({ factorId: x.id }); const { data, error } = await supabase.auth.mfa.enroll({ factorType: 'totp', friendlyName: `Vynex ${Date.now()}`, issuer: 'Vynex' }); if (error) throw mfaFail(error); setF({ id: data.id, secret: data.totp.secret, uri: data.totp.uri }); });
+  const check = () => act(async () => { const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: f!.id, code }); if (error) { setCode(''); throw mfaFail(error); } setF(null); setCode(''); await q.refetch(); }, 'Double authentification activée');
+  if (q.data === undefined) return <Empty q={q} title="" />;
+  if (q.data) return <><Txt>La double authentification est activée. Un code de votre application d'authentification est demandé à chaque nouvelle connexion.</Txt><Button label="Désactiver" kind="danger" busy={busy} onPress={() => confirm('Désactiver la double authentification ?', 'Votre mot de passe suffira pour entrer dans votre compte.', 'Désactiver', () => act(async () => { const { error } = await supabase.auth.mfa.unenroll({ factorId: q.data!.id }); if (error) throw mfaFail(error); await supabase.auth.refreshSession(); await q.refetch(); }, 'Double authentification désactivée'))} /></>;
+  if (!f) return <><Txt>Protégez votre compte avec un code à 6 chiffres, en plus du mot de passe. Il vous faut une application comme Google Authenticator, Microsoft Authenticator ou Aegis.</Txt><Txt dim>Si vous perdez cette application, vous ne pourrez plus vous connecter seul. Gardez une copie de la clé dans un endroit sûr.</Txt><Button label="Activer" busy={busy} onPress={() => void begin()} /></>;
+  return <><Txt bold>1. Ajoutez Vynex dans votre application</Txt><Button label="Ouvrir mon application" kind="soft" onPress={() => void Linking.openURL(f.uri).catch(() => toast('Aucune application trouvée. Copiez la clé à la place.'))} /><Card style={{ padding: 14, gap: 4 }}><Txt dim style={{ fontSize: 14 }}>Ou entrez cette clé à la main</Txt><Txt bold>{f.secret.replace(/(.{4})/g, '$1 ').trim()}</Txt></Card><Button label="Copier la clé" kind="soft" onPress={() => { void setStringAsync(f.secret); toast('Clé copiée. Ne la partagez avec personne.'); }} />
+    <Txt bold style={{ marginTop: 8 }}>2. Entrez le code affiché</Txt><Field label="Code à 6 chiffres" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="one-time-code" /><Button label="Valider et activer" busy={busy} disabled={code.length < 6} onPress={() => void check()} /><Button label="Annuler" kind="link" onPress={() => { void supabase.auth.mfa.unenroll({ factorId: f.id }); setF(null); setCode(''); }} /></>;
+}
+type Session = { id: string; device: string; created_at: string; seen_at: string; current: boolean };
+function Devices() {
+  const q = useQuery({ queryKey: ['sessions'], staleTime: 0, queryFn: () => rpc<Session[]>('my_sessions') }), d = q.data;
+  const end = (x: Session) => confirm('Déconnecter cet appareil ?', 'Il devra se reconnecter à Vynex. Cela peut prendre jusqu\'à une heure.', 'Déconnecter', () => attempt(async () => { await rpc('end_session', { s: x.id }); await q.refetch(); }, 'Appareil déconnecté'));
+  if (!d?.length) return <Empty q={q} title="Aucun appareil" />;
+  return <><Card>{d.map((x, i) => <View key={x.id}>{i > 0 && <Line inset={50} />}<Item icon={Smartphone} label={x.device || 'Appareil non identifié'} sub={x.current ? 'Cet appareil' : `Actif ${ago(x.seen_at)}`} right={x.current ? undefined : <Button label="Déconnecter" kind="link" onPress={() => end(x)} />} /></View>)}</Card>
+    {d.length > 1 && <Button label="Déconnecter tous les autres" kind="danger" onPress={() => confirm('Déconnecter les autres appareils ?', 'Ils devront se reconnecter à Vynex. Cela peut prendre jusqu\'à une heure.', 'Déconnecter', () => attempt(async () => { const { error } = await supabase.auth.signOut({ scope: 'others' }); if (error) throw error; await q.refetch(); }, 'Autres appareils déconnectés'))} />}</>;
+}
+function Logins() {
+  const q = useQuery({ queryKey: ['logins'], staleTime: 0, queryFn: async () => ok(await supabase.from('logins').select('session_id, device, created_at').order('created_at', { ascending: false }).limit(50)) as { session_id: string; device: string; created_at: string }[] });
+  return q.data?.length ? <><Card>{q.data.map((x, i) => <View key={x.session_id}>{i > 0 && <Line inset={50} />}<Item icon={Smartphone} label={x.device || 'Appareil non identifié'} sub={`Connecté ${ago(x.created_at)}`} /></View>)}</Card><Txt dim style={{ fontSize: 14 }}>Un appareil que vous ne reconnaissez pas ? Déconnectez-le, puis changez votre mot de passe.</Txt></> : <Empty q={q} title="Aucune connexion enregistrée" text="Les prochaines connexions apparaîtront ici." />;
 }
 /* ── Notifications ── */
 function Notifs() {
-  const p = usePrefs(), t = (k: keyof Notif, label: string, sub?: string) => <Toggle key={k} label={label} sub={sub} value={p.notif[k]} off={k !== 'silent' && p.notif.silent && (k === 'sound' || k === 'vibrate')} on={(x) => p.set({ notif: { ...p.notif, [k]: x } })} />;
-  return <><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('stories', 'Stories de mes amis')}</Card><Head>Style</Head><Card>{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Ni son ni vibration')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Txt dim style={{ fontSize: 14 }}>{pushOn() ? 'Vynex peut te prévenir même quand l\'app est fermée. Le texte des messages n\'est jamais envoyé avec l\'alerte.' : 'Pour l\'instant, Vynex te prévient quand l\'app est ouverte ou vient de passer en arrière-plan. Les alertes de l\'app fermée demandent Firebase, pas encore relié.'}</Txt></>;
+  const p = usePrefs(), v = p.notif, t = (k: keyof Notif, label: string, sub?: string) => <Toggle key={k} label={label} sub={sub} value={v[k]} off={(k !== 'dnd' && v.dnd) || (v.silent && (k === 'sound' || k === 'vibrate'))} on={(x) => p.set({ notif: { ...p.notif, [k]: x } })} />;
+  return <><Card>{t('dnd', 'Ne pas déranger', 'Aucune alerte ni sonnerie, même pour les appels')}</Card><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('calls', 'Appels', 'Sinon, l\'appel s\'affiche sans sonner')}{t('invites', 'Invitations', 'Demandes d\'amis et réponses')}{t('stories', 'Stories de mes amis')}</Card><Head>Sons et vibrations</Head><Card>{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Alertes affichées sans son ni vibration')}{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Txt dim style={{ fontSize: 14 }}>{pushOn() ? 'Vynex peut vous prévenir même quand l\'app est fermée. Le texte des messages n\'est jamais envoyé avec l\'alerte.' : 'Pour l\'instant, Vynex vous prévient quand l\'app est ouverte ou vient de passer en arrière-plan. Les alertes de l\'app fermée demandent Firebase, pas encore relié.'}</Txt></>;
 }
 /* ── Apparence ── */
 function Look() {
   const p = usePrefs();
-  return <><Choice label="Thème" value={p.mode} onChange={p.setMode} options={[['auto', 'Système'], ['light', 'Clair'], ['dark', 'Sombre']]} /><Choice label="Couleur" value={p.color} onChange={(color) => p.set({ color })} options={(Object.keys(COLORS) as (keyof typeof COLORS)[]).map((k) => [k, COLORS[k][0]])} /><Choice label="Taille du texte" value={String(p.size)} onChange={(x) => p.set({ size: Number(x) })} options={[['0.9', 'Petite'], ['1', 'Normale'], ['1.15', 'Grande'], ['1.3', 'Très grande']]} /><Choice label="Fond des discussions" value={p.wall} onChange={(wall) => p.set({ wall })} options={(Object.keys(WALLS) as (keyof typeof WALLS)[]).map((k) => [k, WALLS[k][0]])} /><Card><Toggle label="Animations" sub="Transitions entre les écrans" value={p.motion} on={(motion) => p.set({ motion })} /></Card><Card><Item label="Langue" sub="Français. Les autres langues viendront plus tard." off /></Card></>;
+  return <><Choice label="Thème" value={p.mode} onChange={p.setMode} options={[['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Système']]} /><Choice label="Couleur d'accent" value={p.color} onChange={(color) => p.set({ color })} options={(Object.keys(COLORS) as (keyof typeof COLORS)[]).map((k) => [k, COLORS[k][0]])} /><Choice label="Taille du texte" value={String(p.size)} onChange={(x) => p.set({ size: Number(x) })} options={[['0.9', 'Petite'], ['1', 'Normale'], ['1.15', 'Grande'], ['1.3', 'Très grande']]} /><Choice label="Fond des discussions" value={p.wall} onChange={(wall) => p.set({ wall })} options={(Object.keys(WALLS) as (keyof typeof WALLS)[]).map((k) => [k, WALLS[k][0]])} /><Card><Toggle label="Animations" sub="Transitions entre les écrans" value={p.motion} on={(motion) => p.set({ motion })} /></Card><Card><Item label="Langue" sub="Français. Les autres langues viendront plus tard." off /></Card></>;
+}
+/* ── Voix ── */
+function VoicePage() {
+  const p = usePrefs(), q = useQuery({ queryKey: ['voices'], staleTime: Infinity, queryFn: frenchVoices }), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice }); test(); };
+  return <><Txt dim style={{ fontSize: 14 }}>Ces voix sont celles de votre téléphone. Elles lisent les réponses de Vynex AI.</Txt>
+    <Head>Voix</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}
+    <Choice label="Vitesse de lecture" value={String(p.rate)} onChange={(x) => p.set({ rate: Number(x) })} options={[['0.8', 'Lente'], ['1', 'Normale'], ['1.25', 'Rapide'], ['1.5', 'Très rapide']]} /><Button label="Écouter un exemple" kind="soft" onPress={test} />
+    <Head>Microphone</Head><Card><Toggle label="Réduction du bruit" sub="Pendant les appels et les salons vocaux" value={p.noise} on={(noise) => p.set({ noise })} /></Card>
+    <Choice label="Sensibilité du microphone" value={String(p.sens)} onChange={(x) => p.set({ sens: Number(x) })} options={[['1', 'Faible'], ['2', 'Normale'], ['3', 'Forte']]} /><Txt dim style={{ fontSize: 14 }}>Pour le mode vocal de Vynex AI. Faible dans un endroit bruyant, forte si vous parlez doucement.</Txt></>;
+}
+/* ── Intégrations ── */
+type Ask = [string, string, () => Promise<{ granted: boolean }>];
+const ASKS: Ask[] = [['Microphone', 'Appels, vocaux et dictée', getRecordingPermissionsAsync], ['Appareil photo', 'Appels vidéo, photos et QR codes', getCameraPermissionsAsync], ['Photos', 'Envoyer des images choisies', getMediaLibraryPermissionsAsync], ['Position', 'Seulement quand vous la partagez', getForegroundPermissionsAsync], ['Notifications', 'Messages et appels', getPermissionsAsync as never]];
+function Links() {
+  const p = usePrefs(), s = useServices(), m = useModels().data, q = useQuery({ queryKey: ['perms'], staleTime: 0, queryFn: () => Promise.all(ASKS.map(async (x) => (await x[2]().catch(() => ({ granted: false }))).granted)) });
+  useFocusEffect(useCallback(() => { void q.refetch(); }, []));
+  const flip = () => (p.ai ? confirm('Déconnecter Vynex AI ?', 'Rien ne sera plus envoyé à OpenAI. Vos conversations avec l\'IA restent enregistrées.', 'Déconnecter', () => p.set({ ai: false })) : p.set({ ai: true }));
+  return <><Head>Applications connectées</Head><Card><Item icon={Sparkles} label="OpenAI, pour Vynex AI" sub={!s.data ? 'Vérification…' : !s.data.ia ? 'Pas encore activé par le responsable' : p.ai ? `Connecté${m ? `, ${m.used} demande${m.used > 1 ? 's' : ''} aujourd'hui` : ''}` : 'Déconnecté'} right={s.data?.ia ? <Button label={p.ai ? 'Déconnecter' : 'Connecter'} kind="link" onPress={flip} /> : undefined} /></Card>
+    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
+    <Head>Autorisations du téléphone</Head><Card>{ASKS.map(([l, d], i) => <View key={l}>{i > 0 && <Line inset={14} />}<Item label={l} sub={d} right={<Txt dim style={{ fontSize: 14 }}>{q.data ? (q.data[i] ? 'Autorisé' : 'Non autorisé') : ''}</Txt>} /></View>)}</Card><Button label="Gérer les autorisations" kind="soft" onPress={() => void Linking.openSettings()} /></>;
 }
 /* ── Stockage et données ── */
 function Data() {
   const p = usePrefs(), { me } = useCalls(), q = useQuery({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file') }; } });
   const clear = () => attempt(() => { const d = new Directory(Paths.cache, 'vynex'); if (d.exists) d.delete(); }, 'Fichiers temporaires effacés');
   return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents']] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
-    <Card><Item label="Effacer les fichiers temporaires" sub="Copies ouvertes sur ce téléphone. Tes messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Sinon, touche une photo pour la voir" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
+    <Card><Item label="Effacer les fichiers temporaires" sub="Copies ouvertes sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Sinon, touchez une photo pour la voir" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
 }
 /* ── Aide ── */
-const FAQ: [string, string][] = [['Comment ajouter un ami ?', 'Dans Contacts, cherche son @identifiant ou scanne son QR code, puis envoie une demande.'], ['Pourquoi je ne peux pas écrire à quelqu\'un ?', 'Par défaut, seuls les amis peuvent s\'écrire. Attends que ta demande soit acceptée.'], ['Que veulent dire les coches ?', 'Une horloge : en attente. Une coche : envoyé. Deux coches : reçu. Deux coches colorées : lu, si la personne le partage.'], ['Puis-je récupérer un message supprimé ?', 'Non. « Supprimer pour tous » est définitif.'], ['Mes stories restent combien de temps ?', '24 heures, puis plus personne ne peut les voir.']];
-function Help() { return <><Card>{FAQ.map(([a, b]) => <Item key={a} label={a} on={() => sheet({ title: a, text: b })} />)}</Card><Card><Item label="Signaler un problème" on={() => report('bug')} /><Item label="Proposer une idée" on={() => report('suggestion')} /></Card></>; }
+const FAQ: [string, string][] = [['Comment ajouter un ami ?', 'Dans Amis, cherchez son @identifiant ou scannez son QR code, puis envoyez une demande.'], ['Pourquoi je ne peux pas écrire à quelqu\'un ?', 'Par défaut, seuls les amis peuvent s\'écrire. Attendez que votre demande soit acceptée.'], ['Que veulent dire les coches ?', 'Une horloge : en attente. Une coche : envoyé. Deux coches : reçu. Deux coches colorées : lu, si la personne le partage.'], ['Puis-je récupérer un message supprimé ?', 'Non. « Supprimer pour tous » est définitif.'], ['Mes stories restent combien de temps ?', '24 heures, puis plus personne ne peut les voir.']];
+function Help() { return <><Card>{FAQ.map(([a, b]) => <Item key={a} label={a} on={() => sheet({ title: a, text: b })} />)}</Card><Head>Nous écrire</Head><Card><Item label="Signaler un problème" on={() => report('bug')} /><Item label="Proposer une idée" on={() => report('suggestion')} /></Card></>; }
 function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" right={<Txt dim>{l(s?.appels)}</Txt>} /><Item label="Vynex AI" right={<Txt dim>{l(s?.ia)}</Txt>} /><Item label="Alertes app fermée" right={<Txt dim>{l(s?.notifs)}</Txt>} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }

@@ -18,5 +18,5 @@ export function LockScreen() {
   useEffect(() => { const s = AppState.addEventListener('change', (x) => { if (asking.current) return; if (x === 'background') left.current = Date.now(); else if (x === 'active' && useLock.getState().on && left.current && Date.now() - left.current >= useLock.getState().after * 60_000) setShut(true); }); return () => s.remove(); }, [after]);
   useEffect(() => { if (shut && on) void ask(); if (!on) setShut(false); }, [shut, on]);
   if (!shut || !on) return null;
-  return <View style={{ position: 'absolute', inset: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}><Logo size={84} /><Title>Vynex est verrouillé</Title><Txt dim style={{ textAlign: 'center' }}>Utilise ton empreinte, ton visage ou le code du téléphone.</Txt><Button label="Déverrouiller" style={{ alignSelf: 'stretch' }} onPress={() => void ask()} /></View>;
+  return <View style={{ position: 'absolute', inset: 0, backgroundColor: c.bg, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14 }}><Logo size={84} /><Title>Vynex est verrouillé</Title><Txt dim style={{ textAlign: 'center' }}>Utilisez votre empreinte, votre visage ou le code du téléphone.</Txt><Button label="Déverrouiller" style={{ alignSelf: 'stretch' }} onPress={() => void ask()} /></View>;
 }
