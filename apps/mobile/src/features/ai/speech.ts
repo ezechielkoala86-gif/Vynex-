@@ -7,7 +7,8 @@ import { hush } from '../messages/voice';
 import { toBase64 } from './files';
 import { judge } from './listen';
 
-const PRESET = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+// Source « reconnaissance vocale » : le téléphone ne change pas le volume tout seul, la fin de phrase se repère mieux
+const PRESET = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' as const } };
 /** Dictée. Avec « auto », l'enregistrement s'arrête seul quand la personne se tait. */
 export function useDictation(onEnd?: (heard: boolean) => void) {
   const rec = useAudioRecorder(PRESET), [on, setOn] = useState(false), [level, setLevel] = useState(0), timer = useRef<ReturnType<typeof setInterval>>(undefined), live = useRef(false), end = useRef(onEnd); end.current = onEnd;

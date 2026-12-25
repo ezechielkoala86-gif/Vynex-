@@ -8,6 +8,9 @@ test('rue bruyante : envoie quand même', () => { const [v, t] = end([-160, ...f
 test('parle dès l\'ouverture', () => { const [v, t] = end([-160, ...speech(1800), ...fill(6000, -58, -50)]); assert.equal(v, 'send'); assert.ok(t < 5000, `${t}`); });
 test('courte pause au milieu : ne coupe pas la phrase', () => { const l = [...fill(600, -60, -52), ...speech(1500), ...fill(750, -60, -52), ...speech(1500), ...fill(4000, -60, -52)]; const [v, t] = end(l); assert.equal(v, 'send'); assert.ok(t > 4300, `${t}`); });
 test('silence : arrête après 10 secondes sans rien envoyer', () => { const [v, t] = end(fill(20000, -60, -55)); assert.equal(v, 'none'); assert.ok(t <= 10200); });
+test('le téléphone monte le micro après la voix : envoie quand même', () => { const [v, t] = end([-160, ...fill(600, -58, -50), ...speech(2400, -20, -8), ...fill(600, -44, -38), ...fill(9000, -34, -28)]); assert.equal(v, 'send'); assert.ok(t < 5500, `${t}`); });
+test('deuxième phrase après une réponse : même comportement avec un micro qui monte vite', () => { const [v, t] = end([-160, ...speech(3000, -24, -10), ...fill(9000, -36, -29)]); assert.equal(v, 'send'); assert.ok(t < 5000, `${t}`); });
+test('ventilateur constant sans parole : rien n\'est envoyé', () => { const [v] = end(fill(20000, -31, -27)); assert.equal(v, 'none'); });
 test('voix faible : entendue avec la sensibilité forte', () => assert.equal(end([...fill(900, -64, -60), ...speech(1800, -48, -40), ...fill(4000, -64, -60)], 3)[0], 'send'));
-test('jamais plus de 30 secondes', () => { const [v, t] = end(fill(60000, -30, -10)); assert.equal(v, 'send'); assert.ok(t <= 30150); });
+test('jamais plus de 25 secondes', () => { const [v, t] = end(Array.from({ length: 400 }, (_, i) => (i % 5 ? rnd(-20, -8) : -45))); assert.equal(v, 'send'); assert.ok(t <= 25150); });
 test('micro muet : ne reste pas bloqué', () => assert.equal(end(Array(100).fill(-160))[0], 'none'));
