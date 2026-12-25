@@ -10,7 +10,7 @@
 | Vynex AI | Terminé, inactif sans le secret OpenAI |
 | Offres | Affichées. Aucun paiement relié |
 
-Pas encore faits, et signalés comme tels dans l'app : double authentification, alertes de connexion, salons vocaux, autres langues, paiement, notifications quand l'app est fermée (Firebase).
+Pas encore faits, et signalés comme tels dans l'app : double authentification, alertes de connexion, salons vocaux, autres langues, paiement.
 
 Essais : deux comptes simulés, avec une vraie base PostgreSQL et la vraie fonction serveur. Pas encore essayé avec deux vrais téléphones.
 
@@ -28,4 +28,4 @@ Essais : deux comptes simulés, avec une vraie base PostgreSQL et la vraie fonct
 - Vynex AI : réponses progressives, Markdown, images, PDF, dictée, mode vocal, choix du modèle.
 - Communautés publiques, salons vocaux, suggestions d'amis, appareils connectés, double authentification imposée par la base.
 - Ordre de mise en ligne : migration 0011, puis fonction `serveur`, puis l'app.
-- À configurer : SMTP (e-mails), Firebase (alertes app fermée), prix de Vynex Plus (table `plans`).
+- À configurer : SMTP (e-mails), prix de Vynex Plus (table `plans`).

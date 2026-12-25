@@ -1,36 +1,26 @@
 {
   "project_info": {
-    "project_number": "556906058356",
-    "project_id": "vynex-517118",
-    "storage_bucket": "vynex-517118.firebasestorage.app"
+    "project_number": "887326695365",
+    "project_id": "visionx-1588e",
+    "storage_bucket": "visionx-1588e.firebasestorage.app"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:556906058356:android:c2c7cd01afdcd93b6ef721",
+        "mobilesdk_app_id": "1:887326695365:android:f3681b36f83e5ba94e75ac",
         "android_client_info": {
           "package_name": "com.vynex.app"
         }
       },
-      "oauth_client": [
-        {
-          "client_id": "556906058356-ng10bptraqir8sihrsmrlk5j19g8t5n3.apps.googleusercontent.com",
-          "client_type": 3
-        }
-      ],
+      "oauth_client": [],
       "api_key": [
         {
-          "current_key": "AIzaSyAV114JYXip5vA3EI6L0mtht6QFhbFN3-Y"
+          "current_key": "AIzaSyDhNTVrM5XraPJE634KO9uzRE84TeDDxgU"
         }
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": [
-            {
-              "client_id": "556906058356-ng10bptraqir8sihrsmrlk5j19g8t5n3.apps.googleusercontent.com",
-              "client_type": 3
-            }
-          ]
+          "other_platform_oauth_client": []
         }
       }
     }
