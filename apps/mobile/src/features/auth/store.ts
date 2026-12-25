@@ -55,6 +55,7 @@ export const useAuth = create<State>()((set, get) => {
       const status = data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding', was = get().status;
       checked = id; if (status === 'ready') void supabase.rpc('note_login', { p_device: device() }).then(() => {});
       if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void refreshOld(); }
+      if (live.session) await supabase.realtime.setAuth().catch(() => {}); // sans cela, juste après une connexion, stories et appels n'arrivaient pas en direct
       set({ status });
     },
     setRecovering: (recovering) => set({ recovering }),

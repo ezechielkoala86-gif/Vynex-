@@ -3,6 +3,7 @@ import { Ban, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from 'luc
 import { Pressable, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { ok, usePeople, usePicture } from '../../core/db';
+import { phonePretty } from '../auth/validation';
 import { Pic } from '../../core/pic';
 import { attempt } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
@@ -33,7 +34,7 @@ export function Person({ route: { params: { id } } }: S<'Person'>) {
       {id !== me && <><View style={{ flexDirection: 'row', gap: 10 }}><Big icon={MessageCircle} label="Message" on={() => void chat()} /><Big icon={Phone} label="Audio" on={() => start([p], false)} /><Big icon={Video} label="Vidéo" on={() => start([p], true)} /></View>
         {got ? <View style={{ flexDirection: 'row', gap: 10 }}><Button label="Accepter en ami" style={{ flex: 1 }} onPress={() => void answer(id, true)} /><Button label="Refuser" kind="soft" onPress={() => void answer(id, false)} /></View> : sent ? <Button label="Annuler ma demande d'ami" kind="soft" onPress={() => void cancelAsk(id)} /> : !p.is_friend && <Button label="Ajouter en ami" icon={<UserPlus size={20} color={c.onMain} />} onPress={() => void addFriend(id)} />}</>}
       {!!p.bio && <><Head>Biographie</Head><Card style={{ padding: 16 }}><Txt>{p.bio}</Txt></Card></>}
-      {!!p.phone && <><Head>Téléphone vérifié</Head><Card style={{ padding: 16 }}><Txt>{p.phone}</Txt></Card></>}
+      {!!p.phone && <><Head>Téléphone vérifié</Head><Card style={{ padding: 16 }}><Txt>{phonePretty(p.phone)}</Txt></Card></>}
       {direct && <Shared id={direct} />}
       {!!groups?.length && id !== me && <><Head>Groupes en commun</Head><Card>{groups.map((g) => <Item key={g.conversations.id} label={g.conversations.title} on={() => n.navigate('Chat', { id: g.conversations.id })} />)}</Card></>}
       {id !== me && <Card>{p.is_friend && <Item icon={UserMinus} label="Retirer de mes amis" danger on={() => unfriend(id, p.name)} />}<Item icon={Flag} label="Signaler" danger on={() => report('user', id)} /><Item icon={Ban} label="Bloquer" danger on={() => block(me, id, p.name, () => n.popToTop())} /></Card>}

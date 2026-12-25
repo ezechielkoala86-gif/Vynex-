@@ -13,6 +13,7 @@ import { getPermissionsAsync } from 'expo-notifications';
 import { setStringAsync } from 'expo-clipboard';
 import { api } from '../../core/api';
 import { client, ok, reload, rpc } from '../../core/db';
+import { newPhone, PhoneField } from '../../core/PhoneField';
 import { forgetPics } from '../../core/pic';
 import { forgetFiles } from '../messages/save';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
@@ -26,7 +27,7 @@ import { ModelList } from '../ai/Ai';
 import { useModels, useServices } from '../ai/api';
 import { frenchVoices, quiet, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
-import { emailError, passwordError, phoneE164 } from '../auth/validation';
+import { emailError, passwordError, phoneE164, phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
 import { sizeText } from '../messages/data';
 import { report, unblock } from '../people/actions';
@@ -47,15 +48,15 @@ function Menu() {
 }
 /* ── Mon compte ── */
 function Change({ kind, close }: { kind: 'email' | 'phone' | 'password'; close: () => void }) {
-  const [v, setV] = useState(''), [code, setCode] = useState(''), [sent, setSent] = useState(''), [busy, setBusy] = useState(false);
-  const bad = kind === 'email' ? emailError(v) : kind === 'password' ? passwordError(v) : phoneE164(v) ? '' : 'Numéro incorrect.';
+  const [v, setV] = useState(''), [tel, setTel] = useState(newPhone), [code, setCode] = useState(''), [sent, setSent] = useState(''), [busy, setBusy] = useState(false);
+  const bad = kind === 'email' ? emailError(v) : kind === 'password' ? passwordError(v) : phoneE164(tel.text, tel.iso) ? '' : 'Numéro incorrect.';
   const go = async () => { setBusy(true); const good = await attempt(async () => {
     if (sent) { const { error } = await supabase.auth.verifyOtp({ phone: sent, token: code, type: 'phone_change' }); if (error) throw new Error('Code incorrect ou expiré.'); toast('Numéro vérifié'); return close(); }
-    const phone = phoneE164(v), { data, error } = await supabase.auth.updateUser(kind === 'email' ? { email: v.trim() } : kind === 'phone' ? { phone: phone! } : { password: v });
-    if (error) throw new Error(({ same_password: 'Choisissez un mot de passe différent.', sms_send_failed: 'Le SMS n\'est pas parti.', phone_exists: 'Ce numéro est déjà utilisé.', email_exists: 'Cette adresse est déjà utilisée.', email_address_not_authorized: 'Vynex ne peut pas encore envoyer d\'e-mail à cette adresse.', over_email_send_rate_limit: 'Trop d\'e-mails envoyés. Attendez quelques minutes.', email_address_invalid: 'Cette adresse n\'est pas acceptée.', weak_password: 'Mot de passe trop facile à deviner.', insufficient_aal: 'Reconnectez-vous avec votre code de double authentification.', reauthentication_needed: 'Reconnectez-vous puis réessayez.' } as Record<string, string>)[error.code ?? ''] ?? 'Modification impossible pour le moment.');
+    const phone = phoneE164(tel.text, tel.iso), { data, error } = await supabase.auth.updateUser(kind === 'email' ? { email: v.trim() } : kind === 'phone' ? { phone: phone! } : { password: v });
+    if (error) throw new Error(({ same_password: 'Choisissez un mot de passe différent.', sms_send_failed: 'Le SMS n\'est pas parti. L\'envoi n\'est peut-être pas encore ouvert vers ce pays.', phone_exists: 'Ce numéro est déjà utilisé.', email_exists: 'Cette adresse est déjà utilisée.', email_address_not_authorized: 'Vynex ne peut pas encore envoyer d\'e-mail à cette adresse.', over_email_send_rate_limit: 'Trop d\'e-mails envoyés. Attendez quelques minutes.', email_address_invalid: 'Cette adresse n\'est pas acceptée.', weak_password: 'Mot de passe trop facile à deviner.', insufficient_aal: 'Reconnectez-vous avec votre code de double authentification.', reauthentication_needed: 'Reconnectez-vous puis réessayez.' } as Record<string, string>)[error.code ?? ''] ?? 'Modification impossible pour le moment.');
     if (kind === 'phone') setSent(phone!); else { toast(kind === 'password' ? 'Mot de passe enregistré' : data.user?.email === v.trim().toLowerCase() ? 'Adresse enregistrée' : 'Confirmez avec le lien envoyé à cette adresse'); close(); }
   }); setBusy(false); if (good) await reload('people'); };
-  return sent ? <><Txt dim>{`Entrez le code envoyé au ${sent}.`}</Txt><Field label="Code" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" /><Button label="Valider" busy={busy} disabled={code.length < 6} onPress={() => void go()} /></> : <><Field label={{ email: 'Nouvelle adresse', phone: 'Nouveau numéro', password: 'Nouveau mot de passe' }[kind]} value={v} onChangeText={setV} secure={kind === 'password'} keyboardType={kind === 'email' ? 'email-address' : kind === 'phone' ? 'phone-pad' : undefined} autoCapitalize="none" error={v.length > 3 ? bad : ''} /><Button label="Enregistrer" busy={busy} disabled={!!bad} onPress={() => void go()} /></>;
+  return sent ? <><Txt dim>{`Entrez le code envoyé au ${phonePretty(sent)}.`}</Txt><Field label="Code" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 8))} keyboardType="number-pad" /><Button label="Valider" busy={busy} disabled={code.length < 6} onPress={() => void go()} /></> : <>{kind === 'phone' ? <PhoneField label="Nouveau numéro" value={tel} on={setTel} error={tel.text.length > 5 ? bad : ''} /> : <Field label={{ email: 'Nouvelle adresse', password: 'Nouveau mot de passe' }[kind]} value={v} onChangeText={setV} secure={kind === 'password'} keyboardType={kind === 'email' ? 'email-address' : undefined} autoCapitalize="none" error={v.length > 3 ? bad : ''} />}<Button label="Enregistrer" busy={busy} disabled={!!bad} onPress={() => void go()} /></>;
 }
 const TABLES = ['profiles', 'user_settings', 'privacy_settings', 'friendships', 'friend_requests', 'blocked_users', 'conversations', 'stories', 'calls', 'subscriptions', 'payments', 'reports', 'ai_conversations'];
 /** Export lu avec mes propres droits : la base ne donne que ce qui m'appartient ou que je peux voir. */
@@ -69,7 +70,7 @@ function Delete({ close }: { close: () => void }) { const [w, setW] = useState('
 function Account() {
   const u = useAuth((s) => s.session?.user), { me } = useCalls(), [busy, setBusy] = useState(false), form = (kind: 'email' | 'phone' | 'password', title: string) => sheet({ title, body: (close) => <Change kind={kind} close={close} /> });
   const n = useNav();
-  return <><Head>Informations personnelles</Head><Card><Item label="Nom, identifiant et biographie" on={() => n.navigate('EditProfile')} /></Card><Head>Connexion</Head><Card><Item label="Adresse e-mail" sub={u?.email || 'Aucune'} on={() => form('email', 'Adresse e-mail')} /><Item label="Téléphone" sub={u?.phone ? `+${u.phone.replace(/^\+/, '')}, vérifié` : 'Aucun'} on={() => form('phone', 'Numéro de téléphone')} /><Item label="Mot de passe" sub={u?.email ? 'Modifier le mot de passe' : 'Ajoutez d\'abord un e-mail, puis un mot de passe'} on={() => form('password', 'Mot de passe')} /></Card>
+  return <><Head>Informations personnelles</Head><Card><Item label="Nom, identifiant et biographie" on={() => n.navigate('EditProfile')} /></Card><Head>Connexion</Head><Card><Item label="Adresse e-mail" sub={u?.email || 'Aucune'} on={() => form('email', 'Adresse e-mail')} /><Item label="Téléphone" sub={u?.phone ? `${phonePretty(u.phone)}, vérifié` : 'Aucun'} on={() => form('phone', 'Numéro de téléphone')} /><Item label="Mot de passe" sub={u?.email ? 'Modifier le mot de passe' : 'Ajoutez d\'abord un e-mail, puis un mot de passe'} on={() => form('password', 'Mot de passe')} /></Card>
     {!u?.email && <Txt dim style={{ fontSize: 14 }}>Ajoutez un e-mail et un mot de passe : la connexion à Vynex passe maintenant par eux.</Txt>}
     <Head>Données</Head><Card><Item label="Exporter mes données" sub={busy ? 'Préparation…' : 'Un fichier avec votre profil et vos messages'} off={busy} on={async () => { setBusy(true); await attempt(() => exportAll(me)); setBusy(false); }} /><Item label="Supprimer mon compte" danger on={() => sheet({ title: 'Supprimer votre compte ?', text: 'Votre profil, vos messages, vos photos et vos stories seront effacés pour toujours, pour tout le monde.', body: (close) => <Delete close={close} /> })} /></Card></>;
 }

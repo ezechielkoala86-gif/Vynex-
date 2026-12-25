@@ -13,13 +13,14 @@ import { Inbox } from '../messages/Inbox';
 import { useInbox } from '../messages/data';
 import { useNotices } from '../messages/Notices';
 import { Friends, useRequests } from '../people/Contacts';
+import { useStories } from '../stories/data';
 import { MyProfile } from '../profile/MyProfile';
 
 const TABS = [['chats', 'Accueil', MessageCircle], ['friends', 'Amis', Users], ['ai', 'Vynex AI', Sparkles], ['explore', 'Explorer', Compass], ['profile', 'Profil', User]] as const;
 type Tab = (typeof TABS)[number][0];
 export function Home(_: S<'Home'>) {
-  const c = useTheme(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), [typing, setTyping] = useState(false), inbox = useInbox().data, asks = useRequests().data, news = useNotices().data; useServices(); // état des appels et de l'IA connu dès l'ouverture
-  const badge: Partial<Record<Tab, number>> = { chats: inbox?.filter((r) => r.unread && !r.archived_at).length, friends: asks?.received.length, profile: news?.filter((x) => !x.read_at && x.kind !== 'friend_request').length };
+  const c = useTheme(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), [typing, setTyping] = useState(false), inbox = useInbox().data, asks = useRequests().data, news = useNotices().data, stories = useStories(); useServices(); // état des appels et de l'IA connu dès l'ouverture
+  const badge: Partial<Record<Tab, number>> = { chats: inbox?.filter((r) => r.unread && !r.archived_at).length, friends: (asks?.received.length ?? 0) + stories.others.filter((x) => !x.seen).length, profile: news?.filter((x) => !x.read_at && x.kind !== 'friend_request').length };
   const go = (t: Tab) => { Keyboard.dismiss(); setTab(t); setBeen((s) => new Set(s).add(t)); };
   useEffect(() => { goTab.set = (t) => go(t as Tab); const a = Keyboard.addListener('keyboardDidShow', () => setTyping(true)), b = Keyboard.addListener('keyboardDidHide', () => setTyping(false)); return () => { a.remove(); b.remove(); }; }, []);
   // Bouton retour d'Android : revient à l'accueil avant de quitter l'app

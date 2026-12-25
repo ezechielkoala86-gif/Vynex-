@@ -36,7 +36,7 @@ export function Voice({ m, fg, uri }: { m: Msg; fg: string; uri?: string }) {
 const jpeg = (t?: string) => (t ? `data:image/jpeg;base64,${t}` : undefined), PALE = '#DDD3F3', INK = '#5B2A9A'; // fond clair, jamais noir, tant que l'image n'est pas là
 const boxOf = (m: Msg, def: number) => ({ width: 240, height: Math.max(135, Math.min(320, m.payload.w && m.payload.h ? (240 * m.payload.h) / m.payload.w : def)) });
 export function Photo({ m, uri, onOpen }: { m: Msg; uri?: string; onOpen: () => void }) {
-  const auto = usePrefs((s) => s.autoPhotos && !s.saver), [go, setGo] = useState(false), own = uri ?? sentFiles.get(m.id)?.uri, q = usePicture('attachments', m.payload.path, !own && (auto || go)), url = own ?? q.data, box = boxOf(m, 200), soft = jpeg(m.payload.thumb), wait = auto || go;
+  const auto = usePrefs((s) => s.autoPhotos && !s.saver), [go, setGo] = useState(false), own = uri ?? sentFiles.get(m.id)?.uri, q = usePicture('attachments', m.payload.path, !own && (auto || go)), url = own ?? q.data, box = boxOf(m, 200), soft = jpeg((m.thumb ?? m.payload.thumb)), wait = auto || go;
   return <Pressable accessibilityRole="imagebutton" accessibilityLabel={url ? 'Agrandir la photo' : 'Télécharger la photo'} onPress={() => (url ? onOpen() : setGo(true))} style={{ ...box, borderRadius: 15, overflow: 'hidden', backgroundColor: PALE, alignItems: 'center', justifyContent: 'center' }}>
     {!!soft && <Pic uri={soft} style={{ position: 'absolute', ...box }} blur={6} />}
     {url ? <Pic uri={url} style={box} keep={!m.expires_at} /> : wait ? <ActivityIndicator color={INK} /> : <View style={{ backgroundColor: 'rgba(255,255,255,0.85)', borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8, alignItems: 'center' }}><Download size={24} color={INK} /><Txt style={{ fontSize: 14, color: INK }}>{sizeText(m.payload.size)}</Txt></View>}
@@ -44,7 +44,7 @@ export function Photo({ m, uri, onOpen }: { m: Msg; uri?: string; onOpen: () => 
 }
 /** Vidéo : une vraie image de la vidéo, avec le bouton lecture. Les anciennes n'en ont pas, le téléphone la prépare puis l'expéditeur la partage. */
 export function Clip({ m, me, uri, onOpen }: { m: Msg; me: string; uri?: string; onOpen: () => void }) {
-  const auto = usePrefs((s) => s.autoPhotos && !s.saver), known = m.payload.thumb ?? sentFiles.get(m.id)?.thumb, box = boxOf(m, 150);
+  const auto = usePrefs((s) => s.autoPhotos && !s.saver), known = (m.thumb ?? m.payload.thumb) ?? sentFiles.get(m.id)?.thumb, box = boxOf(m, 150);
   const q = useQuery({ queryKey: ['poster', m.id], enabled: !known && (!!uri || (auto && !!m.payload.path)), staleTime: Infinity, gcTime: Infinity, retry: 1, queryFn: async () => { const t = await posterOf(uri ?? savedCopy(m) ?? (await link('attachments', m.payload.path!))); if (t && !uri && m.sender_id === me) void rpc('add_poster', { m: m.id, p_thumb: t }).catch(() => {}); return t ?? ''; } });
   const pic = jpeg(known || q.data), info = [m.payload.duration ? clock(Math.round(m.payload.duration)) : '', sizeText(m.payload.size)].filter(Boolean).join(', ');
   return <Pressable accessibilityRole="button" accessibilityLabel="Lire la vidéo" onPress={onOpen} style={{ ...box, borderRadius: 15, overflow: 'hidden', backgroundColor: PALE, alignItems: 'center', justifyContent: 'center' }}>

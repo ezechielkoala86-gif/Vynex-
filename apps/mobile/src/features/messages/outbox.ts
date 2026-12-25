@@ -29,11 +29,16 @@ export const useOutbox = create<Store>()(persist((set) => ({
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' };
 const offline = (e: unknown) => { const x = e as { code?: string; message?: string; name?: string; statusCode?: string }; return !x?.code && !x?.statusCode && /network|fetch|timeout|abort|load failed/i.test(`${x?.name} ${x?.message}`); };
+/** Envoi d'un fichier, au fur et à mesure s'il est lourd. */
+export async function sendMedia(bucket: 'stories', id: string, path: string, f: LocalFile) {
+  const e = f.size > 4e6 && Platform.OS !== 'web' ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
+  useUp.setState({ [id]: 100 }); if (e) throw e;
+}
 /** Gros fichier : lu sur le disque au fur et à mesure, sans remplir la mémoire du téléphone. */
-async function stream(id: string, path: string, f: LocalFile): Promise<Error | null> {
+async function stream(id: string, path: string, f: LocalFile, bucket = 'attachments'): Promise<Error | null> {
   const { data } = await supabase.auth.getSession(), key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
   try {
-    const r = await Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/attachments/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) })).uploadAsync();
+    const r = await Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) })).uploadAsync();
     if (!r) throw new Error('interrompu');
     if (r.status < 300) return null;
     const j = (() => { try { return JSON.parse(r.body) as { message?: string }; } catch { return null; } })();

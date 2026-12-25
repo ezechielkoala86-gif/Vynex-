@@ -1,5 +1,5 @@
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
-import { KeyRound, Lock, Mail, Phone, UserRound } from 'lucide-react-native';
+import { KeyRound, Lock, Mail, UserRound } from 'lucide-react-native';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, View } from 'react-native';
 import { toast } from '../../core/dialog';
@@ -7,7 +7,8 @@ import { configured, supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
 import { Button, Field, Logo, Page, Txt } from '../../core/ui';
 import { useAuth } from './store';
-import { authField, authMessage, emailError, nameError, passwordError, phoneE164, type AuthField } from './validation';
+import { newPhone, PhoneField } from '../../core/PhoneField';
+import { authField, authMessage, emailError, nameError, passwordError, phoneE164, phonePretty, type AuthField } from './validation';
 
 type Routes = { SignIn: { email?: string } | undefined; SignUp: { email?: string } | undefined; Phone: undefined; Forgot: { email?: string } | undefined; Code: { kind: 'signup' | 'recovery'; email: string } | { kind: 'sms'; phone: string } };
 type P<K extends keyof Routes> = NativeStackScreenProps<Routes, K>;
@@ -70,10 +71,10 @@ function SignUp({ navigation: n, route }: P<'SignUp'>) {
   );
 }
 function PhoneScreen({ navigation: n }: P<'Phone'>) {
-  const [v, setV] = useState(''), [seen, setSeen] = useState(false), { busy, at, clear, run } = useAction(), phone = phoneE164(v);
+  const [v, setV] = useState(newPhone), [seen, setSeen] = useState(false), { busy, at, clear, run } = useAction(), phone = phoneE164(v.text, v.iso);
   // Aucun compte n'est créé ici : l'inscription passe par l'e-mail
   const go = () => { setSeen(true); if (phone) void run('sms', async () => { ok(await supabase.auth.signInWithOtp({ phone, options: { shouldCreateUser: false } })); n.navigate('Code', { kind: 'sms', phone }); }); };
-  return <Page onBack={n.goBack}><Top title="Connexion par numéro" text="Pour les comptes créés avec un numéro de téléphone. Un code sera envoyé par SMS." /><Field icon={Phone} label="Numéro de téléphone" value={v} onChangeText={(x) => { setV(x); clear(); }} error={(seen && !phone ? 'Numéro incorrect. Exemple : +226 70 12 34 56.' : '') || at('phone')} keyboardType="phone-pad" autoComplete="tel" onSubmitEditing={go} /><Err t={at('')} /><Button label="Recevoir le code" busy={!!busy} onPress={go} /></Page>;
+  return <Page onBack={n.goBack}><Top title="Connexion par numéro" text="Pour les comptes créés avec un numéro de téléphone. Un code sera envoyé par SMS." /><PhoneField label="Numéro de téléphone" value={v} on={(x) => { setV(x); clear(); }} error={(seen && !phone ? 'Ce numéro ne correspond pas au pays choisi.' : '') || at('phone')} onSubmit={go} /><Err t={at('')} /><Button label="Recevoir le code" busy={!!busy} onPress={go} /></Page>;
 }
 function Forgot({ navigation: n, route }: P<'Forgot'>) {
   const [email, setEmail] = useState(route.params?.email ?? ''), [seen, setSeen] = useState(false), { busy, at, clear, run } = useAction(), e = emailError(email);
@@ -93,7 +94,7 @@ function Code({ navigation: n, route: { params: p } }: P<'Code'>) {
   const again = () => run('r', async () => { ok(p.kind === 'sms' ? await supabase.auth.signInWithOtp({ phone: p.phone, options: { shouldCreateUser: false } }) : p.kind === 'signup' ? await supabase.auth.resend({ type: 'signup', email: p.email }) : await supabase.auth.resetPasswordForEmail(p.email)); setWait(60); toast(p.kind === 'sms' ? 'Code envoyé' : 'E-mail envoyé'); });
   return (
     <Page onBack={n.goBack}>
-      <Top title={p.kind === 'signup' ? 'Vérifiez votre e-mail' : 'Entrez le code'} text={p.kind === 'sms' ? `Envoyé par SMS au ${p.phone}.` : `Envoyé à ${p.email}. Pensez à regarder dans les indésirables.`} />
+      <Top title={p.kind === 'signup' ? 'Vérifiez votre e-mail' : 'Entrez le code'} text={p.kind === 'sms' ? `Envoyé par SMS au ${phonePretty(p.phone)}.` : `Envoyé à ${p.email}. Pensez à regarder dans les indésirables.`} />
       {p.kind === 'signup' && <><Txt dim>Ouvrez l'e-mail et touchez le lien. Si la page ne se charge pas, ce n'est pas grave : revenez ici et touchez le bouton.</Txt><Button label="J'ai touché le lien" busy={busy === 'l'} onPress={() => void confirmed()} /><Txt dim>Ou entrez le code, si l'e-mail en contient un.</Txt></>}
       <Field icon={KeyRound} label="Code" value={code} onChangeText={(v) => { setCode(v.replace(/\D/g, '').slice(0, 8)); clear(); }} error={at('code')} keyboardType="number-pad" autoComplete="one-time-code" textContentType="oneTimeCode" autoFocus={p.kind !== 'signup'} onSubmitEditing={() => void check()} />
       <Err t={at('') || at('password') || at('email')} /><Button label="Valider" kind={p.kind === 'signup' ? 'soft' : undefined} busy={busy === 'c'} disabled={code.length < 6} onPress={() => void check()} />

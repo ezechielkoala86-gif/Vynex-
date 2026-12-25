@@ -149,12 +149,17 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
         .gte('updated_at', new Date(Date.now() - RING_MS).toISOString()).order('updated_at', { ascending: false }).limit(1);
       if (data?.[0]) void incoming(data[0].call_id);
     };
-    const ch = supabase.channel(`appels-${me}`)
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_participants', filter: `user_id=eq.${me}` }, (p) => {
+    // Abonnement refusé ou coupé : on recommence, sinon plus aucun appel ne sonnerait
+    let ch: ReturnType<typeof supabase.channel> | undefined, again: ReturnType<typeof setTimeout> | undefined, on = true, n = 0;
+    const listen = () => {
+      const mine = supabase.channel(`appels-${me}-${n++}`); ch = mine;
+      mine.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_participants', filter: `user_id=eq.${me}` }, (p) => {
         if (p.new.status === 'calling') void incoming(p.new.call_id);
-      }).subscribe((s) => { if (s === 'SUBSCRIBED') void check(); });
+      }).subscribe((s) => { if (s === 'SUBSCRIBED') return void check(); if (s === 'CHANNEL_ERROR' && on && ch === mine && !again) again = setTimeout(() => { again = undefined; if (!on) return; void supabase.removeChannel(mine); listen(); }, 5000); });
+    };
+    listen();
     const app = AppState.addEventListener('change', (s) => { if (s === 'active') void check(); });
-    return () => { void supabase.removeChannel(ch); app.remove(); };
+    return () => { on = false; clearTimeout(again); if (ch) void supabase.removeChannel(ch); app.remove(); };
   }, [me, incoming]);
 
   /* Suivi de l'appel en cours : ça sonne, refusé, occupé, terminé */

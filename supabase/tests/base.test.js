@@ -213,10 +213,10 @@ test('écoute de l\'IA : ne consomme pas de demande, mais reste plafonnée', asy
 });
 test('aperçu : ajouté une fois, par l\'expéditeur seulement', async () => {
   await db.exec("select set_config('request.jwt.claims', '{}', false)");
-  const c = await val(A, 'select open_direct($1)', [B]), id = crypto.randomUUID(), t = 'QUJD'.repeat(60), read = async () => (await as(B, 'select payload from messages where id = $1', [id]))[0].payload;
+  const c = await val(A, 'select open_direct($1)', [B]), id = crypto.randomUUID(), t = 'QUJD'.repeat(8000), read = async () => (await as(B, 'select thumb, payload from messages where id = $1', [id]))[0]; // 32 Ko : la taille d'un vrai aperçu
   await as(A, "select id from send_file($1, $2, 'video', $3, 'video/mp4', 1000)", [id, c, `${c}/${A}/${id}.mp4`]);
-  await as(B, 'select add_poster($1, $2)', [id, t]); assert.equal((await read()).thumb, undefined); await no(as(A, 'select add_poster($1, $2)', [id, '<svg>'.repeat(40)]), /invalide/); await no(as(A, 'select add_poster($1, $2)', [id, 'A'.repeat(50000)]), /invalide/);
-  await as(A, 'select add_poster($1, $2)', [id, t]); await as(A, 'select add_poster($1, $2)', [id, 'RVpF'.repeat(60)]); const p = await read(); assert.equal(p.thumb, t); assert.equal(p.mime, 'video/mp4');
+  await as(B, 'select add_poster($1, $2)', [id, t]); assert.equal((await read()).thumb, null); await no(as(A, 'select add_poster($1, $2)', [id, '<svg>'.repeat(40)]), /invalide/); await no(as(A, 'select add_poster($1, $2)', [id, 'A'.repeat(50000)]), /invalide/);
+  await as(A, 'select add_poster($1, $2)', [id, t]); await as(A, 'select add_poster($1, $2)', [id, 'RVpF'.repeat(60)]); const p = await read(); assert.equal(p.thumb, t); assert.equal(p.payload.mime, 'video/mp4'); await as(A, 'select delete_message($1)', [id]); assert.equal((await read()).thumb, null);
 });
 test('alertes : un téléphone suit le dernier compte connecté', async () => {
   await as(A, "select save_device_token('tel-1')"); await as(B, "select save_device_token('tel-1')");

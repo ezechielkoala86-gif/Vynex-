@@ -13,6 +13,7 @@ import { useCalls } from '../calls/CallProvider';
 import { openDirect } from '../messages/data';
 import { addFriend, answer, block, cancelAsk, unfriend } from './actions';
 import { PersonRow, useFriends } from './Picker';
+import { StoryRow } from '../stories/Stories';
 
 export const useRequests = () => { const { me } = useCalls(); return useQuery({ queryKey: ['requests'], queryFn: async () => { const d = ok(await supabase.from('friend_requests').select('from_id, to_id, created_at')) as { from_id: string; to_id: string }[], who = await fetchProfiles(d.flatMap((r) => [r.from_id, r.to_id])); return { received: d.filter((r) => r.to_id === me).map((r) => who.get(r.from_id)!), sent: d.filter((r) => r.from_id === me).map((r) => who.get(r.to_id)!) }; } }); };
 const useSuggestions = () => useQuery({ queryKey: ['suggestions'], queryFn: async () => { const d = await rpc<{ id: string; mutual: number; same_groups: number }[]>('friend_suggestions'), who = await fetchProfiles(d.map((x) => x.id)); return d.map((x) => ({ p: who.get(x.id)!, why: x.mutual ? `${x.mutual} ami${x.mutual > 1 ? 's' : ''} en commun` : `${x.same_groups} groupe${x.same_groups > 1 ? 's' : ''} en commun` })); } });
@@ -43,7 +44,7 @@ export function Friends() {
           : tab === 'asks' ? <Asks />
           : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
           : !all.length ? <Empty q={friends} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
-          : <>{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
+          : <><StoryRow />{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
       </ScrollView>
     </View>
   );

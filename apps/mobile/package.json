@@ -1,6 +1,6 @@
 {
   "name": "vynex-mobile",
-  "version": "1.4.2",
+  "version": "1.4.3",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -50,6 +50,7 @@
     "expo-status-bar": "~58.0.6",
     "expo-system-ui": "~58.0.7",
     "expo-video": "~58.0.14",
+    "libphonenumber-js": "^1.13.19",
     "livekit-client": "^2.26.3",
     "lucide-react-native": "^1.96.0",
     "qrcode-generator": "^2.0.4",
