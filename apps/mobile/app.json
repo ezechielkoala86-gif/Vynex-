@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.4.3",
+    "version": "1.4.4",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {

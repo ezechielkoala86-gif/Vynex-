@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "556906058356",
+    "project_id": "vynex-517118",
+    "storage_bucket": "vynex-517118.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:556906058356:android:c2c7cd01afdcd93b6ef721",
+        "android_client_info": {
+          "package_name": "com.vynex.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "556906058356-ng10bptraqir8sihrsmrlk5j19g8t5n3.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAV114JYXip5vA3EI6L0mtht6QFhbFN3-Y"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "556906058356-ng10bptraqir8sihrsmrlk5j19g8t5n3.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
