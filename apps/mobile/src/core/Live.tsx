@@ -30,7 +30,7 @@ export function Live({ me }: { me: string }) {
   /* Présence : un signe de vie par minute, app visible seulement */
   useEffect(() => {
     const beat = () => { if (AppState.currentState === 'active') void supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', me).then(() => {}); };
-    beat(); const i = setInterval(beat, 60_000), p = setInterval(() => { if (AppState.currentState === 'active') void client.invalidateQueries({ queryKey: ['people'] }); }, 60_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(); for (const k of ['inbox', 'stories', 'notices']) void client.invalidateQueries({ queryKey: [k] }); } });
+    beat(); const i = setInterval(beat, 60_000), p = setInterval(() => { if (AppState.currentState === 'active') for (const k of ['people', 'inbox', 'requests']) void client.invalidateQueries({ queryKey: [k] }); }, 60_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(); for (const k of ['inbox', 'stories', 'notices']) void client.invalidateQueries({ queryKey: [k] }); } });
     return () => { clearInterval(i); clearInterval(p); s.remove(); };
   }, [me]);
 
