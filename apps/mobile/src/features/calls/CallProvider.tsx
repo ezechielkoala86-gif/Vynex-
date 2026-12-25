@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Alert, AppState, Linking, PermissionsAndroid, Platform, Vibration } from 'react-native';
 import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
+import { pushOn } from '../../core/push';
 import * as api from './api';
 
 export type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'live' | 'ended';
@@ -98,6 +99,8 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const first = c.caller ? [c.caller, ...c.people.filter((p) => p.id !== c.caller?.id)] : c.people;
     update({ phase: 'incoming', id, video: c.video, group: c.group, people: first, mic: false, cam: false });
     void api.setStatus(id, 'ringing');
+    // App en arrière-plan : son écran d'appel ne se voit pas, le téléphone sonne par une notification
+    if (AppState.currentState !== 'active' && !pushOn()) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appels' } as never }).catch(() => {});
   }, [me, update]);
 
   const accept = useCallback(async () => {
@@ -121,6 +124,9 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     if (id) void api.setStatus(id, 'declined');
     finish('', true);
   }, [finish]);
+
+  /* L'alerte disparaît dès qu'on répond, refuse, ou que ça ne sonne plus */
+  useEffect(() => { const { id } = call; if (id && call.phase !== 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); return () => { if (id && call.phase === 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); }; }, [call.id, call.phase]);
 
   /* Délais : on n'attend jamais sans fin */
   useEffect(() => {

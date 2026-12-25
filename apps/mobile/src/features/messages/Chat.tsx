@@ -19,7 +19,7 @@ import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg } from './data';
-import { retry, useOutbox, type Out } from './outbox';
+import { retry, useOutbox, useUp, type Out } from './outbox';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
 import { hush } from './voice';
 
@@ -116,7 +116,7 @@ const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'
 export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: useLink('avatars', path).data ?? null }} size={size} />;
 
 function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m: Shown; me: string; name: string; quote?: Shown; quoteName: (q: Msg) => string; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
-  const c = useTheme(), mine = m.sender_id === me, fg = mine ? c.onMain : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at;
+  const up = useUp((s) => s[m.id]), c = useTheme(), mine = m.sender_id === me, fg = mine ? c.onMain : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
   const meta = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: 2 }}>{!!m.pinned_at && <Pin size={11} color={big ? c.dim : fg} />}{!!m.expires_at && <Clock size={11} color={big ? c.dim : fg} />}<Txt style={{ color: big ? c.dim : fg, fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{(m.edited_at ? 'Modifié, ' : '') + hour(m.created_at)}</Txt>{mine && !m.deleted_at && <View accessibilityLabel={m.out ? (m.out.failed ? 'Échec d\'envoi' : 'En attente') : read ? 'Lu' : got ? 'Distribué' : 'Envoyé'}><S size={15} color={m.out?.failed ? c.danger : read ? (big ? c.main : c.isDark ? '#0A4FB8' : '#8FE3FF') : big ? c.dim : fg} strokeWidth={2.4} /></View>}</View>;
@@ -131,6 +131,7 @@ function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact }: { m:
         <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>
       </Pressable>
       {!!groups.length && <View style={{ flexDirection: 'row', gap: 4, marginTop: -7, marginHorizontal: 10 }}>{groups.map(([e, k]) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${e}, ${k}`} onPress={() => onReact(e)} style={{ flexDirection: 'row', backgroundColor: c.bg, borderRadius: 13, borderWidth: 1, borderColor: c.line, paddingHorizontal: 7, minHeight: 26, alignItems: 'center' }}><Txt style={{ fontSize: 14, lineHeight: 20 }}>{k > 1 ? `${e} ${k}` : e}</Txt></Pressable>)}</View>}
+      {m.out && !m.out.failed && up !== undefined && <Txt dim style={{ fontSize: 13 }}>{`Envoi ${up} %`}</Txt>}
       {!!m.out?.failed && <Txt style={{ color: c.danger, fontSize: 13 }}>{`${m.out.failed} Touche pour réessayer.`}</Txt>}
     </View>
   );

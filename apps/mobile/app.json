@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.1.4",
+    "version": "1.2.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -53,9 +53,10 @@
         "expo-notifications",
         {
           "sounds": [
-            "./assets/sonnerie.wav"
+            "./assets/sonnerie.wav",
+            "./assets/message.wav"
           ],
-          "defaultChannel": "appels"
+          "defaultChannel": "msg-son"
         }
       ],
       "expo-secure-store",

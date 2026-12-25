@@ -14,7 +14,7 @@ import { attempt, Dialogs } from './src/core/dialog';
 import { Live } from './src/core/Live';
 import { nav, type Routes } from './src/core/nav';
 import type { Profile } from './src/core/profiles';
-import { registerPush } from './src/core/push';
+import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, NewPassword } from './src/features/auth/AuthScreens';
@@ -67,7 +67,7 @@ function Main({ me }: { me: string }) {
   const c = useTheme(), motion = usePrefs((s) => s.motion);
   // Depuis un appel : ouvre la discussion privée avec cette personne
   const open = useCallback((p: Profile, draft?: string) => { void attempt(async () => { const id = await openDirect(p.id); nav.navigate('Chat', { id, draft }); }); }, []);
-  useEffect(() => { void registerPush(); }, []);
+  useEffect(() => { void registerPush(); return watchPush(); }, []);
   return (
     <CallProvider me={me} onOpenChat={open}>
       <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>

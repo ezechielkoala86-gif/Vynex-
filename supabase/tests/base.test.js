@@ -178,6 +178,11 @@ test('fonctions internes hors de portée de l\'API', async () => {
   for (const f of ['are_friends', 'is_blocked', 'allowed', 'is_minor', 'use_ai_credit', 'my_plan', 'purge_expired_messages', 'on_verified_phone', 'on_signup']) assert.ok(!pub.includes(f), f);
   assert.equal((await root("select 1 from pg_proc p where pronamespace = 'public'::regnamespace and has_function_privilege('anon', p.oid, 'execute')")).length, 0);
 });
+test('alertes : un téléphone suit le dernier compte connecté', async () => {
+  await as(A, "select save_device_token('tel-1')"); await as(B, "select save_device_token('tel-1')");
+  assert.deepEqual(await root("select user_id from device_tokens where token = 'tel-1'"), [{ user_id: B }]); assert.equal((await as(A, 'select * from device_tokens')).length, 0);
+  await no(as(A, 'select * from push_sent')); await no(as(A, 'insert into push_sent (id) values (gen_random_uuid())'));
+});
 test('compte suspendu ou supprimé', async () => {
   const c = await val(A, 'select open_direct($1)', [B]); await root("update accounts_private set suspended_until = now() + interval '1 day' where user_id = $1", [A]); await no(send(A, c, 'suspendu'), /suspendu/);
   await root('delete from auth.users where id = $1', [A]); assert.equal((await root('select * from profiles where id = $1', [A])).length, 0); await as(B, 'select * from my_conversations()');

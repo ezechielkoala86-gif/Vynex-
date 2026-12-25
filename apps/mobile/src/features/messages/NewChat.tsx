@@ -5,6 +5,7 @@ import { randomUUID } from 'expo-crypto';
 import { client, reload, rpc } from '../../core/db';
 import { attempt, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
+import { tell } from '../../core/push';
 import { supabase } from '../../core/supabase';
 import { Button, Card, Field, Item, Screen, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
@@ -27,7 +28,7 @@ export function Forward({ navigation: n, route: { params: { ids, from } } }: S<'
     for (const m of list) {
       if (!m.payload.path) { useOutbox.getState().add({ me, conv: to, kind: m.kind, body: m.body, payload: { ...m.payload, fwd: true } }); continue; }
       const id = randomUUID(), path = `${to}/${me}/${id}.${m.payload.path.split('.').pop()}`, { error } = await supabase.storage.from('attachments').copy(m.payload.path, path); if (error) throw error;
-      await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null });
+      await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null }); void tell('message', id);
     }
     await reload('inbox', 'msgs');
   }, 'Message transféré'); setBusy(false); if (good) n.goBack(); };

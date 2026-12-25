@@ -8,6 +8,7 @@ import { flush } from '../features/messages/outbox';
 import { ding } from '../features/messages/parts';
 import { client } from './db';
 import { nav } from './nav';
+import { msgChannel, pushOn } from './push';
 import { fetchProfiles, searchProfiles } from './profiles';
 import { supabase } from './supabase';
 import { pickPrefs, usePrefs } from './theme';
@@ -21,7 +22,7 @@ export function Live({ me }: { me: string }) {
     const ch = supabase.channel(`vynex-${me}`);
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => { const m = (p.new ?? {}) as Partial<Msg>; if (m.conversation_id) soon('m' + m.conversation_id, ['msgs', m.conversation_id]); else soon('msgs', ['msgs']); soon('inbox', ['inbox']); if (p.eventType === 'INSERT' && m.sender_id && m.sender_id !== me) void arrived(m as Msg); });
     t('message_receipts', ['msgs', 'inbox']); t('message_reactions', ['msgs']); t('poll_votes', ['msgs']); t('conversations', ['inbox', 'conv']); t('conversation_members', ['inbox', 'conv']); t('friend_requests', ['requests']); t('friendships', ['friends', 'requests', 'search', 'people']); t('notifications', ['notices']); t('story_views', ['stories']); t('story_reactions', ['stories']);
-    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! })); });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! }, true)); });
     ch.subscribe((s) => { if (s === 'SUBSCRIBED') { for (const k of ['inbox', 'msgs', 'requests', 'stories', 'notices']) soon(k, [k]); void flush(); } });
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
   }, [me]);
@@ -49,15 +50,16 @@ export function Live({ me }: { me: string }) {
   useEffect(() => {
     const url = (u?: string | null) => { const m = /vynex:\/\/(u|c)\/([a-z0-9_.]{3,64})/i.exec(u ?? ''); if (!m) return; if (m[1] === 'c') void join(m[2], (id) => nav.navigate('Community', { id })); else void searchProfiles(m[2]).then((l) => { const x = l.find((p) => p.username === m[2].toLowerCase()); if (x) nav.navigate('Person', { id: x.id }); }).catch(() => {}); };
     void Linking.getInitialURL().then(url); const a = Linking.addEventListener('url', (e) => url(e.url));
-    const b = Notifications.addNotificationResponseReceivedListener((r) => { const d = r.notification.request.content.data as { conv?: string; story?: string }; if (d?.conv) nav.navigate('Chat', { id: d.conv }); else if (d?.story) nav.navigate('StoryView', { user: d.story }); });
+    const b = Notifications.addNotificationResponseReceivedListener((r) => { const d = r.notification.request.content.data as { conv?: string; story?: string; person?: string }; if (d?.conv) nav.navigate('Chat', { id: d.conv }); else if (d?.person) nav.navigate('Person', { id: d.person }); else if (d?.story) nav.navigate('StoryView', { user: d.story }); });
     return () => { a.remove(); b.remove(); };
   }, []);
   return null;
 }
-async function alertUser(title: string, body: string, data: Record<string, string>) {
+async function alertUser(title: string, body: string, data: Record<string, string>, local = false, id?: string) {
+  const front = AppState.currentState === 'active'; if (!front && !local && pushOn()) return; // le serveur prévient déjà
   const { notif: n } = usePrefs.getState();
-  ding(); if (n.vibrate && !n.silent) Vibration.vibrate(70);
-  await Notifications.scheduleNotificationAsync({ content: { title, body: n.preview ? body : 'Nouveau contenu', data: { ...data, kind: 'message' } }, trigger: { channelId: 'messages' } as never }).catch(() => {});
+  if (front) { ding(); if (n.vibrate && !n.silent) Vibration.vibrate(70); }
+  await Notifications.scheduleNotificationAsync({ identifier: id, content: { title, body: n.preview ? body : 'Nouveau contenu', data: { ...data, kind: 'message' } }, trigger: { channelId: msgChannel() } as never }).catch(() => {});
 }
 async function arrived(m: Msg) {
   void supabase.rpc('mark_delivered', { c: m.conversation_id }).then(() => {});
@@ -66,5 +68,5 @@ async function arrived(m: Msg) {
   const r = client.getQueryData<Row[]>(['inbox'])?.find((x) => x.id === m.conversation_id), { notif: n } = usePrefs.getState();
   if (!r || isMuted(r) || (r.type === 'group' ? !n.groups : !n.messages)) return; // les salons de communauté n'alertent pas
   const who = (await fetchProfiles([m.sender_id!]).catch(() => null))?.get(m.sender_id!)?.name ?? 'Vynex';
-  await alertUser(r.type === 'group' ? `${who}, ${r.title}` : who, preview(m.kind, m.body), { conv: m.conversation_id });
+  await alertUser(r.type === 'group' ? `${who}, ${r.title}` : who, preview(m.kind, m.body), { conv: m.conversation_id }, false, m.id);
 }

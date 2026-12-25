@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../core/api';
 
 export type AiMsg = { role: 'user' | 'assistant'; content: string };
-export const useServices = () => useQuery({ queryKey: ['services'], staleTime: 60_000, queryFn: () => api<{ appels: boolean; ia: boolean }>('GET', '/etat') });
+export const useServices = () => useQuery({ queryKey: ['services'], staleTime: 60_000, queryFn: () => api<{ appels: boolean; ia: boolean; notifs?: boolean }>('GET', '/etat') });
 export const askAi = (messages: AiMsg[], conversation?: string, save = false) => api<{ text: string; conversation?: string }>('POST', '/ai', { messages, conversation, save }, 70_000);
 const data = (t: string) => `<donnees>\n${t}\n</donnees>`;
 export const LANGS = ['Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais'];

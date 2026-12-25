@@ -7,6 +7,8 @@ import * as Sharing from 'expo-sharing';
 import { toast } from '../../core/dialog';
 import { link } from '../../core/db';
 import { usePrefs } from '../../core/theme';
+import { fitVideo } from '../../core/video';
+import { MAX_VIDEO_S } from '../../core/videoPlan';
 import { MAX_FILE, type LocalFile } from './outbox';
 
 const tooBig = (n: number) => { if (n <= MAX_FILE) return false; toast('Fichier trop lourd : 50 Mo au maximum.'); return true; };
@@ -22,19 +24,22 @@ export type Picked = { kind: 'image' | 'video'; file: LocalFile };
 async function convert(list: ImagePicker.ImagePickerAsset[]): Promise<Picked[]> {
   const out: Picked[] = [];
   for (const a of list) {
-    if (a.type === 'video') { const size = a.fileSize ?? (await (await fetch(a.uri)).blob()).size; if (!tooBig(size)) out.push({ kind: 'video', file: { uri: a.uri, mime: a.mimeType ?? 'video/mp4', size, name: a.fileName ?? 'video.mp4', w: a.width, h: a.height, duration: (a.duration ?? 0) / 1000 } }); }
+    if (a.type === 'video') {
+      const size = a.fileSize || new File(a.uri).size || 0, v = await fitVideo({ uri: a.uri, mime: a.mimeType ?? 'video/mp4', size, w: a.width, h: a.height, duration: (a.duration ?? 0) / 1000 });
+      if (v) out.push({ kind: 'video', file: { ...v, name: v.uri === a.uri ? a.fileName ?? 'video.mp4' : 'video.mp4' } });
+    }
     else { const f = await shrink(a.uri, a.width, a.height, a.mimeType, a.fileName ?? undefined); if (!tooBig(f.size)) out.push({ kind: 'image', file: f }); }
   }
   return out;
 }
 export async function pickMedia(only: ImagePicker.MediaType[] = ['images', 'videos'], many = true): Promise<Picked[]> {
-  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: only, allowsMultipleSelection: many, selectionLimit: many ? 10 : 1, quality: 1, videoMaxDuration: 180 });
+  const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: only, allowsMultipleSelection: many, selectionLimit: many ? 10 : 1, quality: 1, videoMaxDuration: MAX_VIDEO_S });
   return r.canceled ? [] : convert(r.assets);
 }
 export async function takePhoto(video = false): Promise<Picked[]> {
   const p = await ImagePicker.requestCameraPermissionsAsync();
   if (!p.granted) { toast('Autorise l\'appareil photo dans les réglages du téléphone.'); return []; }
-  const r = await ImagePicker.launchCameraAsync({ mediaTypes: video ? ['images', 'videos'] : ['images'], quality: 1, videoMaxDuration: 60 });
+  const r = await ImagePicker.launchCameraAsync({ mediaTypes: video ? ['images', 'videos'] : ['images'], quality: 1, videoMaxDuration: MAX_VIDEO_S });
   return r.canceled ? [] : convert(r.assets);
 }
 export async function pickDocs(): Promise<LocalFile[]> {

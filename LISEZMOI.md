@@ -16,7 +16,7 @@ Le code est rangé par fonction (`features/auth`, `features/calls`…). La base 
 **Projet « Vynex » (Paris) : les étapes 1 et 2 sont déjà faites**, et `apps/mobile/.env` contient déjà son adresse et sa clé publique.
 
 1. Crée un projet **neuf** sur supabase.com. N'utilise pas un projet où `0001_appels.sql` de l'ancien zip a été exécuté.
-2. Dans SQL Editor, exécute les fichiers de `supabase/migrations`, de `0001` à `0009`.
+2. Dans SQL Editor, exécute les fichiers de `supabase/migrations`, de `0001` à `0010`.
 3. Authentication > Email Templates : mets `{{ .Token }}` dans « Confirm signup » et « Reset password », pour envoyer un code.
 4. Authentication > SMTP : ajoute un service d'e-mail. Celui de Supabase est réservé aux essais.
 5. Facultatif, dans Authentication > Providers. Les boutons apparaissent dans l'app seulement si le service est activé :
@@ -31,6 +31,7 @@ Crée un projet sur livekit.io et note l'URL, la clé et le secret.
 ### 3. Serveur
 `npx supabase functions deploy serveur`, déjà fait pour le projet Vynex. Ajoute ensuite les secrets dans Supabase > Edge Functions > Secrets :
 - Appels : `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
+- Alertes app fermée : `FIREBASE_SERVICE_ACCOUNT` (le fichier JSON entier), et `google-services.json` dans `apps/mobile`
 - Vynex AI : `OPENAI_API_KEY`, et au choix `OPENAI_MODEL`, `OPENAI_TRANSCRIBE_MODEL`
 
 ### 4. Application

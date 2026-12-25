@@ -8,6 +8,7 @@ import { api } from '../../core/api';
 import { ok, reload } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
+import { pushOn } from '../../core/push';
 import { supabase } from '../../core/supabase';
 import { COLORS, usePrefs, WALLS, type Notif } from '../../core/theme';
 import { Button, Card, Empty, Field, Head, Item, Screen, Toggle, Txt } from '../../core/ui';
@@ -82,7 +83,7 @@ function Security() {
 /* ── Notifications ── */
 function Notifs() {
   const p = usePrefs(), t = (k: keyof Notif, label: string, sub?: string) => <Toggle key={k} label={label} sub={sub} value={p.notif[k]} off={k !== 'silent' && p.notif.silent && (k === 'sound' || k === 'vibrate')} on={(x) => p.set({ notif: { ...p.notif, [k]: x } })} />;
-  return <><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('stories', 'Stories de mes amis')}</Card><Head>Style</Head><Card>{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Ni son ni vibration')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Txt dim style={{ fontSize: 14 }}>Pour l'instant, les alertes arrivent seulement quand Vynex est ouvert. Celles de l'app fermée demandent Firebase, pas encore relié.</Txt></>;
+  return <><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('stories', 'Stories de mes amis')}</Card><Head>Style</Head><Card>{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Ni son ni vibration')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Txt dim style={{ fontSize: 14 }}>{pushOn() ? 'Vynex peut te prévenir même quand l\'app est fermée. Le texte des messages n\'est jamais envoyé avec l\'alerte.' : 'Pour l\'instant, Vynex te prévient quand l\'app est ouverte ou vient de passer en arrière-plan. Les alertes de l\'app fermée demandent Firebase, pas encore relié.'}</Txt></>;
 }
 /* ── Apparence ── */
 function Look() {
@@ -99,4 +100,4 @@ function Data() {
 /* ── Aide ── */
 const FAQ: [string, string][] = [['Comment ajouter un ami ?', 'Dans Contacts, cherche son @identifiant ou scanne son QR code, puis envoie une demande.'], ['Pourquoi je ne peux pas écrire à quelqu\'un ?', 'Par défaut, seuls les amis peuvent s\'écrire. Attends que ta demande soit acceptée.'], ['Que veulent dire les coches ?', 'Une horloge : en attente. Une coche : envoyé. Deux coches : reçu. Deux coches colorées : lu, si la personne le partage.'], ['Puis-je récupérer un message supprimé ?', 'Non. « Supprimer pour tous » est définitif.'], ['Mes stories restent combien de temps ?', '24 heures, puis plus personne ne peut les voir.']];
 function Help() { return <><Card>{FAQ.map(([a, b]) => <Item key={a} label={a} on={() => sheet({ title: a, text: b })} />)}</Card><Card><Item label="Signaler un problème" on={() => report('bug')} /><Item label="Proposer une idée" on={() => report('suggestion')} /></Card></>; }
-function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" right={<Txt dim>{l(s?.appels)}</Txt>} /><Item label="Vynex AI" right={<Txt dim>{l(s?.ia)}</Txt>} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }
+function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" right={<Txt dim>{l(s?.appels)}</Txt>} /><Item label="Vynex AI" right={<Txt dim>{l(s?.ia)}</Txt>} /><Item label="Alertes app fermée" right={<Txt dim>{l(s?.notifs)}</Txt>} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }

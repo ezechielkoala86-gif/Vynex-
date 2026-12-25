@@ -8,6 +8,8 @@ import { Button, Txt } from './ui';
 export type Action = { label: string; on?: () => unknown; danger?: boolean; main?: boolean };
 type Sheet = { title?: string; text?: string; actions?: Action[]; body?: (close: () => void) => ReactNode };
 const useDialog = create<{ sheet: Sheet | null; toast: string }>()(() => ({ sheet: null, toast: '' }));
+/** Travail long en cours, avec sa progression. */
+export const useWork = create<{ work: { title: string; text: string; pct: number; cancel: () => void } | null }>()(() => ({ work: null }));
 /** Panneau du bas : choix, confirmation ou petit formulaire. */
 export const sheet = (s: Sheet) => useDialog.setState({ sheet: s });
 export const closeSheet = () => useDialog.setState({ sheet: null });
@@ -25,7 +27,7 @@ export function why(e: unknown): string {
 export const attempt = async (f: () => unknown, done?: string) => { try { await f(); if (done) toast(done); return true; } catch (e) { toast(why(e)); return false; } };
 
 export function Dialogs() {
-  const c = useTheme(), { sheet: s, toast: t } = useDialog(), b = useSafeAreaInsets().bottom;
+  const c = useTheme(), { sheet: s, toast: t } = useDialog(), w = useWork((x) => x.work), b = useSafeAreaInsets().bottom;
   useEffect(() => { if (!t) return; const x = setTimeout(() => toast(''), 3200); return () => clearTimeout(x); }, [t]);
   return (
     <>
@@ -41,6 +43,13 @@ export function Dialogs() {
             </ScrollView>
           </View>
         </KeyboardAvoidingView>
+      </Modal>
+      <Modal visible={!!w} transparent animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }}><View style={{ backgroundColor: c.bg, borderRadius: 26, padding: 22, gap: 12, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+          <Txt bold style={{ fontSize: 19, lineHeight: 25 }}>{w?.title}</Txt><Txt dim>{w?.text}</Txt>
+          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: w?.pct ?? 0 }} style={{ height: 8, borderRadius: 4, backgroundColor: c.bg2, overflow: 'hidden' }}><View style={{ width: `${w?.pct ?? 0}%`, height: 8, borderRadius: 4, backgroundColor: c.main }} /></View><Txt bold style={{ textAlign: 'center' }}>{`${w?.pct ?? 0} %`}</Txt>
+          <Button label="Annuler" kind="link" onPress={() => w?.cancel()} />
+        </View></View>
       </Modal>
       {!!t && <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#191B25', borderRadius: 18, paddingHorizontal: 18, paddingVertical: 12, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#191B25' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View>}
     </>
