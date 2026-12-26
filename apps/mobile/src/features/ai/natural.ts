@@ -20,10 +20,10 @@ export function cut(t: string, max = 350): string[] {
 }
 let n = 0;
 /** Rend l'adresse du son, ou rien si la voix naturelle n'a pas pu répondre. */
-export async function clip(text: string): Promise<string | null> {
+export async function clip(text: string, model?: string): Promise<string | null> {
   try {
-    const { audio } = await api<{ audio: string }>('POST', '/ai/voix', { text, voice: usePrefs.getState().nvoice || undefined }, 25_000);
-    client.setQueryData<Catalogue>(['ai-models'], (d) => d && { ...d, voix: { ...d.voix, used: d.voix.used + text.length } });
+    const { audio } = await api<{ audio: string }>('POST', '/ai/voix', model ? { sample: true, voice: model } : { text, voice: usePrefs.getState().nvoice || undefined }, 25_000);
+    if (!model) client.setQueryData<Catalogue>(['ai-models'], (d) => d && { ...d, voix: { ...d.voix, used: d.voix.used + text.length } });
     if (Platform.OS === 'web') return `data:audio/mpeg;base64,${audio}`;
     const dir = new Directory(Paths.cache, 'vynex-ia'); if (!dir.exists) dir.create({ intermediates: true });
     const f = new File(dir, `${n++ % 12}-${Date.now()}.mp3`), b = atob(audio), bytes = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) bytes[i] = b.charCodeAt(i);

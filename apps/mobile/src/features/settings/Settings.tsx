@@ -26,7 +26,8 @@ import { Button, Card, Empty, Field, Head, Item, Line, Screen, Toggle, Txt } fro
 import { ModelList } from '../ai/Ai';
 import { useModels, useServices } from '../ai/api';
 import { retryNatural } from '../ai/natural';
-import { frenchVoices, quiet, say } from '../ai/speech';
+import { VoiceList } from '../ai/VoiceList';
+import { frenchVoices, quiet, sample, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
 import { emailError, passwordError, phoneE164, phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
@@ -150,7 +151,7 @@ function Look() {
 function VoicePage() {
   const v = useModels().data?.voix, p = usePrefs(), nat = !!v?.on && p.nat, q = useQuery({ queryKey: ['voices'], staleTime: Infinity, queryFn: frenchVoices }), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice, ...(v?.on && { nat: false }) }); test(); };
   return <><Txt dim style={{ fontSize: 14 }}>{nat ? 'La voix naturelle lit les réponses de Vynex AI. Si elle est indisponible, celle du téléphone prend la suite.' : 'Ces voix sont celles de votre téléphone. Elles lisent les réponses de Vynex AI.'}</Txt>
-    <Head>Voix naturelle</Head><Card><Toggle label="Voix naturelle" sub={!v ? 'Vérification…' : !v.on ? 'Pas encore activée par le responsable' : `${v.used.toLocaleString('fr-FR')} caractères lus sur ${v.limit.toLocaleString('fr-FR')} ce mois-ci`} value={nat} off={!v?.on} on={(x) => p.set({ nat: x })} />{nat && v.list.map((x, i) => <Item key={x.id} label={x.name} picked={(v.list.some((y) => y.id === p.nvoice) ? p.nvoice : v.list[0].id) === x.id} on={() => { p.set({ nvoice: x.id }); retryNatural(); test(); }} sub={i ? undefined : 'Par défaut'} />)}</Card>{!!v?.on && <Txt dim style={{ fontSize: 14 }}>Seul le texte de la réponse à lire est envoyé à ElevenLabs, quand vous l'écoutez. Un exemple compte aussi dans la limite.</Txt>}
+    <Head>Voix naturelle</Head><Card><Toggle label="Voix naturelle" sub={!v ? 'Vérification…' : !v.on ? 'Pas encore activée par le responsable' : `${v.used.toLocaleString('fr-FR')} caractères lus sur ${v.limit.toLocaleString('fr-FR')} ce mois-ci`} value={nat} off={!v?.on} on={(x) => p.set({ nat: x })} /></Card>{nat && <VoiceList onPick={(x) => { retryNatural(); sample(x); }} />}{!!v?.on && <Txt dim style={{ fontSize: 14 }}>Seul le texte de la réponse à lire est envoyé à ElevenLabs, quand vous l'écoutez. Les exemples ne comptent pas dans la limite.</Txt>}
     <Head>Voix du téléphone</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!nat && !p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={!nat && p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}
     <Choice label="Vitesse de lecture" value={String(p.rate)} onChange={(x) => p.set({ rate: Number(x) })} options={[['0.8', 'Lente'], ['1', 'Normale'], ['1.25', 'Rapide'], ['1.5', 'Très rapide']]} /><Button label="Écouter un exemple" kind="soft" onPress={test} />
     <Head>Microphone</Head><Card><Toggle label="Réduction du bruit" sub="Pendant les appels et les salons vocaux" value={p.noise} on={(noise) => p.set({ noise })} /></Card>

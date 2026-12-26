@@ -47,6 +47,11 @@ export function say(t: string, done?: () => void, bad?: () => void) {
   }
   line = line.then(() => { if (g === gen) { queued--; done?.(); } });
 }
+/** Exemple d'une voix naturelle. Il ne compte pas dans la limite de la personne. */
+export function sample(id: string) {
+  quiet(); const g = gen, live = () => g === gen;
+  void clip('', id).then(async (uri) => { if (uri && live()) await playClip(uri, live); });
+}
 let gen = 0, queued = 0, line: Promise<unknown> = Promise.resolve(), back: Promise<unknown> = line, loading: Promise<string | null> = Promise.resolve(null);
 function phone(x: string, done?: () => void, bad?: () => void, stopped?: () => void) {
   const { voice, rate } = usePrefs.getState();

@@ -234,10 +234,14 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
 }
 /* ── Voix naturelle, ElevenLabs : seulement la réponse de Vynex AI, quand la personne l'écoute ── */
 const eleven = () => env('ELEVENLABS_API_KEY').replace(/\s/g, '');
-type Voix = { id: string; name: string };
-const VID = /^[A-Za-z0-9]{16,40}$/, BASE_VOICES: Voix[] = [{ id: 'g7LVvkPWALzPxOQbF6OE', name: 'Jade' }, { id: 'l7kNoIfnJKPg7779LI2t', name: 'Eddie' }, { id: 'OZ0L6eISlOejga3XjDFt', name: 'Talia' }];
+type Voix = { id: string; name: string; about?: string };
+const VID = /^[A-Za-z0-9]{16,40}$/, BASE_VOICES: Voix[] = ([
+  ['g7LVvkPWALzPxOQbF6OE', 'Jade', 'Enjouée et naturelle'], ['l7kNoIfnJKPg7779LI2t', 'Eddie', 'Naturelle et serviable'], ['OZ0L6eISlOejga3XjDFt', 'Talia', 'Douce et chaleureuse'], ['gOupLcAkjEnguROwi4oS', 'Darian', 'Posée, comme un conteur'],
+  ['QtY3JBOUKEB5xzrRfOKc', 'Maisie', 'Amicale et décontractée'], ['AaOhDHYJ1XLZk74lXhdE', 'Caleb', 'Rassurante, comme un guide'], ['WQP7cQUF5aAS6Axh5yaa', 'Elara', 'Nette et professionnelle'], ['ktkP7Nsj67dw2zcplQYt', 'Lawrence', 'Claire et instructive'],
+  ['dvbL7qkNGZY1IqPGZAjM', 'Elowen', 'Moderne et dynamique'], ['fnYMz3F5gMEDGMWcH1ex', 'Finley', 'Présentateur de journal'], ['22N9cF8z0o7y23njdyaY', 'Florence', 'Calme, pour les histoires'], ['FrS6cKLB1wg4WYgPa9GW', 'Wyatt', 'Mûre et expérimentée'],
+] as const).map(([id, name, about]) => ({ id, name, about }));
 let known = { until: 0, list: BASE_VOICES };
-/** Voix ajoutées au compte ElevenLabs, les françaises d'abord, puis trois voix de base. */
+/** Voix ajoutées au compte ElevenLabs, les françaises d'abord, puis douze voix de base. */
 async function voices(): Promise<Voix[]> {
   if (known.until > Date.now()) return known.list;
   let own: Voix[] = [];
@@ -249,18 +253,22 @@ async function voices(): Promise<Voix[]> {
   const main = env('ELEVENLABS_VOICE').trim(), all = [...(VID.test(main) && !own.some((v) => v.id === main) ? [{ id: main, name: 'Vynex' }] : []), ...own.sort((a, b) => Number(b.id === main) - Number(a.id === main)), ...BASE_VOICES];
   known = { until: Date.now() + 600_000, list: all.filter((v, i) => all.findIndex((x) => x.id === v.id) === i) }; return known.list;
 }
+/** Exemples : un texte fixe, gardé en mémoire, sans toucher à la limite de la personne. */
+const demos = new Map<string, string>();
 async function speak(me: Me, b: any): Promise<object> {
-  const text = typeof b?.text === 'string' ? b.text.trim() : '';
+  const demo = b?.sample === true, text = demo ? 'Bonjour, je suis Vynex AI. Comment puis-je vous aider ?' : typeof b?.text === 'string' ? b.text.trim() : '';
   if (!text || text.length > 700) throw new Fail(400, 'Texte à lire invalide.');
   if (!eleven()) throw new Fail(503, 'La voix naturelle n\'est pas encore activée.');
   const list = await voices(), id = list.find((v) => v.id === b.voice)?.id ?? list[0].id;
-  const count = async (n: number) => { const { data, error } = await admin.rpc('use_voice_chars', { u: me.id, n }); check(error); return data; };
+  if (demo && demos.has(id)) return { audio: demos.get(id) };
+  const count = async (n: number) => { if (demo) return true; const { data, error } = await admin.rpc('use_voice_chars', { u: me.id, n }); check(error); return data; };
   if (!(await count(text.length))) throw new Fail(429, 'La limite de voix naturelle est atteinte pour ce mois.');
   try {
     const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_64`, { method: 'POST', headers: { 'xi-api-key': eleven(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model_id: env('ELEVENLABS_MODEL') || 'eleven_flash_v2_5' }), signal: AbortSignal.timeout(20_000) });
     if (!r.ok) { const d = (await r.json().catch(() => null))?.detail; console.error('ElevenLabs', r.status, String(d?.status ?? d?.code ?? '').slice(0, 80), String(d?.message ?? '').slice(0, 200)); throw new Fail(502, 'La voix naturelle est indisponible pour le moment.'); }
     const a = new Uint8Array(await r.arrayBuffer()); if (a.length < 200) throw new Fail(502, 'La voix naturelle est indisponible pour le moment.');
     let s = ''; for (let i = 0; i < a.length; i += 8190) s += btoa(String.fromCharCode(...a.subarray(i, i + 8190)));
+    if (demo) demos.set(id, s);
     return { audio: s };
   } catch (e) { await count(-text.length); if (e instanceof Fail) throw e; console.error('ElevenLabs', (e as Error).name); throw new Fail(502, 'La voix naturelle est indisponible pour le moment.'); }
 }
