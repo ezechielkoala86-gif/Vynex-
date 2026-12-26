@@ -10,6 +10,7 @@ import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
 import { Button, Card, Empty, Field, Head, Item, Screen, Toggle, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
+import { Zoom } from '../people/PhotoView';
 import { PersonRow, useFriends } from '../people/Picker';
 import { pickPhoto } from '../profile/photo';
 import { GroupAvatar } from './Chat';
@@ -43,7 +44,7 @@ export function ConvInfo({ navigation: n, route: { params: { id } } }: S<'ConvIn
   const role = (u: string, r: string, done: string) => attempt(async () => { await rpc('set_member_role', { c: id, u, r }); await reload('conv'); }, done);
   return (
     <Screen title="Infos du groupe" onBack={() => n.goBack()} scroll>
-      <View style={{ alignItems: 'center', gap: 6 }}><Pressable accessibilityRole="button" accessibilityLabel={admin ? 'Changer la photo du groupe' : 'Photo du groupe'} disabled={!admin} onPress={() => void setCover(me, 'conversations', id)}><GroupAvatar id={id} name={v.title ?? ''} path={v.avatar_path} size={110} />{admin && <View style={{ position: 'absolute', right: 0, bottom: 0, width: 38, height: 38, borderRadius: 19, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.bg }}><Camera size={17} color={c.onMain} /></View>}</Pressable><Txt bold style={{ fontSize: 22, lineHeight: 28 }}>{v.title ?? 'Groupe'}</Txt>{!!v.description && <Txt dim style={{ textAlign: 'center' }}>{v.description}</Txt>}</View>
+      <View style={{ alignItems: 'center', gap: 6 }}><View><Zoom shot={{ name: v.title ?? 'Groupe', path: v.avatar_path }}><GroupAvatar id={id} name={v.title ?? ''} path={v.avatar_path} size={110} /></Zoom>{admin && <Pressable accessibilityRole="button" accessibilityLabel="Changer la photo du groupe" hitSlop={8} onPress={() => void setCover(me, 'conversations', id)} style={{ position: 'absolute', right: 0, bottom: 0, width: 40, height: 40, borderRadius: 20, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: c.bg }}><Camera size={17} color={c.onMain} /></Pressable>}</View><Txt bold style={{ fontSize: 22, lineHeight: 28 }}>{v.title ?? 'Groupe'}</Txt>{!!v.description && <Txt dim style={{ textAlign: 'center' }}>{v.description}</Txt>}</View>
       <Card>{admin && <Item icon={PenLine} label="Modifier le nom et la description" on={() => sheet({ title: 'Modifier le groupe', body: (close) => <Edit v={v} close={close} /> })} />}{(admin || !v.only_admins_add) && <Item icon={UserPlus} label="Ajouter des membres" on={() => sheet({ title: 'Ajouter des membres', body: (close) => <Add v={v} close={close} /> })} />}</Card>
       {admin && <><Head>Permissions</Head><Card><Toggle label="Seuls les administrateurs écrivent" value={v.only_admins_send} on={(x) => void set({ only_admins_send: x })} /><Toggle label="Seuls les administrateurs ajoutent" value={v.only_admins_add} on={(x) => void set({ only_admins_add: x })} /></Card></>}
       <Shared id={id} />

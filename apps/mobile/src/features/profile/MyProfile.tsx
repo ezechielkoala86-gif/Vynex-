@@ -1,7 +1,7 @@
 import { Bell, CircleDashed, Crown, Phone, QrCode, Settings as Gear, ShieldCheck, Smile } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { client, ok, reload, rpc, usePeople } from '../../core/db';
 import { attempt, sheet } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
@@ -11,6 +11,7 @@ import { cleanUsername, usernameError } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
 import { Avatar } from '../calls/ui';
 import { useNotices } from '../messages/Notices';
+import { Zoom } from '../people/PhotoView';
 import { Banner } from '../people/Person';
 import { useStories } from '../stories/data';
 import { pickCover, pickPhoto, uploadPhoto } from './photo';
@@ -23,7 +24,7 @@ export function MyProfile() {
   return (
     <View style={{ flex: 1 }}><Brand><Ico icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /></Brand>
       {!p ? <Empty q={q} title="Profil indisponible" /> : <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 6, gap: 12, paddingBottom: 28 }}>
-        <View style={{ alignItems: 'center', gap: 2, marginBottom: 4 }}><Avatar p={p} size={118} /><Txt bold style={{ fontSize: 23, lineHeight: 30, marginTop: 10, textAlign: 'center' }}>{p.name}</Txt>{!!p.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}</View>
+        <View style={{ alignItems: 'center', gap: 2, marginBottom: 4 }}>{p.avatar_url ? <Zoom shot={{ name: p.name, uri: p.avatar_url }}><Avatar p={p} size={118} /></Zoom> : <Pressable accessibilityRole="button" accessibilityLabel="Ajouter ma photo" onPress={() => n.navigate('EditProfile')}><Avatar p={p} size={118} /></Pressable>}<Txt bold style={{ fontSize: 23, lineHeight: 30, marginTop: 10, textAlign: 'center' }}>{p.name}</Txt>{!!p.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}</View>
         <Button label="Modifier le profil" kind="line" onPress={() => n.navigate('EditProfile')} />
         <Head>À propos</Head><Card style={{ padding: 14 }}><Txt dim={!p.bio}>{p.bio || 'Ajoutez quelques mots sur vous depuis « Modifier le profil ».'}</Txt></Card>
         <Card><Item icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /><Line inset={50} /><Item icon={Crown} label="Abonnement" on={() => n.navigate('Plans')} /></Card>
