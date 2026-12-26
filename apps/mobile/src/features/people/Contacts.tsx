@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { MessageCircle, QrCode, UserPlus } from 'lucide-react-native';
+import { MessageCircle, QrCode, UserPlus, UsersRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { fetchProfiles, isOnline, searchProfiles, seenText, type Profile } from '../../core/profiles';
@@ -8,7 +8,7 @@ import { attempt, sheet } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
 import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
-import { Brand, Button, Empty, Head, Ico, Line, Screen, SearchBar, Tabs, Txt } from '../../core/ui';
+import { Brand, Button, Empty, Head, Ico, Item, Line, Screen, SearchBar, Tabs, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
 import { openDirect } from '../messages/data';
 import { addFriend, answer, block, cancelAsk, unfriend } from './actions';
@@ -44,7 +44,7 @@ export function Friends() {
           : tab === 'asks' ? <Asks />
           : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
           : !all.length ? <Empty q={friends} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
-          : <><StoryRow />{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
+          : <><StoryRow /><Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} />{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
       </ScrollView>
     </View>
   );

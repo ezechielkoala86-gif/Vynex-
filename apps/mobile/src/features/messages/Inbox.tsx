@@ -1,4 +1,4 @@
-import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Heart, Pin, Search, SquarePen } from 'lucide-react-native';
+import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Heart, Pin, Search, UsersRound } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { usePeople } from '../../core/db';
@@ -32,13 +32,13 @@ export function Inbox() {
   const side = f === 'fav' || f === 'arch'; // ouverts depuis le bas de la liste
   const top = (
     <View style={{ paddingBottom: 4 }}>
-      <Brand><Ico icon={SquarePen} label="Nouvelle conversation" on={() => n.navigate('NewChat')} color={c.main} /></Brand>
+      <Brand />
       <SearchBar value={t} on={setT} placeholder="Rechercher" />
       <View style={{ height: 6 }} />
       {side ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><Ico icon={ArrowLeft} label="Toutes les conversations" on={() => setF('all')} /><Txt bold>{f === 'fav' ? 'Favoris' : 'Archivées'}</Txt></View> : <Tabs value={f} on={setF} options={[['all', 'Tous'], ['new', 'Non lus'], ['group', 'Groupes']]} />}
     </View>
   );
-  const foot = t.trim().length > 1 ? <Item icon={Search} label={`Chercher « ${t.trim()} » partout`} sub="Personnes, communautés et messages" on={() => n.navigate('Search')} /> : f === 'all' && (fav || arch) ? <>{!!fav && <Item icon={Heart} label={`Favoris (${fav})`} on={() => setF('fav')} />}{!!arch && <Item icon={Archive} label={`Archivées (${arch})`} on={() => setF('arch')} />}</> : undefined;
+  const foot = f === 'group' && !t && shown.length ? <Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} /> : t.trim().length > 1 ? <Item icon={Search} label={`Chercher « ${t.trim()} » partout`} sub="Personnes, communautés et messages" on={() => n.navigate('Search')} /> : f === 'all' && (fav || arch) ? <>{!!fav && <Item icon={Heart} label={`Favoris (${fav})`} on={() => setF('fav')} />}{!!arch && <Item icon={Archive} label={`Archivées (${arch})`} on={() => setF('arch')} />}</> : undefined;
   return (
     <FlatList data={shown} keyExtractor={(r) => r.id} ListHeaderComponent={top} ListFooterComponent={foot} ItemSeparatorComponent={Sep} keyboardShouldPersistTaps="handled" refreshing={pull} onRefresh={() => { setPull(true); void q.refetch().finally(() => setPull(false)); }} contentContainerStyle={{ paddingBottom: 20 }}
       ListEmptyComponent={<Empty q={q} title={t ? 'Aucun résultat' : { all: 'Aucune conversation', new: 'Tout est lu', group: 'Aucun groupe', fav: 'Aucun favori', arch: 'Aucune archive' }[f]} text={t ? undefined : { all: 'Ajoutez un ami, puis écrivez-lui.', new: 'Vous êtes à jour.', group: 'Créez un groupe avec vos amis.', fav: 'Appuyez longuement sur une discussion pour l\'ajouter.', arch: '' }[f]} action={t || (f !== 'all' && f !== 'group') ? undefined : f === 'group' ? { label: 'Créer un groupe', on: () => n.navigate('NewChat', { group: true }) } : { label: 'Nouvelle conversation', on: () => n.navigate('NewChat') }} />}
