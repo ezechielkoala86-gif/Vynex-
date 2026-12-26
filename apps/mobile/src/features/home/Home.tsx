@@ -1,7 +1,7 @@
 import { Compass, MessageCircle, Sparkles, User, Users } from 'lucide-react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useEffect, useState } from 'react';
-import { BackHandler, Keyboard, Pressable, View } from 'react-native';
+import { BackHandler, Keyboard, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { goTab, type S } from '../../core/nav';
 import { useTheme } from '../../core/theme';
@@ -30,7 +30,7 @@ export function Home(_: S<'Home'>) {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       {/* chaque onglet reste en mémoire : revenir dessus ne recharge rien */}
       <View style={{ flex: 1 }}>{TABS.map(([k]) => been.has(k) && <View key={k} style={{ flex: 1, display: tab === k ? 'flex' : 'none' }}>{page[k]()}</View>)}</View>
-      {!typing && <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: 1, borderColor: c.line, backgroundColor: c.bg, paddingTop: 5, paddingBottom: 3 }}>{TABS.map(([k, t, I]) => { const on = tab === k, b = badge[k] ?? 0; return <Pressable key={k} accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View><I size={23} color={on ? c.main : c.tab} strokeWidth={1.8} />{b > 0 && <View style={{ position: 'absolute', right: -10, top: -5, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10.5, lineHeight: 13, color: c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt fixed bold={on} n={1} style={{ fontSize: 11.5, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>; })}</View>}
+      {!typing && <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.bg, paddingTop: 7, paddingBottom: 4 }}>{TABS.map(([k, t, I]) => { const on = tab === k, b = badge[k] ?? 0; return <Pressable key={k} accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View style={{ width: 56, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? `${c.main}26` : 'transparent' }}><I size={22} color={on ? c.main : c.tab} strokeWidth={on ? 2.1 : 1.8} />{b > 0 && <View style={{ position: 'absolute', right: 6, top: -3, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10.5, lineHeight: 13, color: c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt fixed bold={on} n={1} style={{ fontSize: 11.5, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>; })}</View>}
     </SafeAreaView>
   );
 }

@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react-native';
+import { Compass, Plus } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { reload } from '../../core/db';
@@ -25,5 +25,5 @@ export function Explorer() {
   return <View style={{ flex: 1 }}><Brand title="Explorer"><Ico icon={Plus} label="Créer ou rejoindre une communauté" on={plus} color={c.main} /></Brand><SearchBar value={text} on={setText} placeholder="Rechercher des communautés" /><View style={{ height: 6 }} />
     <Tabs value={cat} on={setCat} options={[['', 'Tous'], ...CATS]} />
     <FlatList data={r.data ?? []} keyExtractor={(x) => x.id} keyboardShouldPersistTaps="handled" refreshing={false} onRefresh={() => void reload('communities')} contentContainerStyle={{ paddingVertical: 4, paddingBottom: 24 }} ItemSeparatorComponent={Sep} renderItem={({ item }) => <CommunityRow x={item} />}
-      ListEmptyComponent={<Empty q={r} title={q ? 'Aucun résultat' : 'Aucune communauté pour le moment'} text={q ? 'Essayez un autre mot ou une autre catégorie.' : 'Créez la première, avec ses salons, ses rôles et ses événements.'} action={q ? undefined : { label: 'Créer une communauté', on: () => n.navigate('CommunityNew') }} />} /></View>;
+      ListEmptyComponent={<Empty q={r} rows icon={Compass} title={q ? 'Aucun résultat' : 'Aucune communauté pour le moment'} text={q ? 'Essayez un autre mot ou une autre catégorie.' : 'Créez la première, avec ses salons, ses rôles et ses événements.'} action={q ? undefined : { label: 'Créer une communauté', on: () => n.navigate('CommunityNew') }} />} /></View>;
 }

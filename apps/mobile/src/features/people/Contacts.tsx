@@ -37,13 +37,13 @@ export function Friends() {
   const row = (p: Profile, sub = seenText(p) || (p.username ? `@${p.username}` : '')) => <PersonRow p={p} sub={sub} on={() => n.navigate('Person', { id: p.id })} hold={p.is_friend ? () => menu(p) : undefined} right={p.is_friend ? <Ico icon={MessageCircle} label={`Écrire à ${p.name}`} color={c.main} on={() => chat(p)} /> : add(p)} />;
   return (
     <View style={{ flex: 1 }}>
-      <Brand><Ico icon={QrCode} label="QR code" on={() => n.navigate('Qr')} /></Brand><SearchBar value={text} on={setText} placeholder="Rechercher des amis" /><View style={{ height: 6 }} />
+      <Brand title="Amis"><Ico icon={QrCode} label="QR code" on={() => n.navigate('Qr')} /></Brand><SearchBar value={text} on={setText} placeholder="Rechercher des amis" /><View style={{ height: 6 }} />
       {!searching && <Tabs value={tab} on={(t) => { setTab(t); void reload('friends', 'requests', 'suggestions'); }} options={[['friends', 'Amis'], ['asks', wait ? `Invitations (${wait})` : 'Invitations'], ['ideas', 'Suggestions']]} />}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 6, paddingBottom: 24 }}>
-        {searching ? (found.data?.length ? <Rows list={found.data} row={(p) => row(p, p.username ? `@${p.username}` : '')} /> : <Empty q={found} title="Personne trouvé" text="Vérifiez le nom, ou demandez son @identifiant." />)
+        {searching ? (found.data?.length ? <Rows list={found.data} row={(p) => row(p, p.username ? `@${p.username}` : '')} /> : <Empty q={found} rows icon={UserPlus} title="Personne trouvé" text="Vérifiez le nom, ou demandez son @identifiant." />)
           : tab === 'asks' ? <Asks />
-          : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
-          : !all.length ? <Empty q={friends} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
+          : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} rows icon={UserPlus} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
+          : !all.length ? <Empty q={friends} rows icon={UsersRound} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
           : <><StoryRow /><Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} />{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
       </ScrollView>
     </View>

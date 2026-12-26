@@ -1,4 +1,4 @@
-import { Bell, CircleDashed, Crown, Phone, QrCode, Settings as Gear, ShieldCheck, Smile } from 'lucide-react-native';
+import { Bell, CircleDashed, Crown, PenLine, Phone, QrCode, Settings as Gear, ShieldCheck, Smile } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
@@ -22,11 +22,11 @@ export function MyProfile() {
   const n = useNav(), { me } = useCalls(), q = usePeople([me]), p = q.data?.get(me), role = useRole(me), news = useNotices().data?.filter((x) => !x.read_at).length ?? 0, st = useStories(), fresh = st.others.filter((x) => !x.seen).length;
   const status = () => sheet({ title: 'Mon statut', text: 'Invisible : personne ne voit que vous êtes connecté.', actions: PRES.map(([k, l]) => ({ label: p!.presence === k ? `${l} ✓` : l, on: () => attempt(async () => { ok(await supabase.from('profiles').update({ presence: k }).eq('id', me).select('id').single()); await reload('people'); }) })) });
   return (
-    <View style={{ flex: 1 }}><Brand><Ico icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /></Brand>
+    <View style={{ flex: 1 }}><Brand title="Profil"><Ico icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /></Brand>
       {!p ? <Empty q={q} title="Profil indisponible" /> : <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 6, gap: 12, paddingBottom: 28 }}>
         <View style={{ alignItems: 'center', gap: 2, marginBottom: 4 }}>{p.avatar_url ? <Zoom shot={{ name: p.name, uri: p.avatar_url }}><Avatar p={p} size={118} /></Zoom> : <Pressable accessibilityRole="button" accessibilityLabel="Ajouter ma photo" onPress={() => n.navigate('EditProfile')}><Avatar p={p} size={118} /></Pressable>}<Txt bold style={{ fontSize: 23, lineHeight: 30, marginTop: 10, textAlign: 'center' }}>{p.name}</Txt>{!!p.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}</View>
         <Button label="Modifier le profil" kind="line" onPress={() => n.navigate('EditProfile')} />
-        <Head>À propos</Head><Card style={{ padding: 14 }}><Txt dim={!p.bio}>{p.bio || 'Ajoutez quelques mots sur vous depuis « Modifier le profil ».'}</Txt></Card>
+        {p.bio ? <><Head>À propos</Head><Card style={{ padding: 14 }}><Txt>{p.bio}</Txt></Card></> : <Card><Item icon={PenLine} label="Ajouter une biographie" sub="Quelques mots visibles sur votre profil" on={() => n.navigate('EditProfile')} /></Card>}
         <Card><Item icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /><Line inset={50} /><Item icon={Crown} label="Abonnement" on={() => n.navigate('Plans')} /></Card>
         <Card><Item icon={Bell} label="Notifications" sub={news ? `${news} nouvelle${news > 1 ? 's' : ''}` : undefined} on={() => n.navigate('Notices')} /><Line inset={50} /><Item icon={Phone} label="Historique des appels" on={() => n.navigate('Calls')} /><Line inset={50} /><Item icon={CircleDashed} label="Stories" sub={fresh ? `${fresh} à voir` : undefined} on={() => n.navigate('Stories')} /><Line inset={50} /><Item icon={QrCode} label="Mon QR code" on={() => n.navigate('Qr')} /><Line inset={50} /><Item icon={Smile} label="Mon statut" sub={PRES.find((x) => x[0] === p.presence)?.[1] ?? 'En ligne'} on={status} />{(role === 'admin' || role === 'moderator') && <><Line inset={50} /><Item icon={ShieldCheck} label="Administration" on={() => n.navigate('Admin')} /></>}</Card>
       </ScrollView>}

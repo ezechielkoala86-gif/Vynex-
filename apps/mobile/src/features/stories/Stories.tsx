@@ -1,4 +1,4 @@
-import { Eye, ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
+import { CircleDashed, Eye, ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -27,7 +27,7 @@ export function Stories({ navigation: n }: S<'Stories'>) {
       <Pressable accessibilityRole="button" onPress={() => (mine ? n.navigate('StoryView', { user: me }) : n.navigate('StoryNew'))} style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, paddingVertical: 10 }}><Ring on={!!mine}><Avatar p={mine?.p ?? { id: me, name: 'Moi' }} size={50} /></Ring><View style={{ flex: 1 }}><Txt bold>Ma story</Txt><Txt dim style={{ fontSize: 14 }}>{mine ? `${mine.items.length} en ligne, ${views} vue${views > 1 ? 's' : ''}` : 'Touchez pour publier, visible 24 heures'}</Txt></View></Pressable>
       <View style={{ paddingHorizontal: 14 }}><Head>Récentes</Head></View>
       {others.map((s) => <Pressable key={s.user} accessibilityRole="button" onPress={() => n.navigate('StoryView', { user: s.user })} style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 18, paddingVertical: 9 }}><Ring on={!s.seen}><Avatar p={s.p} size={50} /></Ring><View style={{ flex: 1 }}><Txt bold n={1}>{s.p?.name ?? 'Utilisateur'}</Txt><Txt dim style={{ fontSize: 14 }}>{ago(s.items.at(-1)!.created_at)}</Txt></View></Pressable>)}
-      {!others.length && <Empty q={q} title="Aucune story récente" text="Celles de vos amis apparaîtront ici pendant 24 heures." />}
+      {!others.length && <Empty q={q} rows icon={CircleDashed} title="Aucune story récente" text="Celles de vos amis apparaîtront ici pendant 24 heures." />}
     </ScrollView></Screen>
   );
 }

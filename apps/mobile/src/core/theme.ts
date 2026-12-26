@@ -9,6 +9,8 @@ const dark: typeof light = { bg: '#0B0C11', bg2: '#191A21', field: '#24252D', te
 export const DIM = { side: 16, radius: 14, button: 50, field: 50, icon: 23, avatar: 52 } as const;
 /** Couleur d'accent : version claire, version sombre. Toutes gardent un texte lisible dessus. */
 export const COLORS = { violet: ['Violet', '#8636D9', '#C084FC'], indigo: ['Indigo', '#5A50E0', '#A29BFF'], bleu: ['Bleu', '#1F6FD1', '#7DB4FF'], vert: ['Vert', '#12805C', '#5FE3A4'], corail: ['Corail', '#C2472F', '#FF9A85'], rose: ['Rose', '#B93373', '#FF8FC4'] } as const;
+/** Mes messages en thème sombre : une teinte profonde de l'accent, texte blanc bien lisible. */
+const BUBBLE: Record<string, string> = { violet: '#5A3392', indigo: '#4640A6', bleu: '#1F5196', vert: '#17634A', corail: '#8F3B28', rose: '#8A2C5B' };
 export const WALLS = { uni: ['Uni', '', ''], lilas: ['Lilas', '#EFEDFF', '#14101C'], sable: ['Sable', '#F7F0E6', '#16130F'], menthe: ['Menthe', '#E8F5EF', '#0E1613'], ciel: ['Ciel', '#E8F1FB', '#0E141C'] } as const;
 export type Mode = 'light' | 'dark' | 'auto';
 export type Notif = { calls: boolean; invites: boolean; dnd: boolean; messages: boolean; groups: boolean; stories: boolean; sound: boolean; vibrate: boolean; preview: boolean; silent: boolean };
@@ -25,5 +27,5 @@ export const useThemeStore = usePrefs;
 export function useTheme() {
   const mode = usePrefs((s) => s.mode), color = usePrefs((s) => s.color), size = usePrefs((s) => s.size), wall = usePrefs((s) => s.wall), system = useColorScheme(), isDark = mode === 'dark' || (mode === 'auto' && system === 'dark');
   const base = isDark ? dark : light, i = isDark ? 2 : 1;
-  return { ...base, main: (COLORS[color] ?? COLORS.violet)[i], wall: (WALLS[wall] ?? WALLS.uni)[i] || base.bg, size, isDark };
+  return { ...base, bub: isDark ? BUBBLE[color] ?? BUBBLE.violet : (COLORS[color] ?? COLORS.violet)[1], main: (COLORS[color] ?? COLORS.violet)[i], wall: (WALLS[wall] ?? WALLS.uni)[i] || base.bg, size, isDark };
 }

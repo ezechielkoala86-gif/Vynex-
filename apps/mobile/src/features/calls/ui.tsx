@@ -6,11 +6,13 @@ import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, wi
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Pic } from '../../core/pic';
 import type { Profile } from '../../core/profiles';
+import { useTheme } from '../../core/theme';
 import { Logo } from '../../core/ui';
 
 export const C = { bg: '#0B0C11', accent: '#C084FC', red: '#EF4444', green: '#22C55E', dim: '#A1A1AA', line: 'rgba(255,255,255,0.14)' };
 const TINTS = [['#e6e4ff', '#4a42d6'], ['#cfe5e1', '#0a665b'], ['#f0ddd0', '#94431a'], ['#d3e0ed', '#1d5389'], ['#f0d3df', '#92154a']];
-export const tint = (id: string) => TINTS[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
+const DEEP = [['#332F66', '#C9C5FF'], ['#173F3A', '#8FE0D0'], ['#4A2C1B', '#FFC59E'], ['#1D3A57', '#A6D0FA'], ['#4B2036', '#FFB3D1']]; // thème sombre : fonds profonds, lettres claires
+export const tint = (id: string, dark?: boolean) => (dark ? DEEP : TINTS)[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
 export const clock = (s: number) => {
   const h = Math.floor(s / 3600), m = String(Math.floor((s % 3600) / 60)).padStart(2, '0'), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${m}:${x}` : `${m}:${x}`;
@@ -22,8 +24,9 @@ export function T({ style, w = 400, ...p }: { style?: StyleProp<TextStyle>; w?: 
 }
 
 export function Avatar({ p, size = 128, online }: { p?: Partial<Profile>; size?: number; online?: boolean }) {
-  if (online) return <View><Avatar p={p} size={size} /><View accessibilityLabel="En ligne" style={{ position: 'absolute', right: 0, bottom: 0, width: Math.max(12, size * 0.25), height: Math.max(12, size * 0.25), borderRadius: size, backgroundColor: C.green, borderWidth: 2, borderColor: '#fff' }} /></View>;
-  const [bg, fg] = tint(p?.id ?? '');
+  const c = useTheme(), dot = Math.min(20, Math.max(13, size * 0.25));
+  if (online) return <View><Avatar p={p} size={size} /><View accessibilityLabel="En ligne" style={{ position: 'absolute', right: size > 90 ? size * 0.07 : 0, bottom: size > 90 ? size * 0.07 : 0, width: dot, height: dot, borderRadius: size, backgroundColor: C.green, borderWidth: 2.5, borderColor: c.bg }} /></View>;
+  const [bg, fg] = tint(p?.id ?? '', c.isDark);
   const letters = (p?.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: bg };
   const plain = <View style={[box, s.center]}><T w={600} style={{ color: fg, fontSize: size * 0.35 }}>{letters}</T></View>;

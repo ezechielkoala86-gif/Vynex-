@@ -1,9 +1,9 @@
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type LucideIcon } from 'lucide-react-native';
-import { useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
-import { DIM, useTheme } from './theme';
+import { DIM, usePrefs, useTheme } from './theme';
 
 export function Txt({ children, style, bold, dim, n, fixed }: { fixed?: boolean; children: ReactNode; style?: StyleProp<TextStyle>; bold?: boolean; dim?: boolean; n?: number }) {
   const c = useTheme();
@@ -93,9 +93,17 @@ export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { 
     </Pressable>
   );
 }
+/** Interrupteur identique sur tous les téléphones. */
+function Knob({ label, value, on, off }: { label: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {
+  const c = useTheme(), motion = usePrefs((s) => s.motion), x = useRef(new Animated.Value(value ? 1 : 0)).current;
+  useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: motion ? 160 : 0, useNativeDriver: false }).start(); }, [value]);
+  return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!off }} disabled={off} onPress={() => on(!value)} hitSlop={10}>
+    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#3A3B46' : '#C9CAD4', c.main] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [3, 23] }) }] }} /></Animated.View>
+  </Pressable>;
+}
 export function Toggle({ label, sub, value, on, off }: { label: string; sub?: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {
   const c = useTheme();
-  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9, opacity: off ? 0.6 : 1 }}><View style={{ flex: 1 }}><Txt>{label}</Txt>{!!sub && <Txt dim style={{ fontSize: 14 }}>{sub}</Txt>}</View><Switch accessibilityLabel={label} value={value} disabled={off} onValueChange={on} trackColor={{ true: c.main, false: c.isDark ? '#4A4B58' : '#C9CAD4' }} thumbColor="#fff" /></View>;
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9, opacity: off ? 0.6 : 1 }}><View style={{ flex: 1 }}><Txt>{label}</Txt>{!!sub && <Txt dim style={{ fontSize: 14 }}>{sub}</Txt>}</View><Knob label={label} value={value} on={on} off={off} /></View>;
 }
 export function Chips<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
   const c = useTheme();
@@ -106,9 +114,16 @@ export function SearchBar({ value, on, placeholder }: { value: string; on: (v: s
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.field, borderRadius: DIM.radius, paddingLeft: 14, marginHorizontal: DIM.side, minHeight: 46 }}><Search size={20} strokeWidth={1.8} color={c.dim} /><TextInput accessibilityLabel={placeholder} value={value} onChangeText={on} placeholder={placeholder} placeholderTextColor={c.dim} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, minWidth: 0, minHeight: 46, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />{!!value && <Ico icon={X} label="Effacer la recherche" on={() => on('')} size={40} color={c.dim} />}</View>;
 }
 type Q = { isPending: boolean; isError: boolean; refetch: () => unknown };
-/** Chargement, erreur ou écran sans données : jamais une page vide. */
-export function Empty({ q, title, text, action }: { q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
-  if (q?.isPending) return <ActivityIndicator style={{ margin: 36 }} accessibilityLabel="Chargement" />;
+/** Silhouette d'une liste pendant le premier chargement. */
+function Bones() {
+  const c = useTheme(), motion = usePrefs((s) => s.motion), o = useRef(new Animated.Value(0.55)).current;
+  useEffect(() => { if (!motion) return; const a = Animated.loop(Animated.sequence([1, 0.55].map((toValue) => Animated.timing(o, { toValue, duration: 700, useNativeDriver: Platform.OS !== 'web' })))); a.start(); return () => a.stop(); }, [motion]);
+  return <Animated.View accessibilityLabel="Chargement" style={{ opacity: o }}>{[150, 110, 170, 130, 95, 140].map((w, i) => <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: DIM.side, minHeight: 72 }}><View style={{ width: DIM.avatar, height: DIM.avatar, borderRadius: DIM.avatar / 2, backgroundColor: c.bg2 }} /><View style={{ gap: 9 }}><View style={{ width: w, height: 13, borderRadius: 7, backgroundColor: c.field }} /><View style={{ width: w * 0.7 + 60, height: 11, borderRadius: 6, backgroundColor: c.bg2 }} /></View></View>)}</Animated.View>;
+}
+/** Chargement, erreur ou écran sans données : jamais une page vide. « rows » : silhouette de liste au lieu de la roue. */
+export function Empty({ q, title, text, action, icon: I, rows }: { icon?: LucideIcon; rows?: boolean; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
+  const c = useTheme();
+  if (q?.isPending) return rows ? <Bones /> : <ActivityIndicator style={{ margin: 36 }} accessibilityLabel="Chargement" />;
   if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Chargement impossible. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;
-  return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}><Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, alignSelf: 'stretch' }} />}</View>;
+  return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}>{I && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}><I size={30} color={c.main} strokeWidth={1.6} /></View>}<Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, alignSelf: 'stretch' }} />}</View>;
 }
