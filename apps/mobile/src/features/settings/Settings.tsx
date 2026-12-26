@@ -167,7 +167,7 @@ function Links() {
   useFocusEffect(useCallback(() => { void q.refetch(); }, []));
   const flip = () => (p.ai ? confirm('Déconnecter Vynex AI ?', 'Rien ne sera plus envoyé à OpenAI. Vos conversations avec l\'IA restent enregistrées.', 'Déconnecter', () => p.set({ ai: false })) : p.set({ ai: true }));
   return <><Head>Applications connectées</Head><Card><Toggle label="OpenAI, pour Vynex AI" sub={!s.data ? 'Vérification…' : !s.data.ia ? 'Pas encore activé par le responsable' : p.ai ? `Connecté${m ? `, ${m.used} demande${m.used > 1 ? 's' : ''} aujourd'hui` : ''}` : 'Déconnecté'} value={p.ai && !!s.data?.ia} off={!s.data?.ia} on={flip} /></Card>
-    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
+    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
     <Head>Autorisations du téléphone</Head><Card>{ASKS.map(([l, d], i) => <View key={l}>{i > 0 && <Line inset={14} />}<Item label={l} sub={d} right={<Txt dim style={{ fontSize: 14 }}>{q.data ? (q.data[i] ? 'Autorisé' : 'Non autorisé') : ''}</Txt>} /></View>)}</Card><Button label="Gérer les autorisations" kind="soft" onPress={() => void Linking.openSettings()} /></>;
 }
 /* ── Stockage et données ── */

@@ -138,7 +138,7 @@ test('communautés : rôles, annonces, modération, bannissement', async () => {
   await as(B, 'select moderate_member($1, $2, $3)', [k, C, 'mute']); await no(send(C, ch[1].conversation_id, 'muet')); await as(B, 'select moderate_member($1, $2, $3)', [k, C, 'ban']); await no(as(C, 'select join_community($1)', [code]));
   assert.ok((await as(B, 'select * from moderation_logs')).length >= 3); assert.equal((await as(C, 'select * from moderation_logs')).length, 0);
 });
-test('fichiers privés', async () => {
+test('fichiers privés', async () => { await db.exec("select set_config('request.jwt.claims', '{}', false)");
   const c = await val(A, 'select open_direct($1)', [B]), id = uuid(), path = `${c}/${A}/photo.jpg`; await as(A, "select send_message($1, $2, '', 'image')", [id, c]);
   const put = (u, b, name) => as(u, 'insert into storage.objects (bucket_id, name, owner_id) values ($1, $2, $3)', [b, name, u]), get = (u) => as(u, 'select * from storage.objects where name = $1', [path]);
   await put(A, 'attachments', path); assert.equal((await get(B)).length, 0); await as(A, "insert into attachments (message_id, path, mime, size) values ($1, $2, 'image/jpeg', 10)", [id, path]);
@@ -225,6 +225,13 @@ test('alerte : la clé montre un message, répond et refuse un appel, rien de pl
   await root("select alert_decline('h2')"); assert.equal(await st(), 'declined'); assert.equal((await one("select alert_open('h2')")).fini, true);
   await root("update alert_keys set created_at = now() - interval '25 hours' where hash = 'h1'"); await no(root("select alert_open('h1')"), /périmée/);
   await root("update device_tokens set user_id = $1 where token = 'tel-b'", [A]); await no(root("select alert_open('h2')"), /périmée/); await root("delete from device_tokens where token = 'tel-b'"); assert.equal((await root('select count(*)::int n from alert_keys'))[0].n, 0); await uid("nullif(current_setting('my.uid', true), '')");
+});
+test('images : limite du mois, réserve gratuite, fichiers privés', async () => { await db.exec("select set_config('request.jwt.claims', '{}', false)");
+  const one = async (u, back = false) => Object.values((await root('select use_image($1, $2)', [u, back]))[0])[0]; await no(as(A, 'select use_image($1)', [A])); await no(as(A, "insert into image_usage(user_id, count) values ($1, -5)", [A]));
+  for (let i = 0; i < 5; i++) assert.equal(await one(A), true); assert.equal(await one(A), false); assert.equal(await one(A, true), true); assert.equal(await one(A), true); assert.equal((await as(B, 'select * from image_usage')).length, 0);
+  await root("update plans set image_pool = 6 where id = 'free'"); assert.equal(await one(B), true); assert.equal(await one(B), false); await root("update plans set image_pool = 400 where id = 'free'"); await root('delete from image_usage');
+  await root("insert into storage.objects(bucket_id, name) values ('ia', $1)", [`${A}/x.jpg`]); const see = async (u) => (await as(u, "select * from storage.objects where bucket_id = 'ia'")).length; assert.equal(await see(A), 1); assert.equal(await see(B), 0);
+  await no(as(A, "insert into storage.objects(bucket_id, name, owner_id) values ('ia', $1, $2)", [`${A}/y.jpg`, A])); await as(B, "delete from storage.objects where bucket_id = 'ia'"); assert.equal(await see(A), 1); await as(A, "delete from storage.objects where bucket_id = 'ia'"); assert.equal(await see(A), 0);
 });
 test('abonnement : rien sans paiement vérifié, tout ce qui est annoncé ensuite, et arrêt net au remboursement', async () => {
   await db.exec("select set_config('request.jwt.claims', '{}', false)"); const plan = async (u) => (await root('select id, ai_daily_limit, voice_chars from my_plan($1)', [u]))[0], badge = async () => (await as(B, 'select plus from visible_profiles where id = $1', [A]))[0].plus;

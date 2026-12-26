@@ -12,7 +12,7 @@ import { useModels } from '../ai/api';
 import { useCalls } from '../calls/CallProvider';
 import { Choice } from '../profile/ProfileSetup';
 
-type Plan = { id: string; name: string; price_fcfa: number | null; pay_info: string | null; ai_daily_limit: number; voice_chars: number; features: string[] };
+type Plan = { id: string; name: string; price_fcfa: number | null; pay_info: string | null; ai_daily_limit: number; voice_chars: number; images_month: number; features: string[] };
 export const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 export const dayText = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const NOW = { pending: 'en vérification', accepted: 'accepté', refused: 'refusé, paiement introuvable' } as Record<string, string>;
@@ -24,7 +24,7 @@ export function Plans({ navigation: n }: S<'Plans'>) {
   const discover = (p: Plan) => (p.price_fcfa && p.pay_info ? sheet({ title: p.name, body: (close) => <Buy p={p} close={close} /> })
     : sheet({ title: p.name, text: 'Vynex Plus n\'est pas encore en vente : son prix n\'est pas fixé et aucun paiement n\'est possible. Rien ne vous sera demandé.', body: () => <Card style={{ padding: 14 }}><List p={p} voix={voix} /></Card>, actions: [q.data?.wait ? { label: 'Ne plus suivre Vynex Plus', on: () => follow(false) } : { label: 'Ça m\'intéresse', main: true, on: () => follow(true) }] }));
   return <Screen title="Abonnement" onBack={() => n.goBack()} scroll>{!q.data ? <Empty q={q} title="" /> : <>
-    {!!ai && <Card style={{ padding: 16, gap: 12 }}><Txt bold>Mon utilisation</Txt><Bar label="Demandes à Vynex AI aujourd'hui" used={ai.used} max={ai.limit} />{voix && <Bar label="Voix naturelle ce mois-ci, en caractères" used={ai.voix.used} max={ai.voix.limit} />}{live && <Txt dim style={{ fontSize: 14 }}>{`Vynex Plus actif jusqu'au ${dayText(live.current_period_end)}. Rien n'est prélevé automatiquement : à cette date, votre compte repasse en gratuit.`}</Txt>}</Card>}
+    {!!ai && <Card style={{ padding: 16, gap: 12 }}><Txt bold>Mon utilisation</Txt><Bar label="Demandes à Vynex AI aujourd'hui" used={ai.used} max={ai.limit} />{!!ai.images?.limit && <Bar label="Images créées ce mois-ci" used={ai.images.used} max={ai.images.limit} />}{voix && <Bar label="Voix naturelle ce mois-ci, en caractères" used={ai.voix.used} max={ai.voix.limit} />}{live && <Txt dim style={{ fontSize: 14 }}>{`Vynex Plus actif jusqu'au ${dayText(live.current_period_end)}. Rien n'est prélevé automatiquement : à cette date, votre compte repasse en gratuit.`}</Txt>}</Card>}
     {q.data.plans.map((p) => { const plus = p.id !== 'free'; return <View key={p.id} style={{ borderRadius: 16, borderWidth: plus ? 1.5 : 1, borderColor: plus ? c.main : c.line, backgroundColor: c.bg2, padding: 16, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{plus && <Crown size={22} color={c.main} strokeWidth={1.8} />}<Txt bold style={{ fontSize: 19, flex: 1 }}>{p.name}</Txt>{p.id === now && <Txt bold style={{ color: c.main, fontSize: 14 }}>Offre actuelle</Txt>}</View>
       {plus && <Txt dim style={{ fontSize: 15 }}>{p.price_fcfa ? `${fcfa(p.price_fcfa)} par mois` : 'Prix annoncé à l\'ouverture'}</Txt>}{plus && <Txt style={{ fontSize: 15 }}>Tout ce qui est gratuit, et en plus :</Txt>}<List p={p} voix={voix} />
@@ -38,7 +38,7 @@ function Bar({ label, used, max }: { label: string; used: number; max: number })
   return <View style={{ gap: 6 }}><Txt style={{ fontSize: 14 }}>{label}</Txt><View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: Math.round(pct) }} style={{ height: 7, borderRadius: 4, backgroundColor: c.field, overflow: 'hidden' }}><View style={{ width: `${pct}%`, height: 7, borderRadius: 4, backgroundColor: c.main }} /></View><Txt dim style={{ fontSize: 14 }}>{`${f(used)} sur ${f(max)}`}</Txt></View>;
 }
 function List({ p, voix }: { p: Plan; voix: boolean }) {
-  const c = useTheme(), min = Math.round(p.voice_chars / 1000), all = [`${p.ai_daily_limit} demandes à Vynex AI par jour`, ...(voix && p.voice_chars ? [`Voix naturelle de Vynex AI : ${p.voice_chars.toLocaleString('fr-FR')} caractères par mois, environ ${min} minutes`] : []), ...p.features];
+  const c = useTheme(), min = Math.round(p.voice_chars / 1000), all = [`${p.ai_daily_limit} demandes à Vynex AI par jour`, ...(voix && p.voice_chars ? [`Voix naturelle de Vynex AI : ${p.voice_chars.toLocaleString('fr-FR')} caractères par mois, environ ${min} minutes`] : []), ...(p.images_month ? [`${p.images_month} images créées par Vynex AI par mois`] : []), ...p.features];
   return <View style={{ gap: 8 }}>{all.map((f) => <View key={f} style={{ flexDirection: 'row', gap: 9 }}><Check size={18} color={c.main} style={{ marginTop: 2 }} /><Txt style={{ flex: 1, fontSize: 15 }}>{f}</Txt></View>)}</View>;
 }
 function Buy({ p, close }: { p: Plan; close: () => void }) {

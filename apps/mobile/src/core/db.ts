@@ -20,16 +20,16 @@ export function ok<T>(r: { data: T; error: unknown }): NonNullable<T> { if (r.er
 
 const links = new Map<string, { url: string; until: number }>();
 /** Lien temporaire vers un fichier privé, gardé en mémoire moins d'une heure. */
-export async function link(bucket: 'attachments' | 'stories' | 'avatars', path: string): Promise<string> {
+export async function link(bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path: string): Promise<string> {
   const k = bucket + path, old = links.get(k);
   if (old && old.until > Date.now()) return old.url;
   const url = ok(await supabase.storage.from(bucket).createSignedUrl(path, 3600)).signedUrl;
   links.set(k, { url, until: Date.now() + 3_000_000 });
   return url;
 }
-export const useLink = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['link', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: () => link(bucket, path!) });
+export const useLink = (bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path?: string | null, on = true) => useQuery({ queryKey: ['link', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: () => link(bucket, path!) });
 /** Photo privée : lue sur le téléphone si elle y est déjà, sinon demandée au serveur. */
-export const usePicture = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['pic', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: async () => (await kept(bucket, path!)) ?? link(bucket, path!) });
+export const usePicture = (bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path?: string | null, on = true) => useQuery({ queryKey: ['pic', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: async () => (await kept(bucket, path!)) ?? link(bucket, path!) });
 /** Profils déjà vus sur un autre écran : le nom et la photo s'affichent sans attendre. */
 export function known(ids: string[]): Map<string, Profile> | undefined {
   const maps = client.getQueriesData<Map<string, Profile>>({ queryKey: ['people'] }).map(([, d]) => d), friends = client.getQueryData<Profile[]>(['friends']), out = new Map<string, Profile>();
