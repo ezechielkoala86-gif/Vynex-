@@ -6,7 +6,14 @@ import { supabase } from './supabase';
 export const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 2 } } });
 /** Redemande seulement ce qui a vieilli ou échoué. Évite de tout charger deux fois à l'ouverture. */
 export const refreshOld = (keys?: string[], ms = 15_000) => client.invalidateQueries({ predicate: (q) => (!keys || keys.includes(String(q.queryKey[0]))) && q.state.fetchStatus !== 'fetching' && (q.state.status === 'error' || Date.now() - q.state.dataUpdatedAt > ms) });
-export const reload = (...keys: string[]) => Promise.all(keys.map((k) => client.invalidateQueries({ queryKey: [k] })));
+/** Relit ces données en arrière-plan. L'action est déjà faite : on ne fait pas attendre la personne. */
+export const reload = async (...keys: string[]) => { for (const k of keys) void client.invalidateQueries({ queryKey: [k] }); };
+/** L'écran change tout de suite, le serveur suit. S'il refuse, l'écran revient comme avant et l'erreur s'affiche. */
+export async function quick(changes: [key: unknown[], change: (d: any) => unknown][], run: () => Promise<unknown>, ...after: string[]) {
+  await Promise.all(changes.map(([k]) => client.cancelQueries({ queryKey: k }))); const old = changes.flatMap(([k]) => client.getQueriesData({ queryKey: k }));
+  for (const [k, f] of changes) client.setQueriesData({ queryKey: k }, (d: unknown) => (d === undefined || d === null ? d : f(d)));
+  try { return await run(); } catch (e) { for (const [k, d] of old) client.setQueryData(k, d); throw e; } finally { for (const [k] of changes) void client.invalidateQueries({ queryKey: k }); void reload(...after); }
+}
 /** Appelle une fonction de la base et lève son erreur. */
 export async function rpc<T = unknown>(fn: string, args?: object): Promise<T> { const { data, error } = await supabase.rpc(fn, args); if (error) throw error; return data as T; }
 export function ok<T>(r: { data: T; error: unknown }): NonNullable<T> { if (r.error) throw r.error; return r.data as NonNullable<T>; }
@@ -24,7 +31,7 @@ export const useLink = (bucket: 'attachments' | 'stories' | 'avatars', path?: st
 /** Photo privée : lue sur le téléphone si elle y est déjà, sinon demandée au serveur. */
 export const usePicture = (bucket: 'attachments' | 'stories' | 'avatars', path?: string | null, on = true) => useQuery({ queryKey: ['pic', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: async () => (await kept(bucket, path!)) ?? link(bucket, path!) });
 /** Profils déjà vus sur un autre écran : le nom et la photo s'affichent sans attendre. */
-function known(ids: string[]): Map<string, Profile> | undefined {
+export function known(ids: string[]): Map<string, Profile> | undefined {
   const maps = client.getQueriesData<Map<string, Profile>>({ queryKey: ['people'] }).map(([, d]) => d), friends = client.getQueryData<Profile[]>(['friends']), out = new Map<string, Profile>();
   for (const id of ids) { const p = maps.find((m) => m instanceof Map && m.get(id)?.username)?.get(id) ?? friends?.find((f) => f.id === id); if (!p) return undefined; out.set(id, p); }
   return out;

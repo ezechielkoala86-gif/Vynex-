@@ -11,7 +11,7 @@ import { supabase } from '../../core/supabase';
 import type { Kind, Payload } from './data';
 
 export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[]; thumb?: string };
-export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string };
+export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; sent?: boolean };
 export const MAX_FILE = 50e6;
 /** Fichiers envoyés depuis ce téléphone : affichés tels quels, sans les retélécharger ni montrer un cadre vide. */
 export const sentFiles = new Map<string, LocalFile>();
@@ -58,16 +58,17 @@ async function deliver(o: Out) {
 }
 const running = { gros: false, petit: false }; let timer: ReturnType<typeof setTimeout> | undefined;
 /** Deux voies : une longue vidéo n'empêche pas les messages suivants de partir. */
-export const flush = async () => { clearTimeout(timer); await Promise.all([lane('petit'), lane('gros')]); };
+export const flush = async () => { clearTimeout(timer); if (!running.petit) for (const o of useOutbox.getState().list) if (o.sent && Date.now() - o.at > 60_000) useOutbox.getState().drop(o.id); // app fermée juste après l'envoi
+  await Promise.all([lane('petit'), lane('gros')]); };
 async function lane(k: 'gros' | 'petit'): Promise<void> {
   if (running[k]) return;
   running[k] = true;
   try {
     const { data } = await supabase.auth.getSession(), me = data.session?.user.id;
     for (;;) {
-      const o = useOutbox.getState().list.find((x) => !x.failed && x.me === me && big(x) === (k === 'gros'));
+      const o = useOutbox.getState().list.find((x) => !x.failed && !x.sent && x.me === me && big(x) === (k === 'gros'));
       if (!me || !o) break;
-      try { await deliver(o); void tell('message', o.id); await client.invalidateQueries({ queryKey: ['msgs', o.conv] }); useOutbox.getState().drop(o.id); void client.invalidateQueries({ queryKey: ['inbox'] }); }
+      try { await deliver(o); void tell('message', o.id); useOutbox.getState().patch(o.id, { sent: true }); void client.invalidateQueries({ queryKey: ['msgs', o.conv] }).finally(() => useOutbox.getState().drop(o.id)); void client.invalidateQueries({ queryKey: ['inbox'] }); }
       catch (e) { if (offline(e)) { timer = setTimeout(() => void flush(), 8000); break; } useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) }); }
     }
   } finally { running[k] = false; }

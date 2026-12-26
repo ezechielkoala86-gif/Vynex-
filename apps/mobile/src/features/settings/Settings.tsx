@@ -12,7 +12,7 @@ import { getRecordingPermissionsAsync } from 'expo-audio';
 import { getPermissionsAsync } from 'expo-notifications';
 import { setStringAsync } from 'expo-clipboard';
 import { api } from '../../core/api';
-import { client, ok, reload, rpc } from '../../core/db';
+import { client, ok, quick, reload, rpc } from '../../core/db';
 import { newPhone, PhoneField } from '../../core/PhoneField';
 import { forgetPics } from '../../core/pic';
 import { forgetFiles } from '../messages/save';
@@ -83,7 +83,7 @@ function Except({ now, save, close }: { now: string[]; save: (l: string[]) => vo
 function Privacy() {
   const { me } = useCalls(), q = useQuery({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> }), v = q.data;
   const n = useNav();
-  const save = (p: object) => attempt(async () => { ok(await supabase.from('privacy_settings').update(p).eq('user_id', me).select('user_id').single()); await reload('privacy', 'typing-ok'); });
+  const save = (p: object) => attempt(() => quick([[['privacy'], (d: object) => ({ ...d, ...p })]], async () => ok(await supabase.from('privacy_settings').update(p).eq('user_id', me).select('user_id').single()), 'typing-ok'));
   if (!v) return <Empty q={q} title="" />;
   const except = () => sheet({ title: 'Masquer à ces amis', body: (close) => <Except now={v.excluded} save={(excluded) => void save({ excluded })} close={close} /> });
   const row = (k: string, label: string) => <Item key={k} label={label} sub={AUD.find((a) => a[0] === v[k])?.[1]} on={() => sheet({ title: label, actions: AUD.map(([a, l]) => ({ label: v[k] === a ? `${l} ✓` : l, on: async () => { await save({ [k]: a }); if (a === 'friends_except') except(); } })) })} />;

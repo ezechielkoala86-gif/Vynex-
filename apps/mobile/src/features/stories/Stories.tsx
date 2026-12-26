@@ -2,7 +2,7 @@ import { CircleDashed, Eye, ImageIcon, Plus, Send, Trash2, X } from 'lucide-reac
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ok, reload, useLink, usePeople, usePicture } from '../../core/db';
+import { ok, quick, reload, useLink, usePeople, usePicture } from '../../core/db';
 import { Pic } from '../../core/pic';
 import { attempt, confirm, sheet } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
@@ -79,7 +79,7 @@ export function StoryView({ navigation: n, route: { params: { user } } }: S<'Sto
   useEffect(() => { if (!s || hold || wait || film || t) return; const x = setInterval(() => setK((v) => v + 0.02), s.kind === 'poll' ? 180 : 120); return () => clearInterval(x); }, [s?.id, hold, wait, film, !!t]);
   useEffect(() => { if (k >= 1) go(1); }, [k]);
   if (!s || !g) return <View style={{ flex: 1, backgroundColor: '#14131a' }}><SafeAreaView style={{ flex: 1 }}><View style={{ padding: 14 }}><Ico icon={X} label="Fermer" on={() => n.goBack()} color="#fff" bg="rgba(255,255,255,0.18)" /></View><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>{st.q.isPending ? <ActivityIndicator color="#fff" /> : <Txt style={{ color: '#fff' }}>Cette story n'est plus disponible.</Txt>}</View></SafeAreaView></View>;
-  const react = (emoji: string | null, choice: number | null) => attempt(async () => { const old = s.story_reactions.find((r) => r.user_id === me); await supabase.from('story_reactions').delete().eq('story_id', s.id).eq('user_id', me); const { error } = await supabase.from('story_reactions').insert({ story_id: s.id, user_id: me, emoji: emoji ?? old?.emoji ?? null, poll_choice: choice ?? old?.poll_choice ?? null }); if (error) throw error; await reload('stories'); }, choice === null ? 'Réaction envoyée' : undefined);
+  const react = (emoji: string | null, choice: number | null) => attempt(() => { const old = s.story_reactions.find((r) => r.user_id === me), mine = { user_id: me, emoji: emoji ?? old?.emoji ?? null, poll_choice: choice ?? old?.poll_choice ?? null }; return quick([[['stories'], (l: Story[]) => l.map((x) => (x.id === s.id ? { ...x, story_reactions: [...x.story_reactions.filter((r) => r.user_id !== me), mine] } : x))]], async () => { await supabase.from('story_reactions').delete().eq('story_id', s.id).eq('user_id', me); const { error } = await supabase.from('story_reactions').insert({ story_id: s.id, ...mine }); if (error) throw error; }); }, choice === null ? 'Réaction envoyée' : undefined);
   const answer = () => attempt(async () => { const id = await openDirect(user); useOutbox.getState().add({ me, conv: id, kind: 'text', body: `Réponse à votre story${s.body ? ` « ${s.body.slice(0, 60)} »` : ''} : ${t.trim()}` }); setT(''); }, 'Réponse envoyée en privé');
   const mine = s.story_reactions.find((r) => r.user_id === me)?.poll_choice, voted = own || mine != null, total = s.story_reactions.filter((r) => r.poll_choice !== null).length, seenBy = s.story_views.filter((v) => v.user_id !== me);
   return (

@@ -2,9 +2,10 @@ import { Bell, CircleDashed, Crown, PenLine, Phone, QrCode, Settings as Gear, Sh
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { client, ok, reload, rpc, usePeople } from '../../core/db';
+import { client, ok, quick, reload, rpc, usePeople } from '../../core/db';
 import { attempt, sheet } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
+import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { Brand, Button, Card, Empty, Field, Head, Ico, Item, Line, Screen, Txt } from '../../core/ui';
 import { cleanUsername, usernameError } from '../auth/validation';
@@ -20,7 +21,7 @@ const PRES = [['online', 'En ligne'], ['away', 'Absent'], ['busy', 'Occupé'], [
 export const useRole = (me: string) => useQuery({ queryKey: ['role'], staleTime: 300_000, queryFn: async () => ok(await supabase.from('accounts_private').select('role').eq('user_id', me).single()).role as string }).data;
 export function MyProfile() {
   const n = useNav(), { me } = useCalls(), q = usePeople([me]), p = q.data?.get(me), role = useRole(me), news = useNotices().data?.filter((x) => !x.read_at).length ?? 0, st = useStories(), fresh = st.others.filter((x) => !x.seen).length;
-  const status = () => sheet({ title: 'Mon statut', text: 'Invisible : personne ne voit que vous êtes connecté.', actions: PRES.map(([k, l]) => ({ label: p!.presence === k ? `${l} ✓` : l, on: () => attempt(async () => { ok(await supabase.from('profiles').update({ presence: k }).eq('id', me).select('id').single()); await reload('people'); }) })) });
+  const status = () => sheet({ title: 'Mon statut', text: 'Invisible : personne ne voit que vous êtes connecté.', actions: PRES.map(([k, l]) => ({ label: p!.presence === k ? `${l} ✓` : l, on: () => attempt(() => quick([[['people'], (d: Map<string, Profile>) => (d instanceof Map && d.has(me) ? new Map(d).set(me, { ...d.get(me)!, presence: k }) : d)]], async () => ok(await supabase.from('profiles').update({ presence: k }).eq('id', me).select('id').single()))) })) });
   return (
     <View style={{ flex: 1 }}><Brand title="Profil"><Ico icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /></Brand>
       {!p ? <Empty q={q} title="Profil indisponible" /> : <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 6, gap: 12, paddingBottom: 28 }}>

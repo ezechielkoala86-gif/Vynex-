@@ -29,7 +29,7 @@ function ContactForm({ send, me, close }: { send: Send; me: string; close: () =>
 }
 /** Ramène les mesures du micro à 32 barres. */
 const squeeze = (l: number[]) => Array.from({ length: 32 }, (_, i) => { const a = Math.floor((i * l.length) / 32), b = Math.max(a + 1, Math.floor(((i + 1) * l.length) / 32)); return Math.max(...l.slice(a, b)); });
-const REC = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true };
+const REC = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, numberOfChannels: 1, bitRate: 48000 }; // trois fois plus léger, la voix reste nette
 export function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context }: {
   me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string;
 }) {

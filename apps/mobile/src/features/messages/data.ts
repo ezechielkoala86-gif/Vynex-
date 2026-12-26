@@ -1,5 +1,5 @@
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { client, ok, rpc } from '../../core/db';
+import { client, ok, quick, rpc } from '../../core/db';
 import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 
@@ -53,10 +53,11 @@ const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
   },
   getNextPageParam: (last) => (last.length < PAGE ? undefined : last[last.length - 1].created_at),
 });
+/** Change un message à l'écran avant la réponse du serveur. */
+export const quickMsg = (m: Pick<Msg, 'id' | 'conversation_id'>, change: Partial<Msg>, run: () => Promise<unknown>) => quick([[['msgs', m.conversation_id], (d: { pages: Msg[][] }) => ({ ...d, pages: d.pages.map((x) => x.map((y) => (y.id === m.id ? { ...y, ...change } : y))) })]], run, 'inbox');
 export const setState = async (me: string, conversation_id: string, patch: object) => {
-  const { error } = await supabase.from('conversation_state').upsert({ conversation_id, user_id: me, ...patch }, { onConflict: 'conversation_id,user_id' });
-  if (error) throw error;
-  await client.invalidateQueries({ queryKey: ['inbox'] });
+  const p = patch as Partial<Row> & { marked_unread?: boolean };
+  await quick([[['inbox'], (l: Row[]) => (p.cleared_at ? l.filter((r) => r.id !== conversation_id) : l.map((r) => (r.id === conversation_id ? { ...r, ...p, ...(p.marked_unread && { unread: r.unread || 1 }) } : r)))]], async () => { const { error } = await supabase.from('conversation_state').upsert({ conversation_id, user_id: me, ...patch }, { onConflict: 'conversation_id,user_id' }); if (error) throw error; });
 };
 export const openDirect = async (id: string) => { const r = client.getQueryData<Row[]>(['inbox'])?.find((x) => x.type === 'direct' && x.other_id === id); if (r) return r.id; const c = await rpc<string>('open_direct', { other: id }); return c; };
 export const titleOf = (c: Conv | null | undefined, me: string, people?: Map<string, Profile>) => (!c ? '' : c.type === 'direct' ? people?.get(c.members.find((m) => m.user_id !== me)?.user_id ?? '')?.name || 'Utilisateur' : c.channel?.name ?? c.title ?? 'Groupe');

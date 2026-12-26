@@ -13,7 +13,7 @@ import { useNav } from '../../core/nav';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Ico, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
-import { sizeText, type Msg } from './data';
+import { sizeText, type Msg, quickMsg } from './data';
 import { openFile } from './media';
 import { sentFiles } from './outbox';
 import { keepFile, savedCopy, stopSave, useSave } from './save';
@@ -64,7 +64,7 @@ export function ContactCard({ m, fg }: { m: Msg; fg: string }) {
 }
 export function Poll({ m, fg, me }: { m: Msg; fg: string; me: string }) {
   const o = m.payload.options ?? [], n = m.poll_votes.length;
-  return <View style={{ gap: 8, width: 244 }}><Txt bold style={{ color: fg }}>{m.body}</Txt>{o.map((t, i) => { const v = m.poll_votes.filter((x) => x.choice === i).length, mine = m.poll_votes.some((x) => x.user_id === me && x.choice === i), k = n ? v / n : 0; return <Pressable key={i} accessibilityRole="radio" accessibilityState={{ checked: mine }} onPress={() => void attempt(() => rpc('vote_poll', { m: m.id, p_choice: i }))} style={{ borderRadius: 13, overflow: 'hidden', backgroundColor: 'rgba(128,128,150,0.18)', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: mine ? 1.5 : 0, borderColor: fg }}><View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(k * 100)}%`, backgroundColor: 'rgba(128,128,150,0.3)' }} /><View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ color: fg, flex: 1, fontSize: 15 }}>{t}</Txt><Txt bold style={{ color: fg, fontSize: 15 }}>{`${Math.round(k * 100)} %`}</Txt></View></Pressable>; })}<Txt style={{ color: fg, fontSize: 13, opacity: 0.85 }}>{n ? `${n} vote${n > 1 ? 's' : ''}` : 'Aucun vote pour le moment'}</Txt></View>;
+  return <View style={{ gap: 8, width: 244 }}><Txt bold style={{ color: fg }}>{m.body}</Txt>{o.map((t, i) => { const v = m.poll_votes.filter((x) => x.choice === i).length, mine = m.poll_votes.some((x) => x.user_id === me && x.choice === i), k = n ? v / n : 0; return <Pressable key={i} accessibilityRole="radio" accessibilityState={{ checked: mine }} onPress={() => void attempt(() => quickMsg(m, { poll_votes: [...m.poll_votes.filter((x) => x.user_id !== me), { user_id: me, choice: i }] }, () => rpc('vote_poll', { m: m.id, p_choice: i })))} style={{ borderRadius: 13, overflow: 'hidden', backgroundColor: 'rgba(128,128,150,0.18)', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: mine ? 1.5 : 0, borderColor: fg }}><View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(k * 100)}%`, backgroundColor: 'rgba(128,128,150,0.3)' }} /><View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ color: fg, flex: 1, fontSize: 15 }}>{t}</Txt><Txt bold style={{ color: fg, fontSize: 15 }}>{`${Math.round(k * 100)} %`}</Txt></View></Pressable>; })}<Txt style={{ color: fg, fontSize: 13, opacity: 0.85 }}>{n ? `${n} vote${n > 1 ? 's' : ''}` : 'Aucun vote pour le moment'}</Txt></View>;
 }
 /** Progression d'un téléchargement, avec « Annuler ». */
 export function SaveBar({ top }: { top: number }) {

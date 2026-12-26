@@ -18,7 +18,7 @@ import { Avatar, PlusMark } from '../calls/ui';
 import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
-import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, type Msg, type Row } from './data';
+import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, quickMsg, type Msg, type Row } from './data';
 import { retry, useOutbox, useUp, type Out, sentFiles } from './outbox';
 import { keepFile } from './save';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
@@ -55,9 +55,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
 
   const send: Send = (kind, body, payload, file) => { useOutbox.getState().add({ me, conv: id, kind, body, payload, file, reply: reply?.id, ttl: v?.ttl_seconds }); setReply(null); list.current?.scrollToOffset({ offset: 0, animated: true }); };
   const refresh = () => client.invalidateQueries({ queryKey: ['msgs', id] });
-  const act = (f: () => Promise<unknown>, done?: string) => attempt(async () => { await f(); await refresh(); }, done);
   const context = () => server.filter((m) => !m.deleted_at && m.kind === 'text').slice(0, 60).reverse().map((m) => `${m.sender_id === me ? 'Moi' : people?.get(m.sender_id ?? '')?.name ?? 'Quelqu\'un'} : ${m.body}`).join('\n').slice(-14000);
-  const react = (m: Msg, emoji: string) => act(async () => { const old = m.message_reactions.find((r) => r.user_id === me)?.emoji, t = supabase.from('message_reactions'), r = old === emoji ? await t.delete().eq('message_id', m.id).eq('user_id', me) : old ? await t.update({ emoji }).eq('message_id', m.id).eq('user_id', me) : await t.insert({ message_id: m.id, user_id: me, emoji }); if (r.error) throw r.error; });
+  const react = (m: Msg, emoji: string) => { const old = m.message_reactions.find((r) => r.user_id === me)?.emoji, rest = m.message_reactions.filter((r) => r.user_id !== me), off = old === emoji; return attempt(() => quickMsg(m, { message_reactions: off ? rest : [...rest, { user_id: me, emoji }] }, async () => { const t = supabase.from('message_reactions'), r = off ? await t.delete().eq('message_id', m.id).eq('user_id', me) : old ? await t.update({ emoji }).eq('message_id', m.id).eq('user_id', me) : await t.insert({ message_id: m.id, user_id: me, emoji }); if (r.error) throw r.error; })); };
 
   const menu = (m: Shown) => {
     if (m.out) return sheet({ title: m.out.failed ? 'Message non envoyé' : 'En attente d\'envoi', text: m.out.failed ?? 'Il partira dès que la connexion reviendra.', actions: [{ label: 'Réessayer maintenant', on: () => retry(m.id) }, { label: 'Supprimer', danger: true, on: () => useOutbox.getState().drop(m.id) }] });
@@ -70,10 +69,10 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
         ...(m.kind !== 'poll' ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
         ...(m.kind === 'text' ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
-        ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => act(() => rpc('pin_message', { m: m.id, pinned: !m.pinned_at })) }] : []),
+        ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
         ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id) }] : []),
-        ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => act(() => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id }))) }] : []),
+        ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => attempt(() => quickMsg(m, { deleted_at: new Date().toISOString() }, () => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id })))) }] : []),
       ],
     });
   };
@@ -110,7 +109,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
           ) : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           {far && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View>}
         </View>
-        {canWrite ? <Composer key={id} me={me} conv={id} send={send} onType={() => void onType()} reply={reply} clearReply={() => setReply(null)} edit={edit} clearEdit={() => setEdit(null)} draft={draft} context={context} saveEdit={(t) => act(() => rpc('edit_message', { m: edit!.id, p_body: t })).then((good) => { if (good) setEdit(null); return good; })} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
+        {canWrite ? <Composer key={id} me={me} conv={id} send={send} onType={() => void onType()} reply={reply} clearReply={() => setReply(null)} edit={edit} clearEdit={() => setEdit(null)} draft={draft} context={context} saveEdit={(t) => attempt(() => quickMsg(edit!, { body: t, edited_at: new Date().toISOString() }, () => rpc('edit_message', { m: edit!.id, p_body: t }))).then((good) => { if (good) setEdit(null); return good; })} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
       </KeyboardAvoidingView>
       <Viewer m={view} uri={view?.out?.file?.uri ?? (view ? sentFiles.get(view.id)?.uri : undefined)} onClose={() => setView(null)} />
     </SafeAreaView>

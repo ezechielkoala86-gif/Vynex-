@@ -22,6 +22,14 @@ const LK_HOST = 'vynex-rgv75ijh.livekit.cloud'; // adresse publique du projet Li
 const lk = () => { const c = (k: string) => env(k).replace(/\s/g, ''), a = c('LIVEKIT_API_KEY'), b = c('LIVEKIT_API_SECRET'), swap = !/^API/.test(a) && /^API/.test(b); return { host: (env('LIVEKIT_URL').trim() || LK_HOST).replace(/^\w+:\/\//, '').replace(/\/+$/, ''), key: swap ? b : a, secret: swap ? a : b }; };
 const callsReady = () => Object.values(lk()).every(Boolean);
 const lkToken = (video: object, extra: Record<string, unknown> = {}) => new SignJWT({ ...extra, video }).setProtectedHeader({ alg: 'HS256' }).setIssuer(lk().key).setNotBefore('-10s');
+/** Même personne, plusieurs demandes de suite : son identité est gardée une minute au lieu d'être redemandée à chaque fois. */
+const users = new Map<string, { user: any; until: number }>();
+async function userOf(token: string, fresh: boolean) {
+  const old = users.get(token); if (!fresh && old && old.until > Date.now()) return old.user;
+  const { data, error } = await admin.auth.getUser(token); if (error || !data?.user) { users.delete(token); return null; }
+  if (users.size > 500) users.clear(); users.set(token, { user: data.user, until: Date.now() + 60_000 }); return data.user;
+}
+const ready = new Set<string>(); // inscriptions terminées, déjà vérifiées
 /** Essaie vraiment les clés auprès de LiveKit. Le journal ne contient que le résultat, jamais les valeurs. */
 let tested = { until: 0, ok: false };
 async function callsWork() {
@@ -37,11 +45,12 @@ async function callsWork() {
   } catch (e) { console.log('LiveKit, adresse injoignable :', (e as Error).name); tested = { ok: false, until: Date.now() + 15_000 }; }
   return tested.ok;
 }
-async function access(me: Me, callId: string) {
-  const { data } = await admin.from('profiles').select('name').eq('id', me.id).single();
+async function access(me: Me, callId: string, who?: PromiseLike<{ data: { name?: string } | null }>) {
+  const { data } = await (who ?? nameRow(me));
   const token = await lkToken({ room: callId, roomJoin: true, canPublish: true, canSubscribe: true }, { name: data?.name ?? '' }).setSubject(me.id).setExpirationTime('2h').sign(new TextEncoder().encode(lk().secret));
   return { callId, url: `wss://${lk().host}`, token };
 }
+const nameRow = (me: Me) => admin.from('profiles').select('name').eq('id', me.id).single();
 async function current(me: Me, id: string) {
   if (!UUID.test(id)) throw new Fail(400, 'Appel invalide.');
   const { data, error } = await me.db.from('calls').select('ended_at').eq('id', id).maybeSingle();
@@ -49,7 +58,7 @@ async function current(me: Me, id: string) {
 }
 async function calls(me: Me, path: string[], b: any) {
   if (!callsReady()) throw new Fail(503, 'Les appels ne sont pas encore activés : il manque les clés LiveKit.');
-  if (!path[0]) { const { data, error } = await me.db.rpc('start_call', { p_users: ids(b?.userIds), p_video: b?.video === true }); check(error); later(ringAll(me, data as string, b?.video === true)); return access(me, data as string); }
+  if (!path[0]) { const people = ids(b?.userIds), [{ data, error }, who] = await Promise.all([me.db.rpc('start_call', { p_users: people, p_video: b?.video === true }), nameRow(me)]); check(error); later(ringAll(me, data as string, b?.video === true)); return access(me, data as string, Promise.resolve(who)); }
   await current(me, path[0]);
   if (path[1] === 'join') return access(me, path[0]);
   if (path[1] === 'invite') { const { data, error } = await me.db.rpc('invite_to_call', { c: path[0], p_users: ids(b?.userIds) }); check(error); later(ringAll(me, path[0], false)); return { added: data }; }
@@ -183,7 +192,7 @@ async function keep(me: Me, id: unknown, m: Ask[], text: string) {
   return (old ?? (await admin.from('ai_conversations').insert({ ...(own && { id }), ...row }).select('id').maybeSingle()).data)?.id as string | undefined;
 }
 async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
-  if (!(await me.db.from('accounts_private').select('user_id').not('onboarded_at', 'is', null).maybeSingle()).data) throw new Fail(403, 'Terminez votre inscription.');
+  if (!ready.has(me.id)) { if (!(await me.db.from('accounts_private').select('user_id').not('onboarded_at', 'is', null).maybeSingle()).data) throw new Fail(403, 'Terminez votre inscription.'); ready.add(me.id); }
   if (path[0] === 'voix') return speak(me, b);
   if (!env('OPENAI_API_KEY')) throw new Fail(503, 'Vynex AI n\'est pas encore activé : il manque la clé OpenAI.');
   if (path[0] === 'transcribe') {
@@ -206,7 +215,8 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
   const model = models().find((x) => x.id === (b.model ?? 'rapide')) ?? models()[0];
   if (model.plus && (await planOf(me))?.id === 'free') throw new Fail(403, 'Ce modèle est réservé à Vynex Plus.');
   await credit(me);
-  const body = { model: model.model, ...(model.effort && { reasoning_effort: model.effort }), messages: [{ role: 'system', content: SYSTEM + (b.voice ? SPOKEN : b.stream ? RICH : PLAIN) }, ...m.map(forApi)], max_completion_tokens: model.max }, post = (x: object, stop?: AbortSignal) => openai('chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x) }, stop);
+  const effort = b.voice === true && model.id === 'rapide' && model.effort ? 'none' : model.effort; // à voix haute, la réponse doit partir tout de suite
+  const body = { model: model.model, ...(effort && { reasoning_effort: effort }), messages: [{ role: 'system', content: SYSTEM + (b.voice ? SPOKEN : b.stream ? RICH : PLAIN) }, ...m.map(forApi)], max_completion_tokens: model.max }, post = (x: object, stop?: AbortSignal) => openai('chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x) }, stop);
   if (b.stream !== true) {
     const text = String((await (await post(body)).json()).choices?.[0]?.message?.content ?? '').trim();
     if (!text) throw new Fail(502, 'Vynex AI n\'a pas donné de réponse. Réessayez.');
@@ -259,7 +269,7 @@ async function speak(me: Me, b: any): Promise<object> {
   const demo = b?.sample === true, text = demo ? 'Bonjour, je suis Vynex AI. Comment puis-je vous aider ?' : typeof b?.text === 'string' ? b.text.trim() : '';
   if (!text || text.length > 700) throw new Fail(400, 'Texte à lire invalide.');
   if (!eleven()) throw new Fail(503, 'La voix naturelle n\'est pas encore activée.');
-  const list = await voices(), id = list.find((v) => v.id === b.voice)?.id ?? list[0].id;
+  const id = BASE_VOICES.find((v) => v.id === b.voice)?.id ?? await voices().then((l) => l.find((v) => v.id === b.voice)?.id ?? l[0].id);
   if (demo && demos.has(id)) return { audio: demos.get(id) };
   const count = async (n: number) => { if (demo) return true; const { data, error } = await admin.rpc('use_voice_chars', { u: me.id, n }); check(error); return data; };
   if (!(await count(text.length))) throw new Fail(429, 'La limite de voix naturelle est atteinte pour ce mois.');
@@ -273,8 +283,8 @@ async function speak(me: Me, b: any): Promise<object> {
   } catch (e) { await count(-text.length); if (e instanceof Fail) throw e; console.error('ElevenLabs', (e as Error).name); throw new Fail(502, 'La voix naturelle est indisponible pour le moment.'); }
 }
 async function catalogue(me: Me) {
-  const on = !!eleven(), p = await planOf(me), { data: v } = await admin.from('voice_usage').select('chars').eq('user_id', me.id).eq('month', new Date().toISOString().slice(0, 7) + '-01').maybeSingle(), { data } = await admin.from('ai_usage').select('count').eq('user_id', me.id).eq('day', new Date().toISOString().slice(0, 10)).maybeSingle();
-  return { plan: p?.id ?? 'free', limit: p?.ai_daily_limit ?? 0, used: data?.count ?? 0, voix: { on, limit: p?.voice_chars ?? 0, used: v?.chars ?? 0, list: on ? await voices() : [] }, models: models().map(({ effort: _e, max: _m, ...x }) => x) };
+  const on = !!eleven(), [p, { data: v }, { data }, list] = await Promise.all([planOf(me), admin.from('voice_usage').select('chars').eq('user_id', me.id).eq('month', new Date().toISOString().slice(0, 7) + '-01').maybeSingle(), admin.from('ai_usage').select('count').eq('user_id', me.id).eq('day', new Date().toISOString().slice(0, 10)).maybeSingle(), on ? voices() : []]);
+  return { plan: p?.id ?? 'free', limit: p?.ai_daily_limit ?? 0, used: data?.count ?? 0, voix: { on, limit: p?.voice_chars ?? 0, used: v?.chars ?? 0, list }, models: models().map(({ effort: _e, max: _m, ...x }) => x) };
 }
 
 /* ── Suppression définitive : fichiers, groupes, messages, puis compte ── */
@@ -301,11 +311,11 @@ async function remove(me: Me, b: any) {
 Deno.serve(async (req) => {
   try {
     const path = new URL(req.url).pathname.split('/').filter(Boolean), at = path.indexOf('serveur'), [route, ...rest] = path.slice(at + 1);
-    const token = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1], { data, error } = token ? await admin.auth.getUser(token) : { data: null, error: true };
-    if (error || !data?.user) throw new Fail(401, 'Connectez-vous pour continuer.');
+    const token = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1], user = token ? await userOf(token, req.method === 'DELETE') : null;
+    if (!user) throw new Fail(401, 'Connectez-vous pour continuer.');
     // Double authentification : un mot de passe seul ne suffit plus si la personne l'a activée
-    if (data.user.factors?.some((f) => f.status === 'verified') && JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal !== 'aal2') throw new Fail(403, 'Code de double authentification demandé.');
-    const me: Me = { id: data.user.id, db: createClient(url, env('SUPABASE_ANON_KEY'), { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }) as any };
+    if (user.factors?.some((f: any) => f.status === 'verified') && JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal !== 'aal2') throw new Fail(403, 'Code de double authentification demandé.');
+    const me: Me = { id: user.id, db: createClient(url, env('SUPABASE_ANON_KEY'), { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }) as any };
     const b = req.method === 'GET' ? null : await req.json().catch(() => null), k = `${req.method} ${route}`;
     const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY'), voix: !!eleven(), notifs: !!sa() } : k === 'POST calls' ? await calls(me, rest, b) : k === 'GET modeles' ? await catalogue(me) : k === 'POST salon' ? await salon(me, rest[0]) : k === 'POST ai' ? await ai(me, rest, b) : k === 'POST notifier' ? await tell(me, b) : k === 'DELETE account' ? await remove(me, b) : null;
     if (!out) throw new Fail(404, 'Page introuvable.');
