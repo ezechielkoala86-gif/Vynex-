@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "1.9.0",
+    "version": "2.0.0",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -59,9 +59,10 @@
         {
           "sounds": [
             "./assets/sonnerie.wav",
+            "./assets/sonnerie_video.wav",
             "./assets/message.wav"
           ],
-          "defaultChannel": "msg-son",
+          "defaultChannel": "msg-vynex",
           "icon": "./assets/notif.png",
           "color": "#C084FC"
         }

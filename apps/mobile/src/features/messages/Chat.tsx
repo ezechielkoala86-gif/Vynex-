@@ -4,6 +4,7 @@ import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, Ellipsis
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { alertes } from '../../core/alertes';
 import { client, reload, rpc, usePicture, usePeople } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
@@ -128,6 +129,7 @@ const Line_ = memo(function Line_({ day, hand, first, ...b }: LineProps) {
 /** Lu : la pastille disparaît tout de suite, le serveur suit. */
 let later: ReturnType<typeof setTimeout> | undefined;
 async function markRead(id: string) {
+  alertes?.clear(id);
   client.setQueryData<Row[]>(['inbox'], (l) => (l?.some((x) => x.id === id && x.unread) ? l.map((x) => (x.id === id ? { ...x, unread: 0 } : x)) : l));
   await supabase.rpc('mark_read', { c: id }); clearTimeout(later); later = setTimeout(() => void reload('inbox'), 1200);
 }

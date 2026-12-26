@@ -6,6 +6,7 @@ import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Msg, type Row } from '../features/messages/data';
 import { flush } from '../features/messages/outbox';
 import { ding } from '../features/messages/parts';
+import { alertes, onLive, onOpened } from './alertes';
 import { client, refreshOld, usePerson } from './db';
 import type { InfiniteData } from '@tanstack/react-query';
 import { nav } from './nav';
@@ -14,6 +15,8 @@ import { fetchProfiles, searchProfiles } from './profiles';
 import { supabase } from './supabase';
 import { pickPrefs, usePlus, usePrefs } from './theme';
 
+/** Au démarrage, la navigation met un instant à être prête. */
+const go = (f: () => void, n = 0) => { if (nav.isReady()) f(); else if (n < 50) setTimeout(() => go(f, n + 1), 100); };
 let joined = false; // liaison directe active : inutile de redemander les données chaque minute
 /** Un message reçu s'affiche tout de suite, avant même la vérification auprès du serveur. */
 function show(m: Msg) {
@@ -33,6 +36,14 @@ export function Live({ me }: { me: string }) {
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! }, true)); });
     ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { for (const k of ['inbox', 'msgs']) soon(k, [k]); void refreshOld(['requests', 'stories', 'notices']); void flush(); } });
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
+  }, [me]);
+
+  /* Alertes : ce qui est arrivé app fermée est déjà sur le téléphone, on le montre avant même d'être reconnecté */
+  useEffect(() => {
+    const take = () => { for (const m of JSON.parse(alertes?.recents() ?? '[]') as Msg[]) { show(m); void client.invalidateQueries({ queryKey: ['msgs', m.conversation_id] }); void client.invalidateQueries({ queryKey: ['inbox'] }); } };
+    take(); const off = onLive((l) => { if (l.type === 'message') take(); }), s = AppState.addEventListener('change', (x) => { if (x === 'active') { take(); void refreshOld(['inbox', 'msgs'], 0); if (!supabase.realtime.isConnected()) supabase.realtime.connect(); } });
+    const open = onOpened('ouvrir', (o) => { if (o.type === 'discussion' && o.conv) go(() => nav.navigate('Chat', { id: o.conv! })); else if (o.person) go(() => nav.navigate('Person', { id: o.person! })); });
+    return () => { off(); s.remove(); open(); };
   }, [me]);
 
   /* Présence : un signe de vie par minute, app visible seulement */

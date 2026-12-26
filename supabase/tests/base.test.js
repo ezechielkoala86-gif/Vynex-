@@ -211,6 +211,21 @@ test('écoute de l\'IA : ne consomme pas de demande, mais reste plafonnée', asy
   for (let i = 0; i < lim; i++) assert.equal(await one('use_ai_credit'), true); assert.equal(await one('use_ai_credit'), false); assert.equal(await one('use_voice_credit'), false);
   await root('update ai_usage set count = 0, voices = $2 where user_id = $1', [C, lim * 2]); assert.equal(await one('use_voice_credit'), false);
 });
+test('alerte : la clé montre un message, répond et refuse un appel, rien de plus', async () => {
+  const uid = (x) => db.exec(`create or replace function auth.uid() returns uuid language sql stable as $$ select ${x}::uuid $$`); await db.exec("select set_config('request.jwt.claims', '', false)"); await uid("coalesce(nullif(current_setting('my.uid', true), ''), nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')"); // comme chez Supabase
+  const off = () => db.exec("select set_config('my.uid', '', false)"), c = await val(A, 'select open_direct($1)', [B]), [m] = await send(A, c, 'Tu es là ?'); await off();
+  await root("insert into device_tokens(token, user_id) values ('tel-b', $1)", [B]); await root("insert into alert_keys(hash, token, user_id, message_id) values ('h1', 'tel-b', $1, $2)", [B, m.id]);
+  for (const u of [A, B, null]) { await no(as(u, "select alert_open('h1')")); await no(as(u, 'select * from alert_keys')); await no(as(u, "select alert_reply('h1', gen_random_uuid(), 'x')")); } await off();
+  const one = async (q, p) => Object.values((await root(q, p))[0])[0], d = await one("select alert_open('h1')"); assert.equal(d.message.body, 'Tu es là ?'); assert.equal(d.direct, true); assert.equal(d.reply, true); assert.equal(d.from, A);
+  assert.equal((await root('select count(*)::int n from message_receipts where message_id = $1 and user_id = $2', [m.id, B]))[0].n, 1);
+  const id = uuid(); assert.equal(await one("select alert_reply('h1', $1, ' oui ')", [id]), B); const [r] = await root('select sender_id, body, conversation_id from messages where id = $1', [id]); assert.deepEqual(r, { sender_id: B, body: 'oui', conversation_id: c });
+  await no(root("select alert_reply('h1', gen_random_uuid(), '  ')")); await no(root("select alert_open('faux')"), /périmée/);
+  const call = await val(A, 'select start_call(array[$1]::uuid[], true)', [B]); await off(); await root("insert into alert_keys(hash, token, user_id, call_id) values ('h2', 'tel-b', $1, $2)", [B, call]);
+  assert.equal((await one("select alert_open('h2')")).video, true); const st = async () => (await root('select status from call_participants where call_id = $1 and user_id = $2', [call, B]))[0].status; assert.equal(await st(), 'ringing'); await no(root("select alert_reply('h2', gen_random_uuid(), 'x')"));
+  await root("select alert_decline('h2')"); assert.equal(await st(), 'declined'); assert.equal((await one("select alert_open('h2')")).fini, true);
+  await root("update alert_keys set created_at = now() - interval '25 hours' where hash = 'h1'"); await no(root("select alert_open('h1')"), /périmée/);
+  await root("update device_tokens set user_id = $1 where token = 'tel-b'", [A]); await no(root("select alert_open('h2')"), /périmée/); await root("delete from device_tokens where token = 'tel-b'"); assert.equal((await root('select count(*)::int n from alert_keys'))[0].n, 0); await uid("nullif(current_setting('my.uid', true), '')");
+});
 test('abonnement : rien sans paiement vérifié, tout ce qui est annoncé ensuite, et arrêt net au remboursement', async () => {
   await db.exec("select set_config('request.jwt.claims', '{}', false)"); const plan = async (u) => (await root('select id, ai_daily_limit, voice_chars from my_plan($1)', [u]))[0], badge = async () => (await as(B, 'select plus from visible_profiles where id = $1', [A]))[0].plus;
   await no(as(A, "select ask_plus(1, 'REF-001')"), /pas encore en vente/); await no(as(A, "select admin_set_plus(1500, 'x')"), /réservé/); await no(as(A, 'select admin_plus()'), /réservé/); await no(as(A, "select admin_gift_plus('x', 1)"), /réservé/);

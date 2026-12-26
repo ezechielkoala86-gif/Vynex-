@@ -1,0 +1,121 @@
+package expo.modules.vynexalertes
+
+import android.app.Activity
+import android.app.KeyguardManager
+import android.content.Context
+import android.content.Intent
+import android.media.AudioAttributes
+import android.media.Ringtone
+import android.media.RingtoneManager
+import android.os.Build
+import android.view.WindowManager
+import expo.modules.kotlin.exception.Exceptions
+import expo.modules.kotlin.modules.Module
+import expo.modules.kotlin.modules.ModuleDefinition
+import org.json.JSONObject
+
+/** Relie les alertes Android à l'app : réglages, messages déjà reçus, bouton touché. */
+class VynexAlertesModule : Module() {
+  private val context: Context get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
+  private var tone: Ringtone? = null
+  private var waiting: String? = null
+
+  /** Consigne posée par une alerte de Vynex. Vide si l'ouverture vient d'ailleurs. */
+  private fun take(i: Intent?): String? {
+    val s = i?.getStringExtra(Alerts.EXTRA) ?: return null
+    i.removeExtra(Alerts.EXTRA)
+    return try {
+      val o = JSONObject(s)
+      if (o.optString("secret") != Alerts.secret(context)) return null
+      o.remove("secret")
+      o.toString()
+    } catch (e: Exception) {
+      null
+    }
+  }
+
+  private fun over(on: Boolean) {
+    val a: Activity = appContext.currentActivity ?: return
+    a.runOnUiThread {
+      if (Build.VERSION.SDK_INT >= 27) {
+        a.setShowWhenLocked(on)
+        a.setTurnScreenOn(on)
+      } else {
+        @Suppress("DEPRECATION")
+        val f = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        if (on) a.window.addFlags(f) else a.window.clearFlags(f)
+      }
+    }
+  }
+
+  private fun hush() {
+    try { tone?.stop() } catch (e: Exception) { /* déjà arrêtée */ }
+    tone = null
+  }
+
+  override fun definition() = ModuleDefinition {
+    Name("VynexAlertes")
+
+    Events("alerte", "ouvert")
+
+    OnCreate {
+      Alerts.listener = { s -> sendEvent("alerte", mapOf("json" to s)) }
+    }
+
+    OnActivityEntersForeground { Alerts.visible = true }
+
+    OnActivityEntersBackground { Alerts.visible = false }
+
+    OnNewIntent { i ->
+      take(i)?.let {
+        waiting = it
+        sendEvent("ouvert", mapOf("json" to it))
+      }
+    }
+
+    OnDestroy {
+      Alerts.visible = false
+      Alerts.listener = null
+      hush()
+    }
+
+    // Adresse et clé publiques du projet, sons choisis
+    Function("configure") { url: String, key: String, msgTone: String, callTone: String ->
+      Alerts.prefs(context).edit().putString("url", url).putString("key", key).putString("msgTone", msgTone).putString("callTone", callTone).apply()
+      Alerts.channels(context)
+    }
+
+    // Bouton d'alerte qui a ouvert l'app. Rendu une seule fois.
+    Function("opened") {
+      val s = waiting ?: take(appContext.currentActivity?.intent)
+      waiting = null
+      s
+    }
+
+    Function("recents") { Alerts.recents(context) }
+
+    Function("clear") { conv: String -> Alerts.clear(context, conv) }
+
+    Function("endCall") { id: String -> Alerts.endCall(context, id) }
+
+    Function("forget") { Alerts.forget(context) }
+
+    Function("overLock") { on: Boolean -> over(on) }
+
+    Function("locked") { (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked ?: false }
+
+    // Son du téléphone, app ouverte
+    Function("ring") { call: Boolean ->
+      hush()
+      val r = RingtoneManager.getRingtone(context, RingtoneManager.getDefaultUri(if (call) RingtoneManager.TYPE_RINGTONE else RingtoneManager.TYPE_NOTIFICATION))
+      if (r != null) {
+        r.audioAttributes = AudioAttributes.Builder().setUsage(if (call) AudioAttributes.USAGE_NOTIFICATION_RINGTONE else AudioAttributes.USAGE_NOTIFICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        if (Build.VERSION.SDK_INT >= 28) r.isLooping = call
+        r.play()
+        tone = r
+      }
+    }
+
+    Function("hush") { hush() }
+  }
+}

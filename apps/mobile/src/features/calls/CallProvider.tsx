@@ -2,9 +2,10 @@ import { useAudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, PermissionsAndroid, Platform, Vibration } from 'react-native';
-import type { Profile } from '../../core/profiles';
+import { alertes, onLive, onOpened } from '../../core/alertes';
+import { fetchProfiles, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
-import { pushOn } from '../../core/push';
+import { pushOn, tell } from '../../core/push';
 import { usePrefs } from '../../core/theme';
 import * as api from './api';
 
@@ -48,17 +49,19 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
 
   /* Sonnerie, tonalité et vibration */
   const ring = useAudioPlayer(require('../../../assets/sonnerie.wav'));
+  const ringVideo = useAudioPlayer(require('../../../assets/sonnerie_video.wav'));
   const back = useAudioPlayer(require('../../../assets/tonalite.wav'));
   useEffect(() => {
-    const p = call.phase === 'incoming' ? ring : call.phase === 'outgoing' ? back : null;
+    const tel = call.phase === 'incoming' && !!alertes && usePrefs.getState().ringTone === 'tel', p = call.phase === 'incoming' ? (call.video ? ringVideo : ring) : call.phase === 'outgoing' ? back : null;
     // Ne pas déranger, ou alertes d'appel coupées : l'écran s'affiche, sans sonner
     const { notif } = usePrefs.getState(); if (!p || (call.phase === 'incoming' && (notif.dnd || !notif.calls))) return;
-    p.loop = true;
-    void p.seekTo(0);
-    p.play();
-    if (call.phase === 'incoming') Vibration.vibrate([0, 500, 600], true);
-    return () => { p.pause(); Vibration.cancel(); };
-  }, [call.phase, ring, back]);
+    let on = false; const { id } = call;
+    const play = () => { if (on) return; on = true; if (id) alertes?.endCall(id); if (tel) alertes!.ring(true); else { p.loop = true; void p.seekTo(0); p.play(); } if (call.phase === 'incoming') Vibration.vibrate([0, 500, 600], true); };
+    // App derrière une autre : l'alerte Android sonne déjà, l'app prend le relais quand on l'ouvre
+    if (call.phase === 'outgoing' || AppState.currentState === 'active' || !pushOn() || !alertes) play();
+    const s = AppState.addEventListener('change', (x) => { if (x === 'active') play(); });
+    return () => { s.remove(); if (!on) return; if (tel) alertes!.hush(); else p.pause(); Vibration.cancel(); };
+  }, [call.phase, call.video, ring, ringVideo, back]);
 
   const finish = useCallback((reason: string, silent = false, missed = false) => {
     const c = ref.current;
@@ -71,7 +74,8 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
 
   const hangUp = useCallback((reason?: string) => {
     const c = ref.current;
-    if (c.id) void api.setStatus(c.id, 'left');
+    // Pas encore décroché : les autres téléphones doivent cesser de sonner
+    if (c.id) { const id = c.id; void api.setStatus(id, 'left').then(() => { if (!c.startedAt) void tell('fin', id); }); }
     finish(reason ?? (c.startedAt ? 'Appel terminé' : 'Appel annulé'));
   }, [finish]);
 
@@ -102,7 +106,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     update({ phase: 'incoming', id, video: c.video, group: c.group, people: first, mic: false, cam: false });
     void api.setStatus(id, 'ringing');
     // App en arrière-plan : son écran d'appel ne se voit pas, le téléphone sonne par une notification
-    const { notif } = usePrefs.getState(); if (AppState.currentState !== 'active' && !pushOn() && notif.calls && !notif.dnd) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appels' } as never }).catch(() => {});
+    const { notif } = usePrefs.getState(); if (AppState.currentState !== 'active' && !pushOn() && notif.calls && !notif.dnd) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appel-audio' } as never }).catch(() => {});
   }, [me, update]);
 
   const accept = useCallback(async () => {
@@ -128,7 +132,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   }, [finish]);
 
   /* L'alerte disparaît dès qu'on répond, refuse, ou que ça ne sonne plus */
-  useEffect(() => { const { id } = call; if (id && call.phase !== 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); return () => { if (id && call.phase === 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); }; }, [call.id, call.phase]);
+  useEffect(() => { const { id } = call; if (id && call.phase !== 'incoming') { alertes?.endCall(id); void Notifications.dismissNotificationAsync(id).catch(() => {}); } return () => { if (id && call.phase === 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); }; }, [call.id, call.phase]);
 
   /* Délais : on n'attend jamais sans fin */
   useEffect(() => {
@@ -188,6 +192,20 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
       });
     return () => { void supabase.removeChannel(ch); };
   }, [call.id, call.phase === 'ended', me, finish, patch]);
+
+  /* Alerte Android : appel à prendre, à voir ou à lancer. L'écran d'appel passe par-dessus le verrouillage, seulement le temps de l'appel. */
+  const above = useRef(false);
+  useEffect(() => { if (above.current && ['idle', 'ended'].includes(call.phase)) { above.current = false; alertes?.overLock(false); } }, [call.phase]);
+  useEffect(() => {
+    const off = onOpened('appels', (o) => void (async () => {
+      if (o.type === 'appel' && o.call && !seen.current.has(o.call)) {
+        if (alertes?.locked()) { above.current = true; alertes.overLock(true); }
+        await incoming(o.call); if (ref.current.id !== o.call) { above.current = false; alertes?.overLock(false); alertes?.endCall(o.call); return; } if (o.accept) void accept();
+      } else if (o.type === 'appeler' && o.user) { if (o.conv) alertes?.clear(o.conv); const p = (await fetchProfiles([o.user]).catch(() => null))?.get(o.user); if (p?.username) void start([p], !!o.video); else Alert.alert('Appel impossible', 'Vérifiez votre connexion puis réessayez.'); }
+    })());
+    const live = onLive((l) => { if (l.type === 'appel' && l.call) void incoming(l.call); });
+    return () => { off(); live(); };
+  }, [incoming, accept, start]);
 
   /* Boutons de la notification */
   useEffect(() => {

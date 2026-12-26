@@ -10,6 +10,7 @@ import { Pic } from '../../core/pic';
 import { posterOf } from '../../core/video';
 import { attempt, confirm, Toast } from '../../core/dialog';
 import { useNav } from '../../core/nav';
+import { alertes } from '../../core/alertes';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Ico, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
@@ -98,4 +99,4 @@ export function Film({ url, loop, onEnd }: { url: string; loop?: boolean; onEnd?
   return <View style={{ width: '100%', height: '100%', justifyContent: 'center' }}><VideoView player={p} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={!onEnd} />{state === 'error' ? <View style={{ position: 'absolute', alignSelf: 'center' }}><Failed text="Lecture interrompue." on={() => { setState('loading'); void p.replaceAsync(url).then(() => p.play()).catch(() => setState('error')); }} /></View> : state === 'loading' ? <View pointerEvents="none" style={{ position: 'absolute', alignSelf: 'center' }}><ActivityIndicator color="#fff" size="large" /></View> : null}</View>;
 }
 /** Petit son à la réception d'un message, app ouverte. */
-export function ding() { const { notif } = usePrefs.getState(); if (!notif.sound || notif.silent) return; const p = createAudioPlayer(require('../../../assets/message.wav')); p.volume = 0.5; p.play(); setTimeout(() => p.remove(), 2500); }
+export function ding() { const { notif } = usePrefs.getState(); if (!notif.sound || notif.silent) return; if (alertes && usePrefs.getState().msgTone === 'tel') return alertes.ring(false); const p = createAudioPlayer(require('../../../assets/message.wav')); p.volume = 0.5; p.play(); setTimeout(() => p.remove(), 2500); }

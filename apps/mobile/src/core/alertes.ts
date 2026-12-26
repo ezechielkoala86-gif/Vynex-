@@ -1,0 +1,23 @@
+import { requireOptionalNativeModule } from 'expo';
+import { usePrefs } from './theme';
+
+/** Consigne d'une alerte touchée : discussion à montrer, appel à prendre ou à lancer. */
+export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'autre'; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
+export type Live = { type: 'message' | 'appel' | 'fin'; conv?: string; call?: string };
+type Sub = { remove(): void };
+type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; opened(): string | null; recents(): string; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; addListener(e: 'alerte' | 'ouvert', f: (x: { json: string }) => void): Sub };
+/** Service Android de Vynex. Absent sur iPhone et dans le navigateur. */
+export const alertes = requireOptionalNativeModule<Native>('VynexAlertes');
+export function configureAlertes() {
+  const { ringTone, msgTone } = usePrefs.getState(); alertes?.configure(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_JWT ?? '', msgTone, ringTone);
+}
+let last: { o: Opened; n: number } | null = null, n = 0, wired = false;
+const seen = new Map<string, number>(), hands = new Map<string, (o: Opened) => void>();
+const tell = () => { if (last) for (const [k, f] of hands) if ((seen.get(k) ?? 0) < last.n) { seen.set(k, last.n); f(last.o); } };
+/** Prévient à chaque ouverture par une alerte, celle du démarrage comprise. Chaque écoute, nommée, la reçoit une seule fois. */
+export function onOpened(key: string, f: (o: Opened) => void): () => void {
+  if (!alertes) return () => {};
+  if (!wired) { wired = true; const first = alertes.opened(); if (first) last = { o: JSON.parse(first), n: ++n }; alertes.addListener('ouvert', ({ json }) => { alertes.opened(); last = { o: JSON.parse(json), n: ++n }; tell(); }); }
+  hands.set(key, f); tell(); return () => { if (hands.get(key) === f) hands.delete(key); };
+}
+export function onLive(f: (l: Live) => void): () => void { if (!alertes) return () => {}; const s = alertes.addListener('alerte', ({ json }) => f(JSON.parse(json))); return () => s.remove(); }
