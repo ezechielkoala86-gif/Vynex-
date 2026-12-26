@@ -66,7 +66,14 @@ async function salon(me: Me, id: string) {
 
 /* ── Alertes app fermée, par Firebase. Le texte des messages n'est jamais envoyé à Google. ── */
 type Sa = { project_id: string; client_email: string; private_key: string; token_uri?: string };
-const sa = (): Sa | null => { try { const j = JSON.parse(env('FIREBASE_SERVICE_ACCOUNT')); return j.project_id && j.client_email && j.private_key ? j : null; } catch { return null; } };
+/** Clé collée depuis un téléphone : accolade oubliée ou guillemets changés, les trois champs sont retrouvés quand même. Le journal dit ce qui manque, jamais les valeurs. */
+const sa = (): Sa | null => {
+  const t = env('FIREBASE_SERVICE_ACCOUNT').replace(/[\u201c\u201d\u00ab\u00bb]/g, '"'), get = (k: string) => new RegExp('"' + k + '"\\s*:\\s*"([^"]+)"').exec(t)?.[1]?.trim() ?? '';
+  const a = { project_id: get('project_id'), client_email: get('client_email'), private_key: get('private_key').replace(/\\n/g, '\n') };
+  const miss = [!a.project_id && 'project_id', !a.client_email && 'client_email', !/BEGIN PRIVATE KEY[\s\S]+END PRIVATE KEY/.test(a.private_key) && 'private_key'].filter(Boolean);
+  if (t && miss.length) console.log('Firebase, il manque :', miss.join(', '), '; longueur du texte :', t.length);
+  return miss.length ? null : a;
+};
 let bearer = { v: '', until: 0 };
 async function google(a: Sa) {
   if (bearer.until > Date.now()) return bearer.v;
