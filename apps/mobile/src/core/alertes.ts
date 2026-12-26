@@ -1,11 +1,12 @@
 import { requireOptionalNativeModule } from 'expo';
+import { AppState } from 'react-native';
 import { usePrefs } from './theme';
 
 /** Consigne d'une alerte touchée : discussion à montrer, appel à prendre ou à lancer. */
 export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'autre'; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
 export type Live = { type: 'message' | 'appel' | 'fin'; conv?: string; call?: string };
 type Sub = { remove(): void };
-type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; opened(): string | null; recents(): string; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; addListener(e: 'alerte' | 'ouvert', f: (x: { json: string }) => void): Sub };
+type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; opened(): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; addListener(e: 'alerte' | 'ouvert', f: (x: { json: string }) => void): Sub };
 /** Service Android de Vynex. Absent sur iPhone et dans le navigateur. */
 export const alertes = requireOptionalNativeModule<Native>('VynexAlertes');
 export function configureAlertes() {
@@ -17,7 +18,13 @@ const tell = () => { if (last) for (const [k, f] of hands) if ((seen.get(k) ?? 0
 /** Prévient à chaque ouverture par une alerte, celle du démarrage comprise. Chaque écoute, nommée, la reçoit une seule fois. */
 export function onOpened(key: string, f: (o: Opened) => void): () => void {
   if (!alertes) return () => {};
-  if (!wired) { wired = true; const first = alertes.opened(); if (first) last = { o: JSON.parse(first), n: ++n }; alertes.addListener('ouvert', ({ json }) => { alertes.opened(); last = { o: JSON.parse(json), n: ++n }; tell(); }); }
+  if (!wired) {
+    wired = true;
+    // L'écran a pu être recréé par l'alerte sans que l'app redémarre : on relit la consigne à chaque retour
+    const read = () => { const x = alertes!.opened(); if (x) { last = { o: JSON.parse(x), n: ++n }; tell(); } }, front = AppState.currentState === 'active';
+    alertes.onScreen(front); AppState.addEventListener('change', (s) => { alertes!.onScreen(s === 'active'); if (s === 'active') setTimeout(read, 150); }); read();
+    alertes.addListener('ouvert', ({ json }) => { alertes!.opened(); last = { o: JSON.parse(json), n: ++n }; tell(); });
+  }
   hands.set(key, f); tell(); return () => { if (hands.get(key) === f) hands.delete(key); };
 }
 export function onLive(f: (l: Live) => void): () => void { if (!alertes) return () => {}; const s = alertes.addListener('alerte', ({ json }) => f(JSON.parse(json))); return () => s.remove(); }

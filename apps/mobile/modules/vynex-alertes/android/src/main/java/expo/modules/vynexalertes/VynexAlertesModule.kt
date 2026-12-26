@@ -92,6 +92,9 @@ class VynexAlertesModule : Module() {
       s
     }
 
+    // L'app confirme elle-même qu'elle est à l'écran : si l'événement Android est passé avant son démarrage, rien n'est manqué
+    Function("onScreen") { on: Boolean -> Alerts.visible = on }
+
     Function("recents") { Alerts.recents(context) }
 
     Function("clear") { conv: String -> Alerts.clear(context, conv) }
