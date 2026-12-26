@@ -8,7 +8,7 @@ import {
   type Participant, type RoomOptions,
 } from 'livekit-client';
 import { ChevronDown, Ellipsis, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2 } from 'lucide-react-native';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
@@ -128,7 +128,17 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   }, 'Réglage indisponible');
 
   const speaker = () => safe(async () => { await out.ready; out.auto = false; await AudioSession.selectAudioOutput(Platform.OS === 'ios' ? (loud ? 'default' : 'force_speaker') : loud ? 'earpiece' : 'speaker'); setLoud(!loud); }, 'Sortie indisponible');
-  const main = swap && solo && mine ? mine : others[0];
+  const list = pin ? [...others].sort((a, b) => Number(keyOf(b) === pin.key) - Number(keyOf(a) === pin.key)) : others;
+  const cols = width > height ? Math.min(list.length, 3) : list.length <= 2 ? 1 : list.length <= 6 ? 2 : 3;
+  const tapTile = (k: string) => setPin((p) => (p?.key !== k ? { key: k, full: false } : p.full ? null : { key: k, full: true }));
+  const cams = isCameraEnabled || tracks.some((t) => t.source === Track.Source.ScreenShare || (isTrackReference(t) && !t.publication.isMuted && !!t.publication.track)), show = !live || bars || !cams || state !== ConnectionState.Connected;
+  // Un appui sur la petite vidéo l'échange avec la grande, aussi pendant la sonnerie. À la réponse, l'autre revient en grand
+  const flipped = swap && !!mine && (live ? cams : isCameraEnabled), main = flipped ? mine : others[0];
+  useEffect(() => { if (live) setSwap(false); }, [live]);
+  // Vidéo : les commandes s'effacent seules, un toucher les ramène
+  useEffect(() => { if (!live || !cams || !bars || menu) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, isMicrophoneEnabled, loud, front]);
+
+  // Toujours après les effets : sinon réduire l'appel ferait planter l'écran
   if (minimized)
     return (
       <Floating bottom>
@@ -139,17 +149,10 @@ function Stage({ onConnected }: { onConnected: () => void }) {
       </Floating>
     );
 
-  const list = pin ? [...others].sort((a, b) => Number(keyOf(b) === pin.key) - Number(keyOf(a) === pin.key)) : others;
-  const cols = width > height ? Math.min(list.length, 3) : list.length <= 2 ? 1 : list.length <= 6 ? 2 : 3;
-  const tapTile = (k: string) => setPin((p) => (p?.key !== k ? { key: k, full: false } : p.full ? null : { key: k, full: true }));
-  const cams = isCameraEnabled || tracks.some((t) => t.source === Track.Source.ScreenShare || (isTrackReference(t) && !t.publication.isMuted && !!t.publication.track)), show = !live || bars || !cams || state !== ConnectionState.Connected;
-  // Vidéo : les commandes s'effacent seules, un toucher les ramène
-  useEffect(() => { if (!live || !cams || !bars || menu) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, isMicrophoneEnabled, loud, front]);
-
   return (
     <View style={{ flex: 1 }}>
       <Pressable style={StyleSheet.absoluteFill} onPress={() => live && cams && setBars((b) => !b)} accessibilityLabel="Afficher ou masquer les commandes">
-        {!live ? <><Backdrop /><Center /></> : solo && !cams ? <Still p={call.people[0]} /> : solo ? <Tile t={main} fallback={call.people[0]} mirror={main?.participant.isLocal && front} pip /> : (
+        {!live ? (flipped ? <Tile t={mine} mirror={front} /> : <><Backdrop /><Center /></>) : solo && !cams ? <Still p={call.people[0]} /> : solo || flipped ? <Tile t={main} fallback={flipped ? { id: room.localParticipant.identity, name: 'Moi' } : call.people[0]} mirror={main?.participant.isLocal && front} pip /> : (
           <View style={[s.grid, { paddingTop: ins.top + 84, paddingBottom: ins.bottom + 126 }, pin?.full && { padding: 0, paddingTop: 0, paddingBottom: 0 }]}>
             {(pin?.full ? list.slice(0, 1) : list).map((t, i) => {
               const big = !!pin && i === 0;
@@ -171,6 +174,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
           <Round icon={ChevronDown} label="Réduire l'appel" onPress={() => setMinimized(true)} size={46} />
           <View style={{ flex: 1, alignItems: 'center' }}>
             {live && cams && <T w={600} style={{ fontSize: 17 }} numberOfLines={1}>{names(call.people)}</T>}
+            {!live && flipped && <><T w={600} style={{ fontSize: 17 }} numberOfLines={1}>{names(call.people)}</T><T style={{ color: C.dim, fontSize: 14, marginTop: 3 }}>{call.ringing ? 'Sonnerie…' : 'Appel en cours…'}</T></>}
             {live && cams && <View style={s.status}><Bars p={remotes[0]} local={localParticipant} /><Timer /><Definition t={others[0]} /></View>}
           </View>
           <Round icon={Ellipsis} label="Options de l'appel" onPress={() => setMenu(true)} size={46} />
@@ -178,8 +182,8 @@ function Stage({ onConnected }: { onConnected: () => void }) {
       )}
 
       {(isCameraEnabled || (live && cams)) && (
-        <Floating onDoubleTap={live && solo ? () => setSwap((v) => !v) : undefined}>
-          <Tile t={swap && solo && live ? others[0] : mine} fallback={swap && solo && live ? call.people[0] : { id: room.localParticipant.identity, name: 'Moi' }} mirror={!(swap && solo && live) && front} size={52} top />
+        <Floating onTap={() => setSwap((v) => !v)}>
+          <Tile t={flipped ? others[0] : mine} fallback={flipped ? call.people[0] : { id: room.localParticipant.identity, name: 'Moi' }} mirror={!flipped && front} size={52} top />
           {!isMicrophoneEnabled && <View style={s.muted}><MicOff size={14} color="#fff" /></View>}
         </Floating>
       )}
@@ -276,8 +280,11 @@ function LiveTile({ t, fallback, mirror, rounded, label, size, top, pip }: { t: 
   );
 }
 
-/** Fenêtre flottante : glisser, pincer pour agrandir, double toucher pour inverser. */
-function Floating({ children, onDoubleTap, bottom }: { children: React.ReactNode; onDoubleTap?: () => void; bottom?: boolean }) {
+/** Fenêtre flottante : glisser, pincer pour agrandir, toucher pour la mettre en grand écran. */
+function Floating({ children, onTap, bottom }: { children: React.ReactNode; onTap?: () => void; bottom?: boolean }) {
+  // Deux touchers rapides comptent pour un seul
+  const tap = useRef(onTap), last = useRef(0), can = !!onTap; tap.current = onTap;
+  const touch = useCallback(() => { if (Date.now() - last.current < 350) return; last.current = Date.now(); tap.current?.(); }, []);
   const { width: W, height: H } = useWindowDimensions();
   const ins = useSafeAreaInsets();
   const w = useSharedValue(112), x = useSharedValue(W - 130), y = useSharedValue(bottom ? H - 300 : ins.top + 92);
@@ -289,10 +296,10 @@ function Floating({ children, onDoubleTap, bottom }: { children: React.ReactNode
       .onUpdate((e) => { x.value = clamp(sx.value + e.translationX, 10, W - w.value - 10); y.value = clamp(sy.value + e.translationY, ins.top + 6, H - w.value * 1.36 - ins.bottom - 6); });
     const pinch = Gesture.Pinch().onStart(() => { sw.value = w.value; }).onUpdate((e) => { w.value = clamp(sw.value * e.scale, 84, W * 0.6); x.value = clamp(x.value, 10, W - w.value - 10); });
     const all = [pan, pinch];
-    return onDoubleTap ? Gesture.Simultaneous(...all, Gesture.Tap().numberOfTaps(2).runOnJS(true).onEnd(() => onDoubleTap())) : Gesture.Simultaneous(...all);
-  }, [W, H, ins.top, ins.bottom, onDoubleTap, sx, sy, sw, w, x, y]);
+    return can ? Gesture.Simultaneous(...all, Gesture.Tap().maxDistance(10).runOnJS(true).onEnd((_, ok) => { if (ok) touch(); })) : Gesture.Simultaneous(...all);
+  }, [W, H, ins.top, ins.bottom, can, touch, sx, sy, sw, w, x, y]);
   const st = useAnimatedStyle(() => ({ width: w.value, height: w.value * 1.36, transform: [{ translateX: x.value }, { translateY: y.value }] }));
-  return <GestureDetector gesture={g}><Animated.View style={[s.float, st]}>{children}</Animated.View></GestureDetector>;
+  return <GestureDetector gesture={g}><Animated.View {...(can && { accessible: true, accessibilityRole: 'button' as const, accessibilityLabel: 'Mettre cette vidéo en grand écran', onAccessibilityTap: touch })} style={[s.float, st]}>{children}</Animated.View></GestureDetector>;
 }
 
 const s = StyleSheet.create({
