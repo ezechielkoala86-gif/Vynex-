@@ -55,6 +55,8 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const tel = call.phase === 'incoming' && !!alertes && usePrefs.getState().ringTone === 'tel', p = call.phase === 'incoming' ? (call.video ? ringVideo : ring) : call.phase === 'outgoing' ? back : null;
     // Ne pas déranger, ou alertes d'appel coupées : l'écran s'affiche, sans sonner
     const { notif } = usePrefs.getState(); if (!p || (call.phase === 'incoming' && (notif.dnd || !notif.calls))) return;
+    // Celui qui appelle entend la tonalité jusqu'à la réponse. Android la joue sur le canal des appels, sinon l'appel la couperait
+    if (call.phase === 'outgoing' && alertes?.dialing(true)) return () => { alertes!.dialing(false); };
     let on = false; const { id } = call;
     const play = () => { if (on) return; on = true; if (id) alertes?.endCall(id); if (tel) alertes!.ring(true); else { p.loop = true; void p.seekTo(0); p.play(); } if (call.phase === 'incoming') Vibration.vibrate([0, 500, 600], true); };
     // App derrière une autre : l'alerte Android sonne déjà, l'app prend le relais quand on l'ouvre

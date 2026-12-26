@@ -27,17 +27,23 @@ const OPTIONS: RoomOptions = {
   publishDefaults: { simulcast: true, videoSimulcastLayers: [VideoPresets.h180, VideoPresets.h360], dtx: true, red: true, stopMicTrackOnMute: false },
 };
 
+/** Appel audio : la tonalité sort par le haut-parleur, puis la voix passe à l'écouteur dès la réponse, sauf si la personne a choisi. */
+const out = { ready: Promise.resolve(), auto: false };
 export function CallRoom() {
   const { call, connected } = useCalls();
   useEffect(() => {
-    void (async () => { await AudioSession.configureAudio({
+    out.auto = false; const aloud = Platform.OS === 'android' && !call.video && call.phase === 'outgoing';
+    out.ready = (async () => { await AudioSession.configureAudio({
       android: { preferredOutputList: call.video ? ['bluetooth', 'headset', 'speaker'] : ['bluetooth', 'headset', 'earpiece'], audioTypeOptions: { manageAudioFocus: true, audioMode: 'inCommunication' } },
       ios: { defaultOutput: call.video ? 'speaker' : 'earpiece' },
-    }); await AudioSession.startAudioSession(); })().catch((e) => console.warn('Audio', e));
+    }); await AudioSession.startAudioSession();
+      // Avec des écouteurs, rien ne change : le son reste dedans
+      if (aloud && !(await AudioSession.getAudioOutputs()).some((x) => x === 'bluetooth' || x === 'headset')) { await AudioSession.selectAudioOutput('speaker'); out.auto = true; } })().catch((e) => console.warn('Audio', e));
     return () => { void AudioSession.stopAudioSession(); };
     // Réglé une seule fois : couper la caméra ne doit pas changer la sortie du son
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  useEffect(() => { if (call.phase === 'live') void out.ready.then(async () => { if (out.auto) { out.auto = false; await AudioSession.selectAudioOutput('earpiece'); } }).catch(() => {}); }, [call.phase]);
   if (!call.access) return <Waiting />;
   return (
     <LiveKitRoom serverUrl={call.access.url} token={call.access.token} connect audio={call.mic} video={call.cam} options={{ ...OPTIONS, audioCaptureDefaults: { ...OPTIONS.audioCaptureDefaults, noiseSuppression: usePrefs.getState().noise } }}
@@ -120,7 +126,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
     setNoise(on);
   }, 'Réglage indisponible');
 
-  const speaker = () => safe(async () => { await AudioSession.selectAudioOutput(Platform.OS === 'ios' ? (loud ? 'default' : 'force_speaker') : loud ? 'earpiece' : 'speaker'); setLoud(!loud); }, 'Sortie indisponible');
+  const speaker = () => safe(async () => { await out.ready; out.auto = false; await AudioSession.selectAudioOutput(Platform.OS === 'ios' ? (loud ? 'default' : 'force_speaker') : loud ? 'earpiece' : 'speaker'); setLoud(!loud); }, 'Sortie indisponible');
   const main = swap && solo && mine ? mine : others[0];
   if (minimized)
     return (

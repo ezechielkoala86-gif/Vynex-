@@ -5,8 +5,10 @@ import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.media.Ringtone
 import android.media.RingtoneManager
+import android.net.Uri
 import android.os.Build
 import android.view.WindowManager
 import expo.modules.kotlin.exception.Exceptions
@@ -19,6 +21,7 @@ class VynexAlertesModule : Module() {
   private val context: Context get() = appContext.reactContext?.applicationContext ?: throw Exceptions.ReactContextLost()
   private var tone: Ringtone? = null
   private var waiting: String? = null
+  private var dial: MediaPlayer? = null
 
   /** Consigne posée par une alerte de Vynex. Vide si l'ouverture vient d'ailleurs. */
   private fun take(i: Intent?): String? {
@@ -53,6 +56,26 @@ class VynexAlertesModule : Module() {
     tone = null
   }
 
+  /** Tonalité entendue par celui qui appelle. Sur le canal des appels : le démarrage de l'appel ne la coupe pas. */
+  private fun dialing(on: Boolean): Boolean {
+    dial?.let { p -> try { p.release() } catch (e: Exception) { /* déjà arrêtée */ } }
+    dial = null
+    if (!on) return true
+    val p = MediaPlayer()
+    return try {
+      p.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_VOICE_COMMUNICATION).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+      p.setDataSource(context, Uri.parse("android.resource://${context.packageName}/raw/tonalite"))
+      p.isLooping = true
+      p.prepare()
+      p.start()
+      dial = p
+      true
+    } catch (e: Exception) {
+      p.release()
+      false
+    }
+  }
+
   override fun definition() = ModuleDefinition {
     Name("VynexAlertes")
 
@@ -77,6 +100,7 @@ class VynexAlertesModule : Module() {
       Alerts.visible = false
       Alerts.listener = null
       hush()
+      dialing(false)
     }
 
     // Adresse et clé publiques du projet, sons choisis
@@ -120,5 +144,8 @@ class VynexAlertesModule : Module() {
     }
 
     Function("hush") { hush() }
+
+    // Vrai si la tonalité joue bien
+    Function("dialing") { on: Boolean -> dialing(on) }
   }
 }
