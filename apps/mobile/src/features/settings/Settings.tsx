@@ -19,7 +19,7 @@ import { forgetFiles } from '../messages/save';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
 import { ago } from '../../core/profiles';
-import { pushOn } from '../../core/push';
+import { pushOn, registerPush } from '../../core/push';
 import { supabase } from '../../core/supabase';
 import { COLORS, usePrefs, WALLS, type Notif } from '../../core/theme';
 import { Button, Card, Empty, Field, Head, Item, Line, Screen, Toggle, Txt } from '../../core/ui';
@@ -134,8 +134,10 @@ function Logins() {
 }
 /* ── Notifications ── */
 function Notifs() {
+  const [busy, setBusy] = useState(false), [sent, setSent] = useState(false);
+  const trial = async () => { setBusy(true); setSent(false); setSent(await attempt(async () => { await registerPush(); await api('POST', '/notifier', { type: 'essai' }); })); setBusy(false); };
   const p = usePrefs(), v = p.notif, t = (k: keyof Notif, label: string, sub?: string) => <Toggle key={k} label={label} sub={sub} value={v[k]} off={(k !== 'dnd' && v.dnd) || (v.silent && (k === 'sound' || k === 'vibrate'))} on={(x) => p.set({ notif: { ...p.notif, [k]: x } })} />;
-  return <><Card>{t('dnd', 'Ne pas déranger', 'Aucune alerte ni sonnerie, même pour les appels')}</Card><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('calls', 'Appels', 'Sinon, l\'appel s\'affiche sans sonner')}{t('invites', 'Invitations', 'Demandes d\'amis et réponses')}{t('stories', 'Stories de mes amis')}</Card><Head>Sons et vibrations</Head><Card>{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Alertes affichées sans son ni vibration')}{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Txt dim style={{ fontSize: 14 }}>{pushOn() ? 'Vynex peut vous prévenir même quand l\'app est fermée. Le texte des messages n\'est jamais envoyé avec l\'alerte.' : 'Pour l\'instant, Vynex vous prévient quand l\'app est ouverte ou vient de passer en arrière-plan. Les alertes de l\'app fermée demandent Firebase, pas encore relié.'}</Txt></>;
+  return <><Card>{t('dnd', 'Ne pas déranger', 'Aucune alerte ni sonnerie, même pour les appels')}</Card><Head>Me prévenir pour</Head><Card>{t('messages', 'Messages privés')}{t('groups', 'Groupes')}{t('calls', 'Appels', 'Sinon, l\'appel s\'affiche sans sonner')}{t('invites', 'Invitations', 'Demandes d\'amis et réponses')}{t('stories', 'Stories de mes amis')}</Card><Head>Sons et vibrations</Head><Card>{t('sound', 'Son')}{t('vibrate', 'Vibrations')}{t('silent', 'Mode silencieux', 'Alertes affichées sans son ni vibration')}{t('preview', 'Aperçu du message', 'Affiche le texte dans la notification')}</Card><Card><Item label="Réglages du téléphone" sub="Autoriser ou couper les notifications de Vynex" on={() => void Linking.openSettings()} /></Card><Button label="Tester les alertes" kind="soft" busy={busy} onPress={() => void trial()} />{sent && <Card style={{ padding: 14 }}><Txt>Quittez Vynex maintenant et verrouillez le téléphone. L'alerte arrive dans une dizaine de secondes.</Txt></Card>}<Txt dim style={{ fontSize: 14 }}>{pushOn() ? 'Vynex peut vous prévenir même quand l\'app est fermée. Le texte des messages n\'est jamais envoyé avec l\'alerte.' : 'Pour l\'instant, Vynex vous prévient quand l\'app est ouverte ou vient de passer en arrière-plan. Touchez « Tester les alertes » pour savoir ce qui manque.'}</Txt></>;
 }
 /* ── Apparence ── */
 function Look() {

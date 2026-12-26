@@ -103,8 +103,18 @@ type Notif = { calls?: boolean; invites?: boolean; dnd?: boolean; messages?: boo
 async function prefsOf(users: string[]) { const { data } = await admin.from('user_settings').select('user_id, prefs').in('user_id', users); return new Map((data ?? []).map((x) => [x.user_id as string, ((x.prefs as { notif?: Notif })?.notif ?? {}) as Notif])); }
 const channel = (n: Notif = {}) => (n.silent ? 'msg-muet' : n.sound === false ? (n.vibrate === false ? 'msg-muet' : 'msg-vibre') : 'msg-son');
 const LABEL: Record<string, string> = { image: 'Photo', gif: 'GIF', video: 'Vidéo', voice: 'Message vocal', file: 'Document', poll: 'Sondage', location: 'Position', contact: 'Contact', sticker: 'Autocollant' };
+/** « Tester les alertes » : une vraie alerte vers ses propres téléphones, dix secondes plus tard, le temps de fermer l'app. */
+async function trial(me: Me) {
+  const a = sa(); if (!a) throw new Fail(503, 'La clé Firebase n\'est pas encore reconnue par le serveur.');
+  const { count } = await admin.from('device_tokens').select('token', { count: 'exact', head: true }).eq('user_id', me.id);
+  if (!count) throw new Fail(400, 'Ce téléphone n\'est pas encore enregistré. Autorisez les notifications, puis rouvrez Vynex.');
+  try { await google(a); } catch (e) { console.error('Essai :', (e as Error).message); throw new Fail(502, 'Google refuse la clé Firebase.'); }
+  later((async () => { await new Promise((r) => setTimeout(r, 10_000)); console.log('Essai, alertes acceptées par Google :', await push([{ user: me.id, data: { title: 'Vynex', message: 'Les alertes marchent sur ce téléphone.', channelId: 'msg-son', tag: 'essai', body: JSON.stringify({ kind: 'essai', push: 1 }) } }], '300s')); })().catch((e) => console.error('Essai :', (e as Error).message)));
+  return { ok: true };
+}
 /** Chaque expéditeur signale son propre envoi ; la base vérifie qu'il existe vraiment, et une seule alerte part. */
 async function tell(me: Me, b: any) {
+  if (b?.type === 'essai') return await trial(me);
   if (!sa()) return { sent: 0 };
   const id = String(b?.id ?? ''); if (!UUID.test(id)) throw new Fail(400, 'Alerte invalide.');
   if (b.type === 'message') {
