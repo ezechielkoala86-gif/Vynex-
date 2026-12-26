@@ -59,7 +59,7 @@ export function Live({ me }: { me: string }) {
     void supabase.from('user_settings').select('prefs').eq('user_id', me).single().then(({ data }) => {
       if (!on) return;
       const r = data?.prefs as { at?: number } | undefined, l = usePrefs.getState();
-      if (r?.at && r.at > l.at) usePrefs.setState({ ...pickPrefs(r as object), at: r.at });
+      if (r?.at && r.at > l.at) usePrefs.setState({ ...pickPrefs(r as object), mode: l.mode, at: r.at }); // sombre ou clair : le choix reste sur ce téléphone
       off = usePrefs.subscribe((s, old) => { if (s.at === old.at) return; clearTimeout(timer); timer = setTimeout(() => void supabase.from('user_settings').update({ prefs: { ...pickPrefs(s), at: s.at }, updated_at: new Date().toISOString() }).eq('user_id', me).then(() => {}), 1200); });
     });
     return () => { on = false; off(); clearTimeout(timer); };
