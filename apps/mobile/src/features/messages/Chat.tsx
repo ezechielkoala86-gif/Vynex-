@@ -14,7 +14,7 @@ import { Empty, Ico, SearchBar, Txt } from '../../core/ui';
 import { showAi, transcribe, translate, withChat } from '../ai/tools';
 import { ask1, PROMPTS } from '../ai/api';
 import { useCalls } from '../calls/CallProvider';
-import { Avatar } from '../calls/ui';
+import { Avatar, PlusMark } from '../calls/ui';
 import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
@@ -98,7 +98,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, minHeight: 60, borderBottomWidth: 1, borderColor: c.line }}>
           <Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} bg="transparent" size={42} />
-          <Pressable accessibilityRole="button" accessibilityLabel={`Infos, ${title}`} disabled={v.type === 'channel'} onPress={() => (other ? n.navigate('Person', { id: other }) : n.navigate('ConvInfo', { id }))} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>{p ? <Avatar p={p} size={42} online={isOnline(p)} /> : <GroupAvatar id={id} name={title} path={v.avatar_path} size={42} />}<View style={{ flex: 1 }}><Txt bold n={1}>{title}</Txt>{!!status && <Txt n={1} style={{ fontSize: 13, color: typing.length || isOnline(p) ? c.ok : c.dim }}>{status}</Txt>}</View></Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel={`Infos, ${title}`} disabled={v.type === 'channel'} onPress={() => (other ? n.navigate('Person', { id: other }) : n.navigate('ConvInfo', { id }))} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>{p ? <Avatar p={p} size={42} online={isOnline(p)} /> : <GroupAvatar id={id} name={title} path={v.avatar_path} size={42} />}<View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold n={1} style={{ flexShrink: 1 }}>{title}</Txt><PlusMark p={p} size={13} /></View>{!!status && <Txt n={1} style={{ fontSize: 13, color: typing.length || isOnline(p) ? c.ok : c.dim }}>{status}</Txt>}</View></Pressable>
           {v.type !== 'channel' && <><Ico icon={Phone} label="Appel audio" on={() => calling(false)} bg="transparent" size={42} /><Ico icon={Video} label="Appel vidéo" on={() => calling(true)} bg="transparent" size={42} /></>}<Ico icon={EllipsisVertical} label="Plus d'options" on={more} bg="transparent" size={42} />
         </View>
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}

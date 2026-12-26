@@ -54,4 +54,4 @@ cd apps/mobile && npm test && npm run verif
 ```
 
 ## Secrets
-Les clés LiveKit et OpenAI restent dans les secrets Supabase. Ne les mets jamais dans l'app, ni dans une discussion.
+Les clés LiveKit, OpenAI et ElevenLabs (ELEVENLABS_API_KEY) restent dans les secrets Supabase. Ne les mets jamais dans l'app, ni dans une discussion.

@@ -11,6 +11,7 @@ import { Ico, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
 import { streamAi, transcribeAudio, useModels, type AiMsg, type Catalogue } from './api';
 import { trouble } from './trouble';
+import { natural } from './natural';
 import { quiet, say, useDictation } from './speech';
 
 type Step = 'idle' | 'listen' | 'think' | 'speak';
@@ -46,7 +47,7 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><Ico icon={X} label="Fermer le mode vocal" on={() => n.goBack()} /><Txt bold style={{ flex: 1, textAlign: 'center' }}>Mode vocal</Txt><Ico icon={Settings2} label="Réglages de la voix" on={() => { pause(); n.navigate('Settings', { page: 'voix' }); }} /></View>
       <ScrollView ref={list} onContentSizeChange={() => list.current?.scrollToEnd()} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 16, gap: 12 }}>{m.map((x, i) => <View key={i} style={{ alignSelf: x.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', borderRadius: 16, paddingHorizontal: x.role === 'user' ? 13 : 0, paddingVertical: x.role === 'user' ? 9 : 0, backgroundColor: x.role === 'user' ? c.main : 'transparent' }}><Txt style={{ color: x.role === 'user' ? c.onMain : c.text }}>{x.content}</Txt></View>)}{!!bad && <Txt style={{ color: c.danger }}>{bad}</Txt>}</ScrollView>
       <View style={{ alignItems: 'center', gap: 14, paddingBottom: 26 }}><View style={{ height: 184, justifyContent: 'center' }}><Pressable accessibilityRole="button" accessibilityLabel={{ idle: 'Parler', listen: 'Envoyer', think: 'Arrêter', speak: 'Arrêter la lecture' }[step]} onPress={() => void (step === 'idle' ? listen() : step === 'listen' ? turn() : pause())} style={{ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: c.main, backgroundColor: step === 'idle' ? 'transparent' : c.bg2 }}>{step === 'think' ? <ActivityIndicator color={c.main} size="large" /> : <I size={38} color={c.main} strokeWidth={1.8} />}</Pressable></View>
-        <Txt>{SAY[step]}</Txt><Txt dim style={{ fontSize: 13, textAlign: 'center', paddingHorizontal: 24 }}>Votre voix est envoyée à OpenAI pour être comprise, sans être gardée par Vynex. Chaque échange compte pour une demande.</Txt></View>
+        <Txt>{SAY[step]}</Txt><Txt dim style={{ fontSize: 13, textAlign: 'center', paddingHorizontal: 24 }}>{`Votre voix est envoyée à OpenAI pour être comprise, sans être gardée par Vynex.${natural() ? ' La réponse est lue par ElevenLabs.' : ''} Chaque échange compte pour une demande.`}</Txt></View>
     </SafeAreaView>
   );
 }

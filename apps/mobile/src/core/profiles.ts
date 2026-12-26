@@ -1,9 +1,9 @@
 import { kept } from './pic';
 import { supabase } from './supabase';
 
-export type Profile = { id: string; name: string; username: string | null; avatar_url: string | null; bio: string | null; is_friend: boolean; cover_path?: string | null; phone?: string | null; presence?: string | null; status_text?: string | null; last_seen_at?: string | null };
+export type Profile = { id: string; name: string; username: string | null; avatar_url: string | null; bio: string | null; is_friend: boolean; cover_path?: string | null; phone?: string | null; presence?: string | null; status_text?: string | null; last_seen_at?: string | null; plus?: boolean };
 type Row = Omit<Profile, 'avatar_url'> & { avatar_path: string | null };
-const FIELDS = 'id, name, username, avatar_path, bio, is_friend, cover_path, phone, presence, status_text, last_seen_at';
+const FIELDS = 'id, name, username, avatar_path, bio, is_friend, cover_path, phone, presence, status_text, last_seen_at, plus';
 const signed = new Map<string, { url: string; until: number }>();
 
 /** Les photos sont privées : on demande des liens valables une heure, gardés en mémoire. */

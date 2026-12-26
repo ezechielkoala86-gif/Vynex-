@@ -12,7 +12,7 @@ import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
 import { Button, Card, Empty, Head, Item, Screen, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
-import { Avatar } from '../calls/ui';
+import { Avatar, PlusMark } from '../calls/ui';
 import { Shared } from '../messages/ConvInfo';
 import { openDirect, useInbox } from '../messages/data';
 import { addFriend, answer, block, cancelAsk, report, unfriend } from './actions';
@@ -21,7 +21,7 @@ import { useRequests } from './Contacts';
 
 export function Banner({ p, children }: { p?: Profile; children?: React.ReactNode }) {
   const c = useTheme(), q = usePicture('avatars', p?.cover_path);
-  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Zoom shot={{ name: `${p?.name ?? ''}, couverture`, uri: q.data }}><Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo de couverture" /></Zoom></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={110} online={isOnline(p)} /></Zoom></View></> : <Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={118} online={isOnline(p)} /></Zoom>}<Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center' }}>{p?.name ?? ''}</Txt>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
+  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Zoom shot={{ name: `${p?.name ?? ''}, couverture`, uri: q.data }}><Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo de couverture" /></Zoom></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={110} online={isOnline(p)} /></Zoom></View></> : <Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={118} online={isOnline(p)} /></Zoom>}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center', flexShrink: 1 }}>{p?.name ?? ''}</Txt><PlusMark p={p} size={18} /></View>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
 }
 const Big = ({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" onPress={on} style={({ pressed }) => ({ flex: 1, minHeight: 68, borderRadius: 14, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}><I size={23} color={c.main} strokeWidth={1.8} /><Txt style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
 export function Person({ route: { params: { id } } }: S<'Person'>) {

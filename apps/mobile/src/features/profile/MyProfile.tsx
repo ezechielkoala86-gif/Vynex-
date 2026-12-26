@@ -9,7 +9,7 @@ import { supabase } from '../../core/supabase';
 import { Brand, Button, Card, Empty, Field, Head, Ico, Item, Line, Screen, Txt } from '../../core/ui';
 import { cleanUsername, usernameError } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
-import { Avatar } from '../calls/ui';
+import { Avatar, PlusMark } from '../calls/ui';
 import { useNotices } from '../messages/Notices';
 import { Zoom } from '../people/PhotoView';
 import { Banner } from '../people/Person';
@@ -24,7 +24,7 @@ export function MyProfile() {
   return (
     <View style={{ flex: 1 }}><Brand title="Profil"><Ico icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /></Brand>
       {!p ? <Empty q={q} title="Profil indisponible" /> : <ScrollView contentContainerStyle={{ padding: 16, paddingTop: 6, gap: 12, paddingBottom: 28 }}>
-        <View style={{ alignItems: 'center', gap: 2, marginBottom: 4 }}>{p.avatar_url ? <Zoom shot={{ name: p.name, uri: p.avatar_url }}><Avatar p={p} size={118} /></Zoom> : <Pressable accessibilityRole="button" accessibilityLabel="Ajouter ma photo" onPress={() => n.navigate('EditProfile')}><Avatar p={p} size={118} /></Pressable>}<Txt bold style={{ fontSize: 23, lineHeight: 30, marginTop: 10, textAlign: 'center' }}>{p.name}</Txt>{!!p.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}</View>
+        <View style={{ alignItems: 'center', gap: 2, marginBottom: 4 }}>{p.avatar_url ? <Zoom shot={{ name: p.name, uri: p.avatar_url }}><Avatar p={p} size={118} /></Zoom> : <Pressable accessibilityRole="button" accessibilityLabel="Ajouter ma photo" onPress={() => n.navigate('EditProfile')}><Avatar p={p} size={118} /></Pressable>}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10 }}><Txt bold style={{ fontSize: 23, lineHeight: 30, textAlign: 'center', flexShrink: 1 }}>{p.name}</Txt><PlusMark p={p} size={18} /></View>{!!p.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}</View>
         <Button label="Modifier le profil" kind="line" onPress={() => n.navigate('EditProfile')} />
         {p.bio ? <><Head>À propos</Head><Card style={{ padding: 14 }}><Txt>{p.bio}</Txt></Card></> : <Card><Item icon={PenLine} label="Ajouter une biographie" sub="Quelques mots visibles sur votre profil" on={() => n.navigate('EditProfile')} /></Card>}
         <Card><Item icon={Gear} label="Paramètres" on={() => n.navigate('Settings', { page: 'menu' })} /><Line inset={50} /><Item icon={Crown} label="Abonnement" on={() => n.navigate('Plans')} /></Card>

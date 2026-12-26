@@ -6,13 +6,13 @@ import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Msg, type Row } from '../features/messages/data';
 import { flush } from '../features/messages/outbox';
 import { ding } from '../features/messages/parts';
-import { client, refreshOld } from './db';
+import { client, refreshOld, usePerson } from './db';
 import type { InfiniteData } from '@tanstack/react-query';
 import { nav } from './nav';
 import { msgChannel, pushOn } from './push';
 import { fetchProfiles, searchProfiles } from './profiles';
 import { supabase } from './supabase';
-import { pickPrefs, usePrefs } from './theme';
+import { pickPrefs, usePlus, usePrefs } from './theme';
 
 let joined = false; // liaison directe active : inutile de redemander les données chaque minute
 /** Un message reçu s'affiche tout de suite, avant même la vérification auprès du serveur. */
@@ -22,7 +22,8 @@ function show(m: Msg) {
 }
 /** Temps réel : la base n'envoie que ce que j'ai le droit de lire. Les écrans ouverts se rechargent. */
 export function Live({ me }: { me: string }) {
-  const wait = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const wait = useRef(new Map<string, ReturnType<typeof setTimeout>>()), plus = usePerson(me)?.plus;
+  useEffect(() => { if (plus !== undefined) usePlus.setState({ on: plus }); }, [plus]);
   useEffect(() => {
     const soon = (k: string, key: unknown[]) => { if (wait.current.has(k)) return; wait.current.set(k, setTimeout(() => { wait.current.delete(k); void client.invalidateQueries({ queryKey: key }); }, 250)); };
     const t = (table: string, keys: string[], event: '*' | 'INSERT' = '*') => ch.on('postgres_changes', { event, schema: 'public', table }, () => keys.forEach((k) => soon(k, [k])));

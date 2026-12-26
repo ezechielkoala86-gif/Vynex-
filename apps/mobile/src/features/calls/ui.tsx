@@ -1,5 +1,5 @@
 import { BlurView } from 'expo-blur';
-import type { LucideIcon } from 'lucide-react-native';
+import { Crown, type LucideIcon } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
@@ -17,6 +17,8 @@ export const clock = (s: number) => {
   const h = Math.floor(s / 3600), m = String(Math.floor((s % 3600) / 60)).padStart(2, '0'), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${m}:${x}` : `${m}:${x}`;
 };
+/** Badge des abonnés, à côté du nom. L'état vient de la base. */
+export const PlusMark = ({ p, size = 15 }: { p?: Profile; size?: number }) => { const c = useTheme(); return p?.plus ? <View accessibilityLabel="Abonné Vynex Plus" style={{ width: size + 5, height: size + 5, borderRadius: size, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Crown size={size - 3} color={c.onMain} strokeWidth={2.4} /></View> : null; };
 export const names = (p: Profile[]) => p.map((x) => x.name || 'Contact').join(', ') || 'Appel';
 
 export function T({ style, w = 400, ...p }: { style?: StyleProp<TextStyle>; w?: 400 | 600; children: ReactNode; numberOfLines?: number }) {

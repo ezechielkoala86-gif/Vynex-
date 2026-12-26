@@ -1,5 +1,5 @@
 // Serveur Vynex dans Supabase : jetons d'appel, Vynex AI, suppression de compte.
-// Les clés (LIVEKIT_API_*, OPENAI_*, FIREBASE_SERVICE_ACCOUNT) sont des secrets Supabase, jamais dans l'app.
+// Les clés (LIVEKIT_API_*, OPENAI_*, ELEVENLABS_*, FIREBASE_SERVICE_ACCOUNT) sont des secrets Supabase, jamais dans l'app.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { importPKCS8, SignJWT } from 'npm:jose@5';
 const env = (k: string) => Deno.env.get(k) ?? '', url = env('SUPABASE_URL'), opts = { auth: { persistSession: false, autoRefreshToken: false } };
@@ -155,7 +155,7 @@ const models = (): Model[] => {
     { id: 'avance', name: 'Avancé', about: 'Le modèle le plus capable, pour les travaux longs et précis.', plus: true, model: env('OPENAI_MODEL_PLUS') || 'gpt-6.1-sol', effort: env('OPENAI_MODEL_PLUS') ? undefined : 'medium', max: 12000 },
   ];
 };
-const planOf = async (me: Me) => { const { data } = await admin.rpc('my_plan', { u: me.id }); return (Array.isArray(data) ? data[0] : data) as { id: string; ai_daily_limit: number } | null; };
+const planOf = async (me: Me) => { const { data } = await admin.rpc('my_plan', { u: me.id }); return (Array.isArray(data) ? data[0] : data) as { id: string; ai_daily_limit: number; voice_chars: number } | null; };
 async function credit(me: Me) { const { data, error } = await admin.rpc('use_ai_credit', { u: me.id }); check(error); if (!data) throw new Fail(429, 'La limite de demandes à Vynex AI est atteinte pour aujourd\'hui.'); }
 /** Parler à l'IA : seule la réponse consomme une demande. L'écoute a son propre plafond, pour éviter les abus. */
 async function voice(me: Me) { const { data, error } = await admin.rpc('use_voice_credit', { u: me.id }); check(error); if (!data) throw new Fail(429, 'La limite de demandes à Vynex AI est atteinte pour aujourd\'hui.'); }
@@ -184,6 +184,7 @@ async function keep(me: Me, id: unknown, m: Ask[], text: string) {
 }
 async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
   if (!(await me.db.from('accounts_private').select('user_id').not('onboarded_at', 'is', null).maybeSingle()).data) throw new Fail(403, 'Terminez votre inscription.');
+  if (path[0] === 'voix') return speak(me, b);
   if (!env('OPENAI_API_KEY')) throw new Fail(503, 'Vynex AI n\'est pas encore activé : il manque la clé OpenAI.');
   if (path[0] === 'transcribe') {
     let file: Blob;
@@ -231,9 +232,41 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
     cancel() { closed = true; stop.abort(); const p = save(); later(p); return p.then(() => {}); },
   }), { headers: { 'Content-Type': 'application/x-ndjson; charset=utf-8', 'Cache-Control': 'no-cache, no-transform' } });
 }
+/* ── Voix naturelle, ElevenLabs : seulement la réponse de Vynex AI, quand la personne l'écoute ── */
+const eleven = () => env('ELEVENLABS_API_KEY').replace(/\s/g, '');
+type Voix = { id: string; name: string };
+const VID = /^[A-Za-z0-9]{16,40}$/, BASE_VOICES: Voix[] = [{ id: 'g7LVvkPWALzPxOQbF6OE', name: 'Jade' }, { id: 'l7kNoIfnJKPg7779LI2t', name: 'Eddie' }, { id: 'OZ0L6eISlOejga3XjDFt', name: 'Talia' }];
+let known = { until: 0, list: BASE_VOICES };
+/** Voix ajoutées au compte ElevenLabs, les françaises d'abord, puis trois voix de base. */
+async function voices(): Promise<Voix[]> {
+  if (known.until > Date.now()) return known.list;
+  let own: Voix[] = [];
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v2/voices?page_size=50', { headers: { 'xi-api-key': eleven() }, signal: AbortSignal.timeout(6000) });
+    if (r.ok) { const fr = (v: any) => Number(/^fr/i.test(v?.labels?.language ?? '') || (v?.verified_languages ?? []).some((x: any) => /^fr/i.test(x?.language ?? ''))); own = ((await r.json()).voices ?? []).filter((v: any) => VID.test(v?.voice_id) && v.category !== 'premade').sort((a: any, b: any) => fr(b) - fr(a)).slice(0, 8).map((v: any) => ({ id: v.voice_id, name: String(v.name ?? 'Voix').split(' - ')[0].slice(0, 30) })); }
+    else console.log('ElevenLabs, liste des voix', r.status);
+  } catch (e) { console.log('ElevenLabs, liste des voix', (e as Error).name); }
+  const main = env('ELEVENLABS_VOICE').trim(), all = [...(VID.test(main) && !own.some((v) => v.id === main) ? [{ id: main, name: 'Vynex' }] : []), ...own.sort((a, b) => Number(b.id === main) - Number(a.id === main)), ...BASE_VOICES];
+  known = { until: Date.now() + 600_000, list: all.filter((v, i) => all.findIndex((x) => x.id === v.id) === i) }; return known.list;
+}
+async function speak(me: Me, b: any): Promise<object> {
+  const text = typeof b?.text === 'string' ? b.text.trim() : '';
+  if (!text || text.length > 700) throw new Fail(400, 'Texte à lire invalide.');
+  if (!eleven()) throw new Fail(503, 'La voix naturelle n\'est pas encore activée.');
+  const list = await voices(), id = list.find((v) => v.id === b.voice)?.id ?? list[0].id;
+  const count = async (n: number) => { const { data, error } = await admin.rpc('use_voice_chars', { u: me.id, n }); check(error); return data; };
+  if (!(await count(text.length))) throw new Fail(429, 'La limite de voix naturelle est atteinte pour ce mois.');
+  try {
+    const r = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${id}?output_format=mp3_44100_64`, { method: 'POST', headers: { 'xi-api-key': eleven(), 'Content-Type': 'application/json' }, body: JSON.stringify({ text, model_id: env('ELEVENLABS_MODEL') || 'eleven_flash_v2_5' }), signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) { const d = (await r.json().catch(() => null))?.detail; console.error('ElevenLabs', r.status, String(d?.status ?? d?.code ?? '').slice(0, 80), String(d?.message ?? '').slice(0, 200)); throw new Fail(502, 'La voix naturelle est indisponible pour le moment.'); }
+    const a = new Uint8Array(await r.arrayBuffer()); if (a.length < 200) throw new Fail(502, 'La voix naturelle est indisponible pour le moment.');
+    let s = ''; for (let i = 0; i < a.length; i += 8190) s += btoa(String.fromCharCode(...a.subarray(i, i + 8190)));
+    return { audio: s };
+  } catch (e) { await count(-text.length); if (e instanceof Fail) throw e; console.error('ElevenLabs', (e as Error).name); throw new Fail(502, 'La voix naturelle est indisponible pour le moment.'); }
+}
 async function catalogue(me: Me) {
-  const p = await planOf(me), { data } = await admin.from('ai_usage').select('count').eq('user_id', me.id).eq('day', new Date().toISOString().slice(0, 10)).maybeSingle();
-  return { plan: p?.id ?? 'free', limit: p?.ai_daily_limit ?? 0, used: data?.count ?? 0, models: models().map(({ effort: _e, max: _m, ...x }) => x) };
+  const on = !!eleven(), p = await planOf(me), { data: v } = await admin.from('voice_usage').select('chars').eq('user_id', me.id).eq('month', new Date().toISOString().slice(0, 7) + '-01').maybeSingle(), { data } = await admin.from('ai_usage').select('count').eq('user_id', me.id).eq('day', new Date().toISOString().slice(0, 10)).maybeSingle();
+  return { plan: p?.id ?? 'free', limit: p?.ai_daily_limit ?? 0, used: data?.count ?? 0, voix: { on, limit: p?.voice_chars ?? 0, used: v?.chars ?? 0, list: on ? await voices() : [] }, models: models().map(({ effort: _e, max: _m, ...x }) => x) };
 }
 
 /* ── Suppression définitive : fichiers, groupes, messages, puis compte ── */
@@ -266,7 +299,7 @@ Deno.serve(async (req) => {
     if (data.user.factors?.some((f) => f.status === 'verified') && JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal !== 'aal2') throw new Fail(403, 'Code de double authentification demandé.');
     const me: Me = { id: data.user.id, db: createClient(url, env('SUPABASE_ANON_KEY'), { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }) as any };
     const b = req.method === 'GET' ? null : await req.json().catch(() => null), k = `${req.method} ${route}`;
-    const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY'), notifs: !!sa() } : k === 'POST calls' ? await calls(me, rest, b) : k === 'GET modeles' ? await catalogue(me) : k === 'POST salon' ? await salon(me, rest[0]) : k === 'POST ai' ? await ai(me, rest, b) : k === 'POST notifier' ? await tell(me, b) : k === 'DELETE account' ? await remove(me, b) : null;
+    const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY'), voix: !!eleven(), notifs: !!sa() } : k === 'POST calls' ? await calls(me, rest, b) : k === 'GET modeles' ? await catalogue(me) : k === 'POST salon' ? await salon(me, rest[0]) : k === 'POST ai' ? await ai(me, rest, b) : k === 'POST notifier' ? await tell(me, b) : k === 'DELETE account' ? await remove(me, b) : null;
     if (!out) throw new Fail(404, 'Page introuvable.');
     return out instanceof Response ? out : Response.json(out);
   } catch (e) {

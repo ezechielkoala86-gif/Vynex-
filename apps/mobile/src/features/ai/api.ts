@@ -7,8 +7,8 @@ import { usePrefs } from '../../core/theme';
 export type AiFile = { name: string; data: string };
 export type AiMsg = { role: 'user' | 'assistant'; content: string; images?: string[]; files?: AiFile[]; joined?: string[] };
 export type AiModel = { id: string; name: string; about: string; plus: boolean; model: string };
-export type Catalogue = { plan: string; limit: number; used: number; models: AiModel[] };
-export const useServices = () => useQuery({ queryKey: ['services'], staleTime: 60_000, queryFn: () => api<{ appels: boolean; ia: boolean; notifs?: boolean }>('GET', '/etat') });
+export type Catalogue = { plan: string; limit: number; used: number; models: AiModel[]; voix: { on: boolean; limit: number; used: number; list: { id: string; name: string }[] } };
+export const useServices = () => useQuery({ queryKey: ['services'], staleTime: 60_000, queryFn: () => api<{ appels: boolean; ia: boolean; voix?: boolean; notifs?: boolean }>('GET', '/etat') });
 export const useModels = () => useQuery({ queryKey: ['ai-models'], staleTime: 60_000, queryFn: () => api<Catalogue>('GET', '/modeles') });
 /** Rien ne part vers OpenAI si la personne a déconnecté Vynex AI dans Intégrations. */
 const allowed = () => { if (!usePrefs.getState().ai) throw new Error('Vynex AI est déconnecté. Réactivez-le dans Paramètres, Intégrations.'); };

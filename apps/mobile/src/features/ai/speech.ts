@@ -6,6 +6,7 @@ import { usePrefs } from '../../core/theme';
 import { hush } from '../messages/voice';
 import { toBase64 } from './files';
 import { judge } from './listen';
+import { clip, cut, natural, playClip, stopClip } from './natural';
 
 // Source « reconnaissance vocale » : le téléphone ne change pas le volume tout seul, la fin de phrase se repère mieux
 const PRESET = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, android: { ...RecordingPresets.HIGH_QUALITY.android, audioSource: 'voice_recognition' as const } };
@@ -35,8 +36,21 @@ export function useDictation(onEnd?: (heard: boolean) => void) {
 const plain = (t: string) => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'lien').trim();
 /** Lit un texte avec la voix et la vitesse choisies dans Paramètres, Voix. Les phrases se suivent. « bad » : le téléphone n'a pas pu lire. */
 export function say(t: string, done?: () => void, bad?: () => void) {
-  const { voice, rate } = usePrefs.getState(), x = plain(t).slice(0, 3900); if (!x) return done?.();
-  Speech.speak(x, { language: 'fr-FR', ...(voice && { voice }), rate, onDone: done, onError: () => { bad?.(); done?.(); } });
+  const x = plain(t).slice(0, 3900); if (!x) return done?.();
+  if (!natural() && !queued) return phone(x, done, bad);
+  const g = gen; queued++;
+  for (const part of cut(x)) {
+    // Un seul morceau d'avance : arrêter la lecture n'use pas le reste de la limite
+    const gate = back; back = line;
+    const got = (loading = loading.then(() => gate).then(() => (g === gen && natural() ? clip(part) : null)));
+    line = line.then(async () => { const uri = g === gen ? await got : null; if (g !== gen) return; if (uri && (await playClip(uri, () => g === gen))) return; if (g === gen) await new Promise<void>((r) => phone(part, r, bad, r)); });
+  }
+  line = line.then(() => { if (g === gen) { queued--; done?.(); } });
 }
-export const quiet = () => { void Speech.stop(); };
+let gen = 0, queued = 0, line: Promise<unknown> = Promise.resolve(), back: Promise<unknown> = line, loading: Promise<string | null> = Promise.resolve(null);
+function phone(x: string, done?: () => void, bad?: () => void, stopped?: () => void) {
+  const { voice, rate } = usePrefs.getState();
+  Speech.speak(x, { language: 'fr-FR', ...(voice && { voice }), rate, onDone: done, onStopped: stopped, onError: () => { bad?.(); done?.(); } });
+}
+export const quiet = () => { gen++; queued = 0; line = back = Promise.resolve(); loading = Promise.resolve(null); stopClip(); void Speech.stop(); };
 export async function frenchVoices() { return (await Promise.race([Speech.getAvailableVoicesAsync(), new Promise<Speech.Voice[]>((r) => setTimeout(() => r([]), 6000))])).filter((v) => /^fr/i.test(v.language)).sort((a, b) => Number(b.quality === 'Enhanced') - Number(a.quality === 'Enhanced') || a.identifier.localeCompare(b.identifier)); }
