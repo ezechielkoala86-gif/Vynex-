@@ -1,5 +1,6 @@
 import { requireOptionalNativeModule } from 'expo';
 import { Directory, File, Paths } from 'expo-file-system';
+import { Platform } from 'react-native';
 import { useWork } from './dialog';
 import { usePrefs } from './theme';
 import { MAX_BYTES, MAX_VIDEO_S, videoPlan } from './videoPlan';
@@ -15,12 +16,12 @@ export async function posterOf(uri: string): Promise<string | undefined> {
 }
 export type Film = { uri: string; mime: string; size: number; w: number; h: number; duration: number };
 /** Allège une vidéo longue ou lourde avant l'envoi. null : la personne a annulé. */
-export async function fitVideo(v: Film): Promise<Film | null> {
+export async function fitVideo(v: Film, story = false): Promise<Film | null> {
   if (v.duration > MAX_VIDEO_S + 5) throw new Error('Vidéo trop longue : 10 minutes au maximum.');
-  const plan = videoPlan({ s: v.duration, w: v.w, h: v.h, size: v.size, mime: v.mime }, usePrefs.getState().saver);
+  const plan = videoPlan({ s: v.duration, w: v.w, h: v.h, size: v.size, mime: v.mime }, usePrefs.getState().saver, story);
   if (!plan) return v;
   const heavy = () => { if (v.size > MAX_BYTES) throw new Error('Cette vidéo est trop lourde, et votre téléphone n\'arrive pas à l\'alléger.'); return v; };
-  if (!native) return heavy();
+  if (!native || Platform.OS === 'web') return heavy();
   const dir = new Directory(Paths.cache, 'vynex'); if (!dir.exists) dir.create({ intermediates: true });
   const out = new File(dir, `video-${Date.now()}.mp4`); let stopped = false;
   const show = (pct: number) => useWork.setState({ work: { title: 'Préparation de la vidéo', text: 'Vynex l\'allège pour qu\'elle parte plus vite. Gardez l\'app ouverte.', pct, cancel: () => { stopped = true; void native.cancel(); } } });

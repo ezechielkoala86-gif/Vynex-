@@ -7,7 +7,7 @@ import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
 import { useCalls } from '../calls/CallProvider';
 
-export type Story = { id: string; user_id: string; kind: 'text' | 'image' | 'video' | 'poll'; body: string; media_path: string | null; style: { bg?: string; options?: string[]; tint?: string }; created_at: string; expires_at: string; story_views: { user_id: string; viewed_at: string }[]; story_reactions: { user_id: string; emoji: string | null; poll_choice: number | null }[] };
+export type Story = { id: string; user_id: string; kind: 'text' | 'image' | 'video' | 'poll'; body: string; media_path: string | null; thumb?: string | null; style: { bg?: string; options?: string[]; tint?: string }; created_at: string; expires_at: string; story_views: { user_id: string; viewed_at: string }[]; story_reactions: { user_id: string; emoji: string | null; poll_choice: number | null }[] };
 export type Group = { user: string; p?: Profile; items: Story[]; seen: boolean };
 /** La base ne renvoie que les stories de moins de 24 heures que j'ai le droit de voir. */
 export function useStories() {

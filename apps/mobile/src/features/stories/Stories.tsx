@@ -1,5 +1,5 @@
 import { CircleDashed, Eye, ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ok, reload, useLink, usePeople, usePicture } from '../../core/db';
@@ -18,6 +18,7 @@ import { sendMedia, useOutbox, useUp } from '../messages/outbox';
 import { Film } from '../messages/parts';
 import { report } from '../people/actions';
 import { PersonRow } from '../people/Picker';
+import { holdReady, readyFile } from './ready';
 import { BGS, Ring, useStories, type Story } from './data';
 
 export function Stories({ navigation: n }: S<'Stories'>) {
@@ -34,7 +35,7 @@ export function Stories({ navigation: n }: S<'Stories'>) {
 /** Rangée du haut de l'onglet Amis : publier, revoir la sienne, ouvrir celles des amis. */
 export function StoryRow() {
   const c = useTheme(), n = useNav(), { me } = useCalls(), { mine, others } = useStories(), my = usePeople([me]).data?.get(me);
-  const one = (key: string, label: string, name: string, p: Parameters<typeof Avatar>[0]['p'], on: boolean, go: () => void, plus?: boolean) => <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={go} style={{ width: 76, alignItems: 'center', gap: 4 }}><View><Ring on={on}><Avatar p={p} size={54} /></Ring>{plus && <View style={{ position: 'absolute', right: 0, bottom: 0, width: 24, height: 24, borderRadius: 12, backgroundColor: c.main, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><Plus size={14} color={c.onMain} strokeWidth={3} /></View>}</View><Txt n={1} style={{ fontSize: 13, textAlign: 'center' }}>{name}</Txt></Pressable>;
+  const one = (key: string, label: string, name: string, p: Parameters<typeof Avatar>[0]['p'], on: boolean, go: () => void, plus?: boolean) => <Pressable key={key} accessibilityRole="button" accessibilityLabel={label} onPress={go} style={({ pressed }) => ({ width: 76, alignItems: 'center', gap: 4, opacity: pressed ? 0.6 : 1 })}><View><Ring on={on}><Avatar p={p} size={54} /></Ring>{plus && <View style={{ position: 'absolute', right: 0, bottom: 0, width: 24, height: 24, borderRadius: 12, backgroundColor: c.main, borderWidth: 2, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><Plus size={14} color={c.onMain} strokeWidth={3} /></View>}</View><Txt n={1} style={{ fontSize: 13, textAlign: 'center' }}>{name}</Txt></Pressable>;
   return <View><View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingLeft: 16, paddingRight: 8 }}><Txt bold style={{ fontSize: 15 }}>Stories</Txt><Pressable accessibilityRole="button" accessibilityLabel="Toutes les stories" onPress={() => n.navigate('Stories')} style={{ minHeight: 44, paddingHorizontal: 8, justifyContent: 'center' }}><Txt style={{ color: c.main, fontSize: 14 }}>Tout voir</Txt></Pressable></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingHorizontal: 10, paddingBottom: 10 }}>
       {one('new', 'Publier une story', 'Publier', my ?? { id: me, name: 'Moi' }, false, () => n.navigate('StoryNew'), true)}
@@ -49,7 +50,7 @@ export function StoryNew({ navigation: n }: S<'StoryNew'>) {
   const go = async () => { setBusy(true); useUp.setState({ story: undefined as never }); const sent = await attempt(async () => {
     let path: string | null = null;
     if (k === 'media' && m) { path = `${me}/${Date.now()}.${m.kind === 'video' ? 'mp4' : ({ 'image/png': 'png', 'image/webp': 'webp' } as Record<string, string>)[m.file.mime] ?? 'jpg'}`; await sendMedia('stories', 'story', path, { ...m.file, ...(m.kind === 'video' && { mime: 'video/mp4' }) }); }
-    const { error } = await supabase.from('stories').insert({ kind: k === 'media' ? m!.kind : k, body: t.trim(), media_path: path, style: { bg, ...(k === 'poll' && { options: opts }), ...(tintV && k === 'media' && { tint: tintV }) } });
+    const { error } = await supabase.from('stories').insert({ kind: k === 'media' ? m!.kind : k, body: t.trim(), media_path: path, ...(m?.kind === 'video' && k === 'media' && m.file.thumb && { thumb: m.file.thumb }), style: { bg, ...(k === 'poll' && { options: opts }), ...(tintV && k === 'media' && { tint: tintV }) } });
     if (error) { if (path) await supabase.storage.from('stories').remove([path]); throw error; }
     await reload('stories');
   }, 'Story publiée pour 24 heures'); if (sent) n.goBack(); else setBusy(false); };
@@ -57,7 +58,7 @@ export function StoryNew({ navigation: n }: S<'StoryNew'>) {
     <Screen title="Nouvelle story" onBack={() => n.goBack()} scroll>
       <View style={{ marginHorizontal: -16 }}><Chips value={k} on={setK} options={[['text', 'Texte'], ['media', 'Photo ou vidéo'], ['poll', 'Sondage']]} /></View>
       {k === 'media' && <><View style={{ height: 330, borderRadius: 16, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{!m ? <><ImageIcon size={34} color={c.dim} /><Txt dim>Aucune photo choisie</Txt></> : m.kind === 'video' ? <Film url={m.file.uri} loop /> : <Pic uri={m.file.uri} style={{ width: '100%', height: '100%' }} fit="contain" label="Aperçu" />}{!!tintV && m && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: tintV }} />}</View>
-        <View style={{ flexDirection: 'row', gap: 10 }}><Button label="Galerie" kind="soft" style={{ flex: 1 }} onPress={() => void attempt(async () => { const [x] = await pickMedia(['images', 'videos'], false); if (x) setM(x); })} /><Button label="Appareil photo" kind="soft" style={{ flex: 1 }} onPress={() => void attempt(async () => { const [x] = await takePhoto(true); if (x) setM(x); })} /></View>
+        <View style={{ flexDirection: 'row', gap: 10 }}><Button label="Galerie" kind="soft" style={{ flex: 1 }} onPress={() => void attempt(async () => { const [x] = await pickMedia(['images', 'videos'], false, true); if (x) setM(x); })} /><Button label="Appareil photo" kind="soft" style={{ flex: 1 }} onPress={() => void attempt(async () => { const [x] = await takePhoto(true, true); if (x) setM(x); })} /></View>
         {m && <><Head>Filtre</Head><View style={{ marginHorizontal: -16 }}><Chips value={tintV} on={setTint} options={TINTS} /></View></>}<Field label="Texte, facultatif" value={t} onChangeText={setT} maxLength={200} /></>}
       {k !== 'media' && <><View style={{ minHeight: 250, borderRadius: 16, backgroundColor: bg, padding: 22, justifyContent: 'center' }}><TextInput accessibilityLabel={k === 'poll' ? 'Question' : 'Texte de la story'} value={t} onChangeText={setT} placeholder={k === 'poll' ? 'Votre question' : 'Quoi de neuf ?'} placeholderTextColor="rgba(255,255,255,0.75)" multiline maxLength={k === 'poll' ? 200 : 500} style={{ color: '#fff', fontSize: 25, textAlign: 'center', fontFamily: 'Inter_600SemiBold' }} /></View>
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' }}>{BGS.map((x, i) => <Pressable key={x} accessibilityRole="radio" accessibilityLabel={`Couleur ${i + 1}`} accessibilityState={{ checked: bg === x }} onPress={() => setBg(x)} style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: x, borderWidth: bg === x ? 4 : 0, borderColor: c.isDark ? '#fff' : '#B9B5F5' }} />)}</View></>}
@@ -69,8 +70,9 @@ export function StoryNew({ navigation: n }: S<'StoryNew'>) {
   );
 }
 export function StoryView({ navigation: n, route: { params: { user } } }: S<'StoryView'>) {
-  const { me } = useCalls(), st = useStories(), g = user === me ? st.mine : st.others.find((x) => x.user === user), items = g?.items ?? [], [i, setI] = useState(() => 0), [k, setK] = useState(0), [hold, setHold] = useState(false), [t, setT] = useState(''), s = items[Math.min(i, items.length - 1)], film = s?.kind === 'video', vid = useLink('stories', s?.media_path, film), pic = usePicture('stories', s?.media_path, !film), src = film ? vid : pic, url = src.data, own = user === me, started = useRef(false);
+  const { me } = useCalls(), st = useStories(), g = user === me ? st.mine : st.others.find((x) => x.user === user), items = g?.items ?? [], [i, setI] = useState(() => 0), [k, setK] = useState(0), [hold, setHold] = useState(false), [t, setT] = useState(''), s = items[Math.min(i, items.length - 1)], film = s?.kind === 'video', file = useMemo(() => readyFile(s), [s?.id]), vid = useLink('stories', s?.media_path, film && !file), pic = usePicture('stories', s?.media_path, !film), src = film ? vid : pic, url = film ? file ?? vid.data : pic.data, own = user === me, started = useRef(false);
   useEffect(() => { if (!started.current && items.length) { started.current = true; const first = items.findIndex((x) => !x.story_views.some((v) => v.user_id === me)); if (first > 0) setI(first); } }, [items.length]);
+  useEffect(() => { holdReady(film && !file); return () => holdReady(false); }, [s?.id]);
   const go = (d: number) => { setK(0); if (i + d >= items.length) return n.goBack(); setI(Math.max(0, i + d)); };
   useEffect(() => { if (s && !own && !s.story_views.some((v) => v.user_id === me)) void supabase.from('story_views').insert({ story_id: s.id, user_id: me }).then(() => reload('stories')); }, [s?.id]);
   const wait = !!s?.media_path && !url;
@@ -82,6 +84,7 @@ export function StoryView({ navigation: n, route: { params: { user } } }: S<'Sto
   const mine = s.story_reactions.find((r) => r.user_id === me)?.poll_choice, voted = own || mine != null, total = s.story_reactions.filter((r) => r.poll_choice !== null).length, seenBy = s.story_views.filter((v) => v.user_id !== me);
   return (
     <View style={{ flex: 1, backgroundColor: s.media_path ? '#0c0b10' : s.style.bg ?? BGS[0] }}>
+      {film && !!s.thumb && <Pic key={`t${s.id}`} uri={`data:image/jpeg;base64,${s.thumb}`} style={{ position: 'absolute', inset: 0 }} fit="contain" />}
       {s.media_path && url && <View style={{ position: 'absolute', inset: 0 }}>{film ? <Film key={s.id} url={url} onEnd={() => go(1)} /> : <Pic uri={url} style={{ width: '100%', height: '100%' }} fit="contain" label={s.body || 'Story'} />}{!!s.style.tint && <View pointerEvents="none" style={{ position: 'absolute', inset: 0, backgroundColor: s.style.tint }} />}</View>}
       <View style={{ position: 'absolute', inset: 0, flexDirection: 'row' }}>{[-1, 1].map((d) => <Pressable key={d} accessibilityRole="button" accessibilityLabel={d < 0 ? 'Story précédente' : 'Story suivante'} onPressIn={() => setHold(true)} onPressOut={() => setHold(false)} onPress={() => go(d)} style={{ flex: d < 0 ? 1 : 2 }} />)}</View>
       <SafeAreaView style={{ flex: 1 }} pointerEvents="box-none"><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'} pointerEvents="box-none">

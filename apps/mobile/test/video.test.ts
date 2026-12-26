@@ -8,3 +8,4 @@ test('toute vidéo jusqu\'à 10 minutes tient dans 50 Mo', () => {
 });
 test('garde le sens de la vidéo et n\'agrandit jamais', () => { const p = videoPlan(v(60, 17, 1080, 1920))!; assert.equal(p.w, 720); assert.equal(p.h, 1280); const q = videoPlan(v(400, 9, 640, 360))!; assert.deepEqual([q.w, q.h], [640, 360]); });
 test('un format que tous les téléphones ne lisent pas est converti', () => assert.ok(videoPlan(v(10, 5, 1920, 1080, 'video/quicktime'))));
+test('une story est plus légère', () => { const p = videoPlan(v(30, 5), false, true)!; assert.ok(p.bitrate <= 1_300_000); assert.equal(Math.min(p.w, p.h), 720); assert.equal(videoPlan(v(20, 1.5), false, true), null); });

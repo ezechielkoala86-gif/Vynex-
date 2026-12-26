@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { client, ok, rpc } from '../../core/db';
 import type { Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
@@ -22,7 +22,10 @@ export const preview = (kind: Kind | null, body: string | null, deleted?: boolea
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
 export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => rpc<Row[]>('inbox').then((r) => r.map((x) => ({ ...x, unread: Number(x.unread) }))) });
-export const useConv = (id: string, me: string) => useQuery({
+/** Discussion privée déjà dans la liste : elle s'ouvre avec ce qu'on sait, puis se complète. */
+const guess = (me: string, r?: Row): Conv | undefined => (r?.type === 'direct' && r.other_id ? { id: r.id, type: 'direct', title: null, description: '', avatar_path: null, only_admins_send: false, only_admins_add: false, ttl_seconds: r.ttl_seconds, created_by: null, members: [{ user_id: me, role: 'member' }, { user_id: r.other_id, role: 'member' }], channel: null, cleared_at: r.cleared_at } : undefined);
+export const useConv = (id: string, me: string, row?: Row) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, row) });
+const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
     const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name)').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
     if (v.error) throw v.error;
@@ -32,8 +35,16 @@ export const useConv = (id: string, me: string) => useQuery({
   },
 });
 const FIELDS = '*, message_reactions(user_id, emoji), message_receipts(user_id, delivered_at, read_at), poll_votes(user_id, choice)', PAGE = 40;
-export const useMessages = (id: string, cleared: string | null, on: boolean) => useInfiniteQuery({
-  queryKey: ['msgs', id, cleared], enabled: on, initialPageParam: null as string | null,
+export const useMessages = (id: string, cleared: string | null, on: boolean) => useInfiniteQuery({ ...msgsQuery(id, cleared), enabled: on });
+/** Prépare les discussions du haut de la liste, une par une, si elles ne sont pas déjà là. */
+export async function warmChats(me: string, rows: Row[]) {
+  for (const r of rows.filter((x) => !x.archived_at).slice(0, 6)) {
+    if (client.getQueryData(['conv', r.id]) === undefined) await client.prefetchQuery(convQuery(r.id, me));
+    if (client.getQueryData(['msgs', r.id, r.cleared_at]) === undefined) await client.prefetchInfiniteQuery(msgsQuery(r.id, r.cleared_at));
+  }
+}
+const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
+  queryKey: ['msgs', id, cleared], initialPageParam: null as string | null,
   queryFn: async ({ pageParam }): Promise<Msg[]> => {
     let q = supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at', { ascending: false }).limit(PAGE);
     if (cleared) q = q.gt('created_at', cleared);
@@ -47,7 +58,7 @@ export const setState = async (me: string, conversation_id: string, patch: objec
   if (error) throw error;
   await client.invalidateQueries({ queryKey: ['inbox'] });
 };
-export const openDirect = async (id: string) => { const c = await rpc<string>('open_direct', { other: id }); return c; };
+export const openDirect = async (id: string) => { const r = client.getQueryData<Row[]>(['inbox'])?.find((x) => x.type === 'direct' && x.other_id === id); if (r) return r.id; const c = await rpc<string>('open_direct', { other: id }); return c; };
 export const titleOf = (c: Conv | null | undefined, me: string, people?: Map<string, Profile>) => (!c ? '' : c.type === 'direct' ? people?.get(c.members.find((m) => m.user_id !== me)?.user_id ?? '')?.name || 'Utilisateur' : c.channel?.name ?? c.title ?? 'Groupe');
 export const TTL: [number, string][] = [[0, 'Désactivés'], [86400, '24 heures'], [604800, '7 jours'], [7776000, '90 jours']];
 export const sizeText = (n?: number) => (!n ? '' : n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} Ko` : `${(n / 1e6).toFixed(1).replace('.', ',')} Mo`);

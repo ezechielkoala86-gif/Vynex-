@@ -6,7 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { client } from './src/core/db';
@@ -43,6 +43,7 @@ import { Salon } from './src/features/communities/Salon';
 import { Search } from './src/features/home/Search';
 import { AiVoice } from './src/features/ai/Voice';
 import { NewCall } from './src/features/calls/NewCall';
+import { StoryReady } from './src/features/stories/ready';
 import { Stories, StoryNew, StoryView } from './src/features/stories/Stories';
 import { ProfileSetup } from './src/features/profile/ProfileSetup';
 
@@ -84,13 +85,13 @@ function Main({ me }: { me: string }) {
   return (
     <CallProvider me={me} onOpenChat={open}>
       <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
-        <Stack.Navigator screenOptions={{ headerShown: false, animation: motion ? 'default' : 'none', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
+        <Stack.Navigator screenOptions={{ headerShown: false, animation: !motion ? 'none' : Platform.OS === 'android' ? 'fade' : 'default', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} />
-          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Calls" component={Calls} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'fade' }} />
+          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Calls" component={Calls} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'none' }} />
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>
-      <Live me={me} /><SaveBanner /><PhotoView /><Dialogs /><LockScreen /><CallOverlay />
+      <Live me={me} /><StoryReady /><SaveBanner /><PhotoView /><Dialogs /><LockScreen /><CallOverlay />
     </CallProvider>
   );
 }

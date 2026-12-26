@@ -1,5 +1,5 @@
 import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Heart, MessageCircle, Pin, Search, UsersRound } from 'lucide-react-native';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { usePeople } from '../../core/db';
 import { attempt, confirm, sheet } from '../../core/dialog';
@@ -13,13 +13,14 @@ import { Avatar, PlusMark } from '../calls/ui';
 import { Zoom } from '../people/PhotoView';
 import { block, report } from '../people/actions';
 import { GroupAvatar } from './Chat';
-import { isMuted, preview, setState, useInbox, type Row } from './data';
+import { isMuted, preview, setState, useInbox, warmChats, type Row } from './data';
 import { useOutbox } from './outbox';
 
 const Sep = () => <Line inset={81} />;
 type F = 'all' | 'new' | 'group' | 'fav' | 'arch';
 export function Inbox() {
   const c = useTheme(), n = useNav(), { me } = useCalls(), q = useInbox(), [pull, setPull] = useState(false), [f, setF] = useState<F>('all'), [t, setT] = useState(''), people = usePeople(q.data?.flatMap((r) => [r.other_id ?? '', r.type === 'group' ? r.last_sender ?? '' : '']) ?? []).data, out = useOutbox((s) => s.list);
+  useEffect(() => { if (!q.data?.length) return; const t = setTimeout(() => void warmChats(me, q.data!), 900); return () => clearTimeout(t); }, [q.data?.map((r) => r.id).slice(0, 6).join()]);
   const name = (r: Row) => (r.type === 'direct' ? people?.get(r.other_id!)?.name || 'Utilisateur' : r.title || 'Groupe'), rows = q.data ?? [], arch = rows.filter((r) => r.archived_at).length, fav = rows.filter((r) => r.favorite && !r.archived_at).length;
   const shown = useMemo(() => rows.filter((r) => (f === 'arch' ? r.archived_at : !r.archived_at || (f === 'all' && !!t)) && (f !== 'new' || r.unread) && (f !== 'group' || r.type === 'group') && (f !== 'fav' || r.favorite) && (!t || name(r).toLowerCase().includes(t.trim().toLowerCase()) || (r.last_body ?? '').toLowerCase().includes(t.trim().toLowerCase()))), [rows, f, t, people]);
   const menu = (r: Row) => { const set = (p: object, done: string) => attempt(() => setState(me, r.id, p), done), now = new Date().toISOString(), x = r.other_id ? people?.get(r.other_id) : undefined; sheet({ title: name(r), actions: [
