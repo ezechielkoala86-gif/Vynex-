@@ -1,7 +1,7 @@
 import { Camera, LogOut, PenLine, UserPlus } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
+import { Pressable, View } from 'react-native';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ok, reload, rpc, usePeople, usePicture } from '../../core/db';
 import { Pic } from '../../core/pic';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
@@ -14,14 +14,14 @@ import { Zoom } from '../people/PhotoView';
 import { PersonRow, useFriends } from '../people/Picker';
 import { pickPhoto } from '../profile/photo';
 import { GroupAvatar } from './Chat';
-import { useConv, type Conv, type Msg } from './data';
+import { useConv, useInbox, type Conv, type Msg } from './data';
 
 export function Shared({ id }: { id: string }) {
-  const q = useQuery({ queryKey: ['shared', id], queryFn: async () => ok(await supabase.from('messages').select('id, kind, payload').eq('conversation_id', id).eq('kind', 'image').is('deleted_at', null).order('created_at', { ascending: false }).limit(18)) as Pick<Msg, 'id' | 'kind' | 'payload'>[] });
+  const q = useQuery(sharedQ(id));
   if (!q.data?.length) return null;
   return <><Head>Photos partagées</Head><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{q.data.map((m) => <Thumb key={m.id} path={m.payload.path} />)}</View></>;
 }
-const Thumb = ({ path }: { path?: string }) => { const c = useTheme(), q = usePicture('attachments', path); return <View style={{ width: '31.8%', aspectRatio: 1, borderRadius: 13, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{q.data ? <Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo partagée" /> : <ActivityIndicator />}</View>; };
+const Thumb = ({ path }: { path?: string }) => { const c = useTheme(), q = usePicture('attachments', path); return <View style={{ width: '31.8%', aspectRatio: 1, borderRadius: 13, backgroundColor: c.bg2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center' }}>{q.data ? <Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo partagée" /> : null}</View>; };
 function Edit({ v, close }: { v: Conv; close: () => void }) {
   const [t, setT] = useState(v.title ?? ''), [d, setD] = useState(v.description), [busy, setBusy] = useState(false);
   return <><Field label="Nom" value={t} onChangeText={setT} maxLength={80} /><Field label="Description" value={d} onChangeText={setD} maxLength={500} multiline /><Button label="Enregistrer" busy={busy} disabled={!t.trim()} onPress={async () => { setBusy(true); const good = await attempt(async () => { ok(await supabase.from('conversations').update({ title: t.trim(), description: d.trim() }).eq('id', v.id).select('id').single()); await reload('conv', 'inbox'); }, 'Groupe modifié'); setBusy(false); if (good) close(); }} /></>;
@@ -38,7 +38,7 @@ function Add({ v, close }: { v: Conv; close: () => void }) {
   return <>{list.map((p) => <PersonRow key={p.id} p={p} picked={pick.includes(p.id)} on={() => setPick((l) => (l.includes(p.id) ? l.filter((x) => x !== p.id) : [...l, p.id]))} />)}<Button label="Ajouter" disabled={!pick.length} onPress={async () => { const good = await attempt(async () => { const a = await rpc<string[]>('add_members', { c: v.id, p_members: pick }); await reload('conv', 'inbox'); toast(a.length < pick.length ? 'Certaines personnes n\'acceptent pas d\'être ajoutées.' : 'Membres ajoutés'); }); if (good) close(); }} /></>;
 }
 export function ConvInfo({ navigation: n, route: { params: { id } } }: S<'ConvInfo'>) {
-  const c = useTheme(), { me } = useCalls(), q = useConv(id, me), v = q.data, people = usePeople(v?.members.map((m) => m.user_id) ?? []).data;
+  const c = useTheme(), { me } = useCalls(), q = useConv(id, me, useInbox().data?.find((x) => x.id === id)), v = q.data, people = usePeople(v?.members.map((m) => m.user_id) ?? []).data;
   if (!v) return <Screen title="Groupe" onBack={() => n.goBack()}><Empty q={q} title="Groupe indisponible" /></Screen>;
   const mine = v.members.find((m) => m.user_id === me)?.role, owner = mine === 'owner', admin = owner || mine === 'admin', set = (p: object) => attempt(async () => { ok(await supabase.from('conversations').update(p).eq('id', id).select('id').single()); await reload('conv'); });
   const role = (u: string, r: string, done: string) => attempt(async () => { await rpc('set_member_role', { c: id, u, r }); await reload('conv'); }, done);
@@ -54,3 +54,4 @@ export function ConvInfo({ navigation: n, route: { params: { id } } }: S<'ConvIn
     </Screen>
   );
 }
+export const sharedQ = (id: string) => queryOptions({ queryKey: ['shared', id], queryFn: async () => ok(await supabase.from('messages').select('id, kind, payload').eq('conversation_id', id).eq('kind', 'image').is('deleted_at', null).order('created_at', { ascending: false }).limit(18)) as Pick<Msg, 'id' | 'kind' | 'payload'>[] });

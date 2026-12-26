@@ -1,5 +1,5 @@
 import Constants from 'expo-constants';
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { AudioLines, Bell, Blocks, CircleHelp, Crown, HardDrive, Info, Lock, LogOut, Palette, Shield, Smartphone, Sparkles, UserRound, type LucideIcon } from 'lucide-react-native';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
@@ -83,7 +83,7 @@ type Aud = 'everyone' | 'friends' | 'friends_except' | 'nobody';
 const AUD: [Aud, string][] = [['everyone', 'Tout le monde'], ['friends', 'Mes amis'], ['friends_except', 'Mes amis, sauf…'], ['nobody', 'Personne']];
 function Except({ now, save, close }: { now: string[]; save: (l: string[]) => void; close: () => void }) { const q = useFriends(), [l, setL] = useState(now); return q.data?.length ? <>{q.data.map((p) => <PersonRow key={p.id} p={p} picked={l.includes(p.id)} on={() => setL((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))} />)}<Button label="Enregistrer" onPress={() => { save(l); close(); }} /></> : <Empty q={q} title="Aucun ami pour le moment" />; }
 function Privacy() {
-  const { me } = useCalls(), q = useQuery({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> }), v = q.data;
+  const { me } = useCalls(), q = useQuery(privacyQ(me)), v = q.data;
   const n = useNav();
   const save = (p: object) => attempt(() => quick([[['privacy'], (d: object) => ({ ...d, ...p })]], async () => ok(await supabase.from('privacy_settings').update(p).eq('user_id', me).select('user_id').single()), 'typing-ok'));
   if (!v) return <Empty q={q} title="" />;
@@ -97,7 +97,7 @@ function Privacy() {
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt></>;
 }
 function Blocked() {
-  const q = useQuery({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
+  const q = useQuery(blockedQ());
   return q.data?.length ? <Card>{q.data.map((b, i) => <View key={b.id}>{i > 0 && <Line inset={14} />}<Item label={b.name} sub={`@${b.username}`} right={<Button label="Débloquer" kind="link" onPress={() => confirm(`Débloquer ${b.name} ?`, '', 'Débloquer', () => unblock(b.id), false)} />} /></View>)}</Card> : <Empty q={q} title="Aucun utilisateur bloqué" text="Les personnes que vous bloquez apparaîtront ici." />;
 }
 /* ── Sécurité ── */
@@ -109,7 +109,7 @@ function Security() {
     <Txt dim style={{ fontSize: 14 }}>Les échanges avec Vynex passent par une connexion sécurisée. Les messages ne sont pas chiffrés de bout en bout : le responsable du serveur pourrait techniquement y accéder.</Txt></>;
 }
 type Factor = { id: string } | null;
-const useMfa = () => useQuery({ queryKey: ['mfa'], queryFn: async (): Promise<Factor> => { const { data, error } = await supabase.auth.mfa.listFactors(); if (error) throw error; return data.totp[0] ?? null; } });
+const useMfa = () => useQuery(mfaQ());
 const MFA_BAD: Record<string, string> = { mfa_verification_failed: 'Code incorrect. Attendez le suivant et réessayez.', mfa_totp_enroll_not_enabled: 'La double authentification est désactivée dans Supabase.', insufficient_aal: 'Reconnectez-vous avec votre code, puis réessayez.' };
 const mfaFail = (e: { code?: string }) => new Error(MFA_BAD[e.code ?? ''] ?? 'Action impossible pour le moment. Réessayez.');
 /** Application d'authentification (codes à 6 chiffres). Une fois activée, la base refuse toute session sans ce code. */
@@ -126,14 +126,14 @@ function Mfa() {
 }
 type Session = { id: string; device: string; created_at: string; seen_at: string; current: boolean };
 function Devices() {
-  const q = useQuery({ queryKey: ['sessions'], staleTime: 0, queryFn: () => rpc<Session[]>('my_sessions') }), d = q.data;
+  const q = useQuery(sessionsQ()), d = q.data;
   const end = (x: Session) => confirm('Déconnecter cet appareil ?', 'Il devra se reconnecter à Vynex. Cela peut prendre jusqu\'à une heure.', 'Déconnecter', () => attempt(async () => { await rpc('end_session', { s: x.id }); await q.refetch(); }, 'Appareil déconnecté'));
   if (!d?.length) return <Empty q={q} title="Aucun appareil" />;
   return <><Card>{d.map((x, i) => <View key={x.id}>{i > 0 && <Line inset={50} />}<Item icon={Smartphone} label={x.device || 'Appareil non identifié'} sub={x.current ? 'Cet appareil' : `Actif ${ago(x.seen_at)}. Touchez pour déconnecter.`} on={x.current ? undefined : () => end(x)} /></View>)}</Card>
     {d.length > 1 && <Button label="Déconnecter tous les autres" kind="danger" onPress={() => confirm('Déconnecter les autres appareils ?', 'Ils devront se reconnecter à Vynex. Cela peut prendre jusqu\'à une heure.', 'Déconnecter', () => attempt(async () => { const { error } = await supabase.auth.signOut({ scope: 'others' }); if (error) throw error; await q.refetch(); }, 'Autres appareils déconnectés'))} />}</>;
 }
 function Logins() {
-  const q = useQuery({ queryKey: ['logins'], staleTime: 0, queryFn: async () => ok(await supabase.from('logins').select('session_id, device, created_at').order('created_at', { ascending: false }).limit(50)) as { session_id: string; device: string; created_at: string }[] });
+  const q = useQuery(loginsQ());
   return q.data?.length ? <><Card>{q.data.map((x, i) => <View key={x.session_id}>{i > 0 && <Line inset={50} />}<Item icon={Smartphone} label={x.device || 'Appareil non identifié'} sub={`Connecté ${ago(x.created_at)}`} /></View>)}</Card><Txt dim style={{ fontSize: 14 }}>Un appareil que vous ne reconnaissez pas ? Déconnectez-le, puis changez votre mot de passe.</Txt></> : <Empty q={q} title="Aucune connexion enregistrée" text="Les prochaines connexions apparaîtront ici." />;
 }
 /* ── Notifications ── */
@@ -151,7 +151,7 @@ function Look() {
 }
 /* ── Voix ── */
 function VoicePage() {
-  const v = useModels().data?.voix, p = usePrefs(), nat = !!v?.on && p.nat, q = useQuery({ queryKey: ['voices'], staleTime: Infinity, queryFn: frenchVoices }), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice, ...(v?.on && { nat: false }) }); test(); };
+  const v = useModels().data?.voix, p = usePrefs(), nat = !!v?.on && p.nat, q = useQuery(voicesQ()), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice, ...(v?.on && { nat: false }) }); test(); };
   return <><Txt dim style={{ fontSize: 14 }}>{nat ? 'La voix naturelle lit les réponses de Vynex AI. Si elle est indisponible, celle du téléphone prend la suite.' : 'Ces voix sont celles de votre téléphone. Elles lisent les réponses de Vynex AI.'}</Txt>
     <Head>Voix naturelle</Head><Card><Toggle label="Voix naturelle" sub={!v ? 'Vérification…' : !v.on ? 'Pas encore activée par le responsable' : `${v.used.toLocaleString('fr-FR')} caractères lus sur ${v.limit.toLocaleString('fr-FR')} ce mois-ci`} value={nat} off={!v?.on} on={(x) => p.set({ nat: x })} /></Card>{nat && <VoiceList onPick={(x) => { retryNatural(); sample(x); }} />}{!!v?.on && <Txt dim style={{ fontSize: 14 }}>Seul le texte de la réponse à lire est envoyé à ElevenLabs, quand vous l'écoutez. Les exemples ne comptent pas dans la limite.</Txt>}
     <Head>Voix du téléphone</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!nat && !p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={!nat && p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}
@@ -163,7 +163,7 @@ function VoicePage() {
 type Ask = [string, string, () => Promise<{ granted: boolean }>];
 const ASKS: Ask[] = [['Microphone', 'Appels, vocaux et dictée', getRecordingPermissionsAsync], ['Appareil photo', 'Appels vidéo, photos et QR codes', getCameraPermissionsAsync], ['Photos', 'Envoyer des images choisies', getMediaLibraryPermissionsAsync], ['Position', 'Seulement quand vous la partagez', getForegroundPermissionsAsync], ['Notifications', 'Messages et appels', getPermissionsAsync as never]];
 function Links() {
-  const p = usePrefs(), s = useServices(), m = useModels().data, q = useQuery({ queryKey: ['perms'], staleTime: 0, queryFn: () => Promise.all(ASKS.map(async (x) => (await x[2]().catch(() => ({ granted: false }))).granted)) });
+  const p = usePrefs(), s = useServices(), m = useModels().data, q = useQuery(permsQ());
   useFocusEffect(useCallback(() => { void q.refetch(); }, []));
   const flip = () => (p.ai ? confirm('Déconnecter Vynex AI ?', 'Rien ne sera plus envoyé à OpenAI. Vos conversations avec l\'IA restent enregistrées.', 'Déconnecter', () => p.set({ ai: false })) : p.set({ ai: true }));
   return <><Head>Applications connectées</Head><Card><Toggle label="OpenAI, pour Vynex AI" sub={!s.data ? 'Vérification…' : !s.data.ia ? 'Pas encore activé par le responsable' : p.ai ? `Connecté${m ? `, ${m.used} demande${m.used > 1 ? 's' : ''} aujourd'hui` : ''}` : 'Déconnecté'} value={p.ai && !!s.data?.ia} off={!s.data?.ia} on={flip} /></Card>
@@ -172,7 +172,7 @@ function Links() {
 }
 /* ── Stockage et données ── */
 function Data() {
-  const p = usePrefs(), { me } = useCalls(), q = useQuery({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file') }; } });
+  const p = usePrefs(), { me } = useCalls(), q = useQuery(usageQ(me));
   const clear = () => attempt(async () => { forgetFiles(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); }, 'Fichiers temporaires effacés');
   return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents']] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
     <Card><Item label="Effacer les fichiers temporaires" sub="Photos et copies gardées sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Sinon, touchez une photo pour la voir" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
@@ -181,3 +181,11 @@ function Data() {
 const FAQ: [string, string][] = [['Comment ajouter un ami ?', 'Dans Amis, cherchez son @identifiant ou scannez son QR code, puis envoyez une demande.'], ['Pourquoi je ne peux pas écrire à quelqu\'un ?', 'Par défaut, seuls les amis peuvent s\'écrire. Attendez que votre demande soit acceptée.'], ['Que veulent dire les coches ?', 'Une horloge : en attente. Une coche : envoyé. Deux coches : reçu. Deux coches colorées : lu, si la personne le partage.'], ['Puis-je récupérer un message supprimé ?', 'Non. « Supprimer pour tous » est définitif.'], ['Mes stories restent combien de temps ?', '24 heures, puis plus personne ne peut les voir.']];
 function Help() { return <><Card>{FAQ.map(([a, b]) => <Item key={a} label={a} on={() => sheet({ title: a, text: b })} />)}</Card><Head>Nous écrire</Head><Card><Item label="Signaler un problème" on={() => report('bug')} /><Item label="Proposer une idée" on={() => report('suggestion')} /></Card></>; }
 function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" sub={l(s?.appels)} /><Item label="Vynex AI" sub={l(s?.ia)} /><Item label="Alertes app fermée" sub={l(s?.notifs)} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }
+export const privacyQ = (me: string) => queryOptions({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> });
+export const blockedQ = () => queryOptions({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
+export const mfaQ = () => queryOptions({ queryKey: ['mfa'], queryFn: async (): Promise<Factor> => { const { data, error } = await supabase.auth.mfa.listFactors(); if (error) throw error; return data.totp[0] ?? null; } });
+export const sessionsQ = () => queryOptions({ queryKey: ['sessions'], staleTime: 0, queryFn: () => rpc<Session[]>('my_sessions') });
+export const loginsQ = () => queryOptions({ queryKey: ['logins'], staleTime: 0, queryFn: async () => ok(await supabase.from('logins').select('session_id, device, created_at').order('created_at', { ascending: false }).limit(50)) as { session_id: string; device: string; created_at: string }[] });
+export const voicesQ = () => queryOptions({ queryKey: ['voices'], staleTime: Infinity, queryFn: frenchVoices });
+export const permsQ = () => queryOptions({ queryKey: ['perms'], staleTime: 0, queryFn: () => Promise.all(ASKS.map(async (x) => (await x[2]().catch(() => ({ granted: false }))).granted)) });
+export const usageQ = (me: string) => queryOptions({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file') }; } });

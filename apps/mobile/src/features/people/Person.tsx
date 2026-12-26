@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { Ban, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from 'lucide-react-native';
 import { Pressable, View } from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
@@ -26,7 +26,7 @@ export function Banner({ p, children }: { p?: Profile; children?: React.ReactNod
 const Big = ({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" onPress={on} style={({ pressed }) => ({ flex: 1, minHeight: 68, borderRadius: 14, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}><I size={23} color={c.main} strokeWidth={1.8} /><Txt style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
 export function Person({ route: { params: { id } } }: S<'Person'>) {
   const c = useTheme(), n = useNav(), { me, start } = useCalls(), q = usePeople([id]), p = q.data?.get(id), asks = useRequests().data, inbox = useInbox().data, direct = inbox?.find((r) => r.other_id === id)?.id, got = asks?.received.some((x) => x.id === id), sent = asks?.sent.some((x) => x.id === id);
-  const groups = useQuery({ queryKey: ['common', id], queryFn: async () => ok(await supabase.from('conversation_members').select('conversations!inner(id, title, type)').eq('user_id', id).eq('conversations.type', 'group')) as unknown as { conversations: { id: string; title: string } }[] }).data;
+  const groups = useQuery(commonQ(id)).data;
   if (!p || !p.username) return <Screen title="Contact" onBack={() => n.goBack()}><Empty q={q} title="Personne indisponible" text="Ce compte n'existe plus, ou vous vous êtes bloqués." /></Screen>;
   const chat = () => attempt(async () => n.navigate('Chat', { id: await openDirect(id) }));
   return (
@@ -42,3 +42,4 @@ export function Person({ route: { params: { id } } }: S<'Person'>) {
     </Screen>
   );
 }
+export const commonQ = (id: string) => queryOptions({ queryKey: ['common', id], queryFn: async () => ok(await supabase.from('conversation_members').select('conversations!inner(id, title, type)').eq('user_id', id).eq('conversations.type', 'group')) as unknown as { conversations: { id: string; title: string } }[] });

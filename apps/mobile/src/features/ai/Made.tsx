@@ -3,7 +3,7 @@ import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
 import { Download, PenLine, Send, Share2 } from 'lucide-react-native';
 import { useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { link, usePeople, usePicture } from '../../core/db';
 import { attempt, sheet, toast } from '../../core/dialog';
 import { nav } from '../../core/nav';
@@ -40,7 +40,7 @@ export function MadeImage({ created, alt, change }: Drawn & { change?: () => voi
   const c = useTheme(), q = usePicture('ia', created), [size, setSize] = useState<{ w: number; h: number } | null>(null), k = size ? size.w / size.h : 1;
   return <View style={{ gap: 2 }}>
     <Pressable accessibilityRole="imagebutton" accessibilityLabel={`Voir l'image : ${alt.slice(0, 120)}`} disabled={!q.data} onPress={() => openPhoto({ name: 'Image de Vynex AI', uri: q.data })} style={{ width: k < 0.9 ? 230 : 300, maxWidth: '100%', aspectRatio: k, borderRadius: 16, overflow: 'hidden', backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center' }}>
-      {q.data ? <Pic uri={q.data} style={{ width: '100%', height: '100%' }} label={alt} onSize={(w, h) => setSize({ w, h })} /> : q.isError ? <Button label="Réessayer" kind="link" onPress={() => void q.refetch()} /> : <ActivityIndicator color={c.main} />}</Pressable>
+      {q.data ? <Pic uri={q.data} style={{ width: '100%', height: '100%' }} label={alt} onSize={(w, h) => setSize({ w, h })} /> : q.isError ? <Button label="Réessayer" kind="link" onPress={() => void q.refetch()} /> : null}</Pressable>
     <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}><Btn icon={Send} label="Envoyer" on={() => sheet({ title: 'Envoyer l\'image à', body: (close) => <To path={created} size={size} close={close} /> })} /><Btn icon={Download} label="Enregistrer" on={() => void store(created)} /><Btn icon={Share2} label="Partager" on={() => void share(created)} />{change && <Btn icon={PenLine} label="Modifier" on={change} />}</View>
   </View>;
 }

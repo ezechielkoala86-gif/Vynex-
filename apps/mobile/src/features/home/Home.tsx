@@ -15,6 +15,8 @@ import { useInbox } from '../messages/data';
 import { useNotices } from '../messages/Notices';
 import { Friends, useRequests } from '../people/Contacts';
 import { useStories } from '../stories/data';
+import { useCalls } from '../calls/CallProvider';
+import { warmPages } from './warm';
 import { MyProfile } from '../profile/MyProfile';
 
 const TABS = [['chats', 'Accueil', MessageCircle], ['friends', 'Amis', Users], ['ai', 'Vynex AI', Sparkles], ['explore', 'Explorer', Compass], ['profile', 'Profil', User]] as const;
@@ -23,13 +25,14 @@ type Tab = (typeof TABS)[number][0];
 const PAGES: Record<Tab, React.ReactElement> = { chats: <Inbox />, friends: <Friends />, ai: <Ai />, explore: <Explorer />, profile: <MyProfile /> };
 const FRESH: Record<Tab, string[]> = { chats: ['inbox'], friends: ['friends', 'requests', 'suggestions', 'stories'], ai: ['ai-chats', 'ai-models'], explore: ['communities'], profile: ['notices'] };
 export function Home(_: S<'Home'>) {
-  const c = useTheme(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), [typing, setTyping] = useState(false), inbox = useInbox().data, asks = useRequests().data, news = useNotices().data, stories = useStories(); useServices(); // état des appels et de l'IA connu dès l'ouverture
+  const c = useTheme(), { me } = useCalls(), [tab, setTab] = useState<Tab>('chats'), [been, setBeen] = useState<Set<Tab>>(new Set(['chats'])), [typing, setTyping] = useState(false), inbox = useInbox().data, asks = useRequests().data, news = useNotices().data, stories = useStories(); useServices(); // état des appels et de l'IA connu dès l'ouverture
   const badge: Partial<Record<Tab, number>> = { chats: inbox?.filter((r) => r.unread && !r.archived_at).length, friends: (asks?.received.length ?? 0) + stories.others.filter((x) => !x.seen).length, profile: news?.filter((x) => !x.read_at && x.kind !== 'friend_request').length };
   // La page s'affiche tout de suite avec ce qu'elle a, puis se met à jour
   const go = (t: Tab) => { Keyboard.dismiss(); setTab(t); void refreshOld(FRESH[t], 3000); setBeen((s) => new Set(s).add(t)); };
   useEffect(() => { goTab.set = (t) => go(t as Tab); const a = Keyboard.addListener('keyboardDidShow', () => setTyping(true)), b = Keyboard.addListener('keyboardDidHide', () => setTyping(false)); return () => { a.remove(); b.remove(); }; }, []);
   // Les autres onglets se préparent un par un après l'ouverture : le premier toucher est immédiat
-  useEffect(() => { const t = (['friends', 'profile', 'explore', 'ai'] as Tab[]).map((k, i) => setTimeout(() => setBeen((s) => (s.has(k) ? s : new Set(s).add(k))), 1800 + i * 700)); return () => t.forEach(clearTimeout); }, []);
+  useEffect(() => { const t = (['friends', 'profile', 'explore', 'ai'] as Tab[]).map((k, i) => setTimeout(() => setBeen((s) => (s.has(k) ? s : new Set(s).add(k))), 700 + i * 400)); return () => t.forEach(clearTimeout); }, []);
+  useEffect(() => { const t = setTimeout(() => void warmPages(me), 2600); return () => clearTimeout(t); }, [me]);
   // Bouton retour d'Android : revient à l'accueil avant de quitter l'app
   useFocusEffect(useCallback(() => { if (tab === 'chats') return; const b = BackHandler.addEventListener('hardwareBackPress', () => { go('chats'); return true; }); return () => b.remove(); }, [tab]));
   return (

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { queryOptions, useQuery } from '@tanstack/react-query';
 import { ok, rpc } from '../../core/db';
 import { supabase } from '../../core/supabase';
 
@@ -11,7 +11,8 @@ export type Cat = 'tech' | 'design' | 'gaming' | 'autres';
 export const CATS: [Cat, string][] = [['tech', 'Tech'], ['design', 'Design'], ['gaming', 'Gaming'], ['autres', 'Autres']];
 export type Found = { id: string; name: string; description: string; avatar_path: string | null; category: Cat; is_public: boolean; owner_id: string; members: number; joined: boolean };
 export const useExplore = (q: string, cat: Cat | '') => useQuery({ queryKey: ['communities', q, cat], placeholderData: (x) => x, queryFn: () => rpc<Found[]>('explore_communities', { q, cat }) });
-export const useCommunity = (id?: string) => useQuery({
+export const useCommunity = (id?: string) => useQuery(communityQ(id));
+export const communityQ = (id?: string) => queryOptions({
   queryKey: ['community', id], enabled: !!id, staleTime: 5000, refetchInterval: 20_000, queryFn: async (): Promise<Community | null> => {
     const [a, m] = await Promise.all([supabase.from('communities').select('*, channels(*), roles(*, role_permissions(permission)), community_members(user_id, muted_until), community_events(*)').eq('id', id!).maybeSingle(), supabase.from('member_roles').select('user_id, role_id').eq('community_id', id!)]);
     if (a.error) throw a.error;

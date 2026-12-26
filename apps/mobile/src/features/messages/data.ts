@@ -1,6 +1,6 @@
-import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { client, ok, quick, rpc } from '../../core/db';
-import type { Profile } from '../../core/profiles';
+import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
+import { client, known, ok, quick, rpc } from '../../core/db';
+import { fetchProfiles, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
@@ -22,9 +22,15 @@ export const preview = (kind: Kind | null, body: string | null, deleted?: boolea
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
 export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => rpc<Row[]>('inbox').then((r) => r.map((x) => ({ ...x, unread: Number(x.unread) }))) });
-/** Discussion privée déjà dans la liste : elle s'ouvre avec ce qu'on sait, puis se complète. */
-const guess = (me: string, r?: Row): Conv | undefined => (r?.type === 'direct' && r.other_id ? { id: r.id, type: 'direct', title: null, description: '', avatar_path: null, only_admins_send: false, only_admins_add: false, ttl_seconds: r.ttl_seconds, created_by: null, members: [{ user_id: me, role: 'member' }, { user_id: r.other_id, role: 'member' }], channel: null, cleared_at: r.cleared_at } : undefined);
-export const useConv = (id: string, me: string, row?: Row) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, row) });
+/** Personne → discussion privée déjà ouverte avec elle, même vide. */
+export const directs = () => client.getQueryData<Record<string, string>>(['directs']) ?? {};
+const remember = (person: string, conv: string) => { if (directs()[person] !== conv) client.setQueryData(['directs'], { ...directs(), [person]: conv }); return conv; };
+/** Discussion déjà connue : elle s'ouvre avec ce qu'on sait, puis se complète. */
+const guess = (me: string, id: string, r?: Row): Conv | undefined => {
+  const other = r ? r.other_id : Object.entries(directs()).find(([, c]) => c === id)?.[0]; if (!r && !other) return undefined;
+  return { id, type: other ? 'direct' : 'group', title: r?.title ?? null, description: '', avatar_path: r?.avatar_path ?? null, only_admins_send: false, only_admins_add: false, ttl_seconds: r?.ttl_seconds ?? null, created_by: null, members: [{ user_id: me, role: 'member' }, ...(other ? [{ user_id: other, role: 'member' as const }] : [])], channel: null, cleared_at: r?.cleared_at ?? null };
+};
+export const useConv = (id: string, me: string, row?: Row) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
 const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
     const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name)').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
@@ -36,12 +42,22 @@ const convQuery = (id: string, me: string) => queryOptions({
 });
 const FIELDS = '*, message_reactions(user_id, emoji), message_receipts(user_id, delivered_at, read_at), poll_votes(user_id, choice)', PAGE = 40;
 export const useMessages = (id: string, cleared: string | null, on: boolean) => useInfiniteQuery({ ...msgsQuery(id, cleared), enabled: on });
-/** Prépare les discussions du haut de la liste, une par une, si elles ne sont pas déjà là. */
+/** Prépare les discussions de la liste, trois à la fois : celles qui manquent, et celles qui ont un message plus récent. */
 export async function warmChats(me: string, rows: Row[]) {
-  for (const r of rows.filter((x) => !x.archived_at).slice(0, 6)) {
+  const todo = rows.slice(0, 30);
+  const one = async (r: Row) => {
+    const key = ['msgs', r.id, r.cleared_at], old = client.getQueryData<InfiniteData<Msg[]>>(key), late = !!old && !!r.last_id && !old.pages[0]?.some((m) => m.id === r.last_id);
     if (client.getQueryData(['conv', r.id]) === undefined) await client.prefetchQuery(convQuery(r.id, me));
-    if (client.getQueryData(['msgs', r.id, r.cleared_at]) === undefined) await client.prefetchInfiniteQuery(msgsQuery(r.id, r.cleared_at));
-  }
+    if (!old || late) await client.prefetchInfiniteQuery({ ...msgsQuery(r.id, r.cleared_at), staleTime: 0 });
+    // Les noms et photos de ceux qui parlent dans le groupe
+    if (r.type === 'group') { const v = client.getQueryData<Conv | null>(['conv', r.id]), ids = [...new Set([...(v?.members.map((m) => m.user_id) ?? []), ...(client.getQueryData<InfiniteData<Msg[]>>(key)?.pages[0] ?? []).flatMap((m) => (m.sender_id ? [m.sender_id] : []))])].sort(), have = known(ids); if (ids.some((x) => !have?.has(x))) await client.prefetchQuery({ queryKey: ['people', ids.join()], staleTime: 60_000, queryFn: () => fetchProfiles(ids) }); }
+  };
+  await Promise.all([0, 1, 2].map(async () => { for (let r = todo.shift(); r; r = todo.shift()) await one(r); }));
+}
+/** Prépare la discussion de chaque ami à qui on n'a pas encore écrit. Elle reste invisible tant qu'elle est vide. */
+export async function warmFriends(me: string, friends: string[]) {
+  const have = new Set(client.getQueryData<Row[]>(['inbox'])?.map((r) => r.other_id));
+  for (const f of friends.filter((x) => !have.has(x) && !directs()[x]).slice(0, 30)) try { const id = remember(f, await rpc<string>('open_direct', { other: f })), v = await client.fetchQuery(convQuery(id, me)); await client.prefetchInfiniteQuery(msgsQuery(id, v?.cleared_at ?? null)); } catch { /* cette personne n'accepte pas les messages : on le dira au toucher */ }
 }
 const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
   queryKey: ['msgs', id, cleared], initialPageParam: null as string | null,
@@ -59,7 +75,7 @@ export const setState = async (me: string, conversation_id: string, patch: objec
   const p = patch as Partial<Row> & { marked_unread?: boolean };
   await quick([[['inbox'], (l: Row[]) => (p.cleared_at ? l.filter((r) => r.id !== conversation_id) : l.map((r) => (r.id === conversation_id ? { ...r, ...p, ...(p.marked_unread && { unread: r.unread || 1 }) } : r)))]], async () => { const { error } = await supabase.from('conversation_state').upsert({ conversation_id, user_id: me, ...patch }, { onConflict: 'conversation_id,user_id' }); if (error) throw error; });
 };
-export const openDirect = async (id: string) => { const r = client.getQueryData<Row[]>(['inbox'])?.find((x) => x.type === 'direct' && x.other_id === id); if (r) return r.id; const c = await rpc<string>('open_direct', { other: id }); return c; };
+export const openDirect = async (id: string) => { const r = client.getQueryData<Row[]>(['inbox'])?.find((x) => x.type === 'direct' && x.other_id === id); if (r) return r.id; return directs()[id] ?? remember(id, await rpc<string>('open_direct', { other: id })); };
 export const titleOf = (c: Conv | null | undefined, me: string, people?: Map<string, Profile>) => (!c ? '' : c.type === 'direct' ? people?.get(c.members.find((m) => m.user_id !== me)?.user_id ?? '')?.name || 'Utilisateur' : c.channel?.name ?? c.title ?? 'Groupe');
 export const TTL: [number, string][] = [[0, 'Désactivés'], [86400, '24 heures'], [604800, '7 jours'], [7776000, '90 jours']];
 export const sizeText = (n?: number) => (!n ? '' : n < 1e6 ? `${Math.max(1, Math.round(n / 1e3))} Ko` : `${(n / 1e6).toFixed(1).replace('.', ',')} Mo`);

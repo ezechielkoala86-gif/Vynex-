@@ -2,7 +2,7 @@ import { AudioSession, LiveKitRoom, useConnectionState, useIsSpeaking, useLocalP
 import { ConnectionState, type Participant } from 'livekit-client';
 import { Mic, MicOff, PhoneOff, Volume2 } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
+import { PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
 import { api } from '../../core/api';
 import { usePeople } from '../../core/db';
 import { toast, why } from '../../core/dialog';
@@ -33,7 +33,7 @@ export function Salon({ navigation: n, route: { params: p } }: S<'Salon'>) {
   }, [p.id, run]);
   return <Screen title={p.name} sub={p.community} onBack={() => n.goBack()}>
     {a ? <LiveKitRoom serverUrl={a.url} token={a.token} connect audio={mic} video={false} options={{ audioCaptureDefaults: { echoCancellation: true, noiseSuppression: noise, autoGainControl: true } }} onError={() => setBad('Connexion au salon impossible.')}><Inside leave={() => n.goBack()} /></LiveKitRoom>
-      : <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12 }}>{bad ? <><Txt style={{ textAlign: 'center' }}>{bad}</Txt><Button label="Réessayer" kind="soft" onPress={() => setRun(run + 1)} /></> : <ActivityIndicator accessibilityLabel="Connexion au salon" />}</View>}
+      : <View style={{ flex: 1, justifyContent: 'center', padding: 24, gap: 12 }}>{bad ? <><Txt style={{ textAlign: 'center' }}>{bad}</Txt><Button label="Réessayer" kind="soft" onPress={() => setRun(run + 1)} /></> : <Txt dim style={{ textAlign: 'center' }}>Vous entrez dans le salon…</Txt>}</View>}
   </Screen>;
 }
 function Inside({ leave }: { leave: () => void }) {

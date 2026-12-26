@@ -30,7 +30,7 @@ type T = 'friends' | 'asks' | 'ideas';
 export function Friends() {
   const c = useTheme(), n = useNav(), { me, start } = useCalls(), [tab, setTab] = useState<T>('friends'), [text, setText] = useState(''), [q, setQ] = useState(''), friends = useFriends(), asks = useRequests(), ideas = useSuggestions(), searching = q.length >= 2;
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 350); return () => clearTimeout(t); }, [text]);
-  const found = useQuery({ queryKey: ['search', q], enabled: searching, queryFn: () => searchProfiles(q) }), wait = asks.data?.received.length ?? 0, all = friends.data ?? [], on = all.filter((p) => isOnline(p)), off = all.filter((p) => !isOnline(p));
+  const found = useQuery({ queryKey: ['search', q], enabled: searching, placeholderData: (x) => x, queryFn: () => searchProfiles(q) }), wait = asks.data?.received.length ?? 0, all = friends.data ?? [], on = all.filter((p) => isOnline(p)), off = all.filter((p) => !isOnline(p));
   const chat = (p: Profile) => void attempt(async () => n.navigate('Chat', { id: await openDirect(p.id) }));
   const menu = (p: Profile) => sheet({ title: p.name, actions: [{ label: 'Voir le profil', on: () => n.navigate('Person', { id: p.id }) }, { label: 'Appel audio', on: () => start([p], false) }, { label: 'Appel vidéo', on: () => start([p], true) }, { label: 'Retirer de mes amis', danger: true, on: () => unfriend(p.id, p.name) }, { label: 'Bloquer', danger: true, on: () => block(me, p.id, p.name) }] });
   const add = (p: Profile) => (asks.data?.sent.some((x) => x.id === p.id) ? <Txt dim style={{ fontSize: 14 }}>Envoyée</Txt> : <Ico icon={UserPlus} label={`Ajouter ${p.name}`} color={c.main} on={() => void addFriend(p.id)} />);
@@ -40,10 +40,10 @@ export function Friends() {
       <Brand title="Amis"><Ico icon={QrCode} label="QR code" on={() => n.navigate('Qr')} /></Brand><SearchBar value={text} on={setText} placeholder="Rechercher des amis" /><View style={{ height: 6 }} />
       {!searching && <Tabs value={tab} on={(t) => { setTab(t); void reload('friends', 'requests', 'suggestions'); }} options={[['friends', 'Amis'], ['asks', wait ? `Invitations (${wait})` : 'Invitations'], ['ideas', 'Suggestions']]} />}
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingVertical: 6, paddingBottom: 24 }}>
-        {searching ? (found.data?.length ? <Rows list={found.data} row={(p) => row(p, p.username ? `@${p.username}` : '')} /> : <Empty q={found} rows icon={UserPlus} title="Personne trouvé" text="Vérifiez le nom, ou demandez son @identifiant." />)
+        {searching ? (found.data?.length ? <Rows list={found.data} row={(p) => row(p, p.username ? `@${p.username}` : '')} /> : <Empty q={found} icon={UserPlus} title="Personne trouvé" text="Vérifiez le nom, ou demandez son @identifiant." />)
           : tab === 'asks' ? <Asks />
-          : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} rows icon={UserPlus} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
-          : !all.length ? <Empty q={friends} rows icon={UsersRound} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
+          : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} icon={UserPlus} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
+          : !all.length ? <Empty q={friends} icon={UsersRound} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />
           : <><StoryRow /><Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} />{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
       </ScrollView>
     </View>

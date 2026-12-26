@@ -2,7 +2,7 @@ import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
 import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, Pin, Video } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
+import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alertes } from '../../core/alertes';
 import { client, reload, rpc, usePicture, usePeople } from '../../core/db';
@@ -11,7 +11,7 @@ import type { S } from '../../core/nav';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
-import { Empty, Ico, SearchBar, Txt } from '../../core/ui';
+import { Calm, Empty, Ico, SearchBar, Txt } from '../../core/ui';
 import { showAi, transcribe, translate, withChat } from '../ai/tools';
 import { ask1, PROMPTS } from '../ai/api';
 import { useCalls } from '../calls/CallProvider';
@@ -88,11 +88,11 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const found = find !== null && find.trim().length > 1 ? all.filter((m) => !m.deleted_at && m.body.toLowerCase().includes(find.trim().toLowerCase())) : null, data = found ?? all, pinned = server.find((m) => m.pinned_at && !m.deleted_at);
   const calling = (video: boolean) => { const who2 = v!.members.filter((m) => m.user_id !== me).map((m) => people?.get(m.user_id)).filter(Boolean) as Profile[]; if (who2.length > 11) return toast('Un appel réunit 12 personnes au maximum.'); if (who2.length) return start(who2, video);
     if (v!.type === 'direct') return toast('Cette personne n\'est pas disponible.');
-    if (v!.members.length > 1) return toast('Chargement des membres, réessayez dans un instant.');
+    if (v!.members.length > 1 || conv.isPlaceholderData) return toast('Les membres du groupe arrivent. Réessayez dans un instant.');
     sheet({ title: 'Personne à appeler', text: 'Vous êtes seul dans ce groupe. Ajoutez des membres pour lancer un appel.', actions: [{ label: 'Ajouter des membres', main: true, on: () => n.navigate('ConvInfo', { id }) }] }); };
-  const status = typing.length ? (v?.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v?.type === 'direct' ? seenText(p) : v?.type === 'group' ? `${v.members.length} membre${v.members.length > 1 ? 's' : ''}` : v?.channel?.kind === 'announcement' ? 'Annonces' : v ? 'Salon' : '';
+  const status = typing.length ? (v?.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v?.type === 'direct' ? seenText(p) : v?.type === 'group' ? many(conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length) : v?.channel?.kind === 'announcement' ? 'Annonces' : v ? 'Salon' : '';
   const hand = useRef<Hand>(null!); hand.current = { menu, view: setView, react: (m, e) => void react(m, e) };
-  if (conv.isPending || conv.isError || !v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
+  if (!v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -104,8 +104,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
         {pinned && find === null && <Pressable accessibilityRole="button" accessibilityLabel="Message épinglé" onPress={() => { const i = all.findIndex((m) => m.id === pinned.id); if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5 }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 44, backgroundColor: c.bg2 }}><Pin size={16} color={c.main} /><Txt n={1} style={{ flex: 1, fontSize: 14 }}>{preview(pinned.kind, pinned.body)}</Txt></Pressable>}
         <View style={{ flex: 1, backgroundColor: c.wall }}>
-          {msgs.isPending ? <ActivityIndicator style={{ flex: 1 }} /> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? (
-            <FlatList ref={list} inverted data={data} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12, gap: 3 }} keyboardShouldPersistTaps="handled" onEndReachedThreshold={0.4} onEndReached={() => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }} onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > 500)} scrollEventThrottle={120} onScrollToIndexFailed={(i) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index })} ListFooterComponent={msgs.isFetchingNextPage ? <ActivityIndicator style={{ margin: 14 }} /> : undefined}
+          {msgs.isPending && !all.length ? <View style={{ flex: 1, justifyContent: 'center' }}><Calm /></View> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? (
+            <FlatList ref={list} inverted data={data} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12, gap: 3 }} keyboardShouldPersistTaps="handled" onEndReachedThreshold={2} onEndReached={() => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }} onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > 500)} scrollEventThrottle={120} onScrollToIndexFailed={(i) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index })}
               renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at), next = data[i - 1], tail = !next || next.sender_id !== m.sender_id || next.kind === 'system' || dayName(next.created_at) !== dayName(m.created_at); const quote = m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined; return <Line_ tail={tail} first={!prev || prev.sender_id !== m.sender_id} day={day ? dayName(m.created_at) : ''} hand={hand} m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={quote} quoteName={!quote ? '' : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur'} />; }} initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9} />
           ) : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           {far && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View>}
@@ -119,6 +119,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
 const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'], staleTime: 300_000, queryFn: async () => (await supabase.from('privacy_settings').select('typing').eq('user_id', me).single()).data?.typing !== false });
 export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: usePicture('avatars', path).data ?? null }} size={size} />;
 
+const many = (n: number) => `${n} membre${n > 1 ? 's' : ''}`;
 type Hand = { menu: (m: Shown) => void; view: (m: Shown) => void; react: (m: Shown, e: string) => void };
 type LineProps = { m: Shown; me: string; name: string; day: string; tail: boolean; first: boolean; quote?: Shown; quoteName: string; hand: React.RefObject<Hand> };
 /** Une ligne de la discussion. Redessinée seulement si son message change, pas à chaque événement. */

@@ -114,16 +114,16 @@ export function SearchBar({ value, on, placeholder }: { value: string; on: (v: s
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: c.field, borderRadius: DIM.radius, paddingLeft: 14, marginHorizontal: DIM.side, minHeight: 46 }}><Search size={20} strokeWidth={1.8} color={c.dim} /><TextInput accessibilityLabel={placeholder} value={value} onChangeText={on} placeholder={placeholder} placeholderTextColor={c.dim} autoCapitalize="none" autoCorrect={false} style={{ flex: 1, minWidth: 0, minHeight: 46, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />{!!value && <Ico icon={X} label="Effacer la recherche" on={() => on('')} size={40} color={c.dim} />}</View>;
 }
 type Q = { isPending: boolean; isError: boolean; refetch: () => unknown };
-/** Silhouette d'une liste pendant le premier chargement. */
-function Bones() {
-  const c = useTheme(), motion = usePrefs((s) => s.motion), o = useRef(new Animated.Value(0.55)).current;
-  useEffect(() => { if (!motion) return; const a = Animated.loop(Animated.sequence([1, 0.55].map((toValue) => Animated.timing(o, { toValue, duration: 700, useNativeDriver: Platform.OS !== 'web' })))); a.start(); return () => a.stop(); }, [motion]);
-  return <Animated.View accessibilityLabel="Chargement" style={{ opacity: o }}>{[150, 110, 170, 130, 95, 140].map((w, i) => <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: DIM.side, minHeight: 72 }}><View style={{ width: DIM.avatar, height: DIM.avatar, borderRadius: DIM.avatar / 2, backgroundColor: c.bg2 }} /><View style={{ gap: 9 }}><View style={{ width: w, height: 13, borderRadius: 7, backgroundColor: c.field }} /><View style={{ width: w * 0.7 + 60, height: 11, borderRadius: 6, backgroundColor: c.bg2 }} /></View></View>)}</Animated.View>;
+/** Aucune roue à l'écran : la page est là, son contenu s'ajoute. Si le réseau traîne, on le dit. */
+export function Calm({ light }: { light?: boolean }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setSlow(true), 4000); return () => clearTimeout(t); }, []);
+  return slow ? <Txt dim style={{ textAlign: 'center', padding: 24, fontSize: 14, ...(light && { color: '#fff' }) }}>Connexion lente. Vynex continue d'essayer…</Txt> : null;
 }
-/** Chargement, erreur ou écran sans données : jamais une page vide. « rows » : silhouette de liste au lieu de la roue. */
-export function Empty({ q, title, text, action, icon: I, rows }: { icon?: LucideIcon; rows?: boolean; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
+/** Attente, erreur ou écran sans données : jamais une page vide. */
+export function Empty({ q, title, text, action, icon: I }: { icon?: LucideIcon; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
   const c = useTheme();
-  if (q?.isPending) return rows ? <Bones /> : <ActivityIndicator style={{ margin: 36 }} accessibilityLabel="Chargement" />;
-  if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Chargement impossible. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;
+  if (q?.isPending) return <Calm />;
+  if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Impossible d'afficher cette page. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;
   return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}>{I && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}><I size={30} color={c.main} strokeWidth={1.6} /></View>}<Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, alignSelf: 'stretch' }} />}</View>;
 }
