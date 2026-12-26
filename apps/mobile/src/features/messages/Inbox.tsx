@@ -13,7 +13,7 @@ import { Avatar, PlusMark } from '../calls/ui';
 import { Zoom } from '../people/PhotoView';
 import { block, report } from '../people/actions';
 import { GroupAvatar } from './Chat';
-import { isMuted, preview, setState, useInbox, warmChats, type Row } from './data';
+import { isMuted, lastLine, preview, setState, useInbox, warmChats, type Row } from './data';
 import { useOutbox } from './outbox';
 
 const Sep = () => <Line inset={81} />;
@@ -47,7 +47,7 @@ export function Inbox() {
         <Pressable accessibilityRole="button" accessibilityLabel={`${name(r)}${r.unread ? `, ${r.unread} non lus` : ''}`} onPress={() => n.navigate('Chat', { id: r.id })} onLongPress={() => menu(r)} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 13, paddingHorizontal: 16, paddingVertical: 10, backgroundColor: pressed ? c.bg2 : 'transparent' })}>
           {r.type === 'direct' ? <Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url, who: p }}><Avatar p={p} size={DIM.avatar} online={isOnline(p)} /></Zoom> : <Zoom shot={{ name: name(r), path: r.avatar_path }}><GroupAvatar id={r.id} name={name(r)} path={r.avatar_path} size={DIM.avatar} /></Zoom>}
           <View style={{ flex: 1, gap: 2 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold n={1} style={{ flexShrink: 1, fontSize: 17 }}>{name(r)}</Txt>{r.type === 'direct' && <PlusMark p={p} size={13} />}{!!r.pinned_at && <Pin size={14} color={c.dim} />}{r.favorite && <Heart size={14} color={c.dim} />}{isMuted(r) && <BellOff size={14} color={c.dim} />}{!!r.archived_at && <Archive size={14} color={c.dim} />}</View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>{r.last_state && !wait && !r.last_deleted && <S size={16} color={r.last_state === 'read' ? c.main : c.dim} />}<Txt n={1} bold={!!r.unread} dim={!r.unread} style={{ flex: 1, fontSize: 15 }}>{wait ? `En attente : ${preview(wait.kind, wait.body)}` : (r.type === 'group' && r.last_kind && r.last_sender ? `${r.last_sender === me ? 'Vous' : people?.get(r.last_sender)?.name?.split(' ')[0] ?? ''} : ` : '') + preview(r.last_kind, r.last_body, r.last_deleted)}</Txt></View></View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>{r.last_state && r.last_kind !== 'system' && !wait && !r.last_deleted && <S size={16} color={r.last_state === 'read' ? c.main : c.dim} />}<Txt n={1} bold={!!r.unread} dim={!r.unread} style={{ flex: 1, fontSize: 15 }}>{wait ? `En attente : ${preview(wait.kind, wait.body)}` : (r.type === 'group' && r.last_kind && r.last_sender ? `${r.last_sender === me ? 'Vous' : people?.get(r.last_sender)?.name?.split(' ')[0] ?? ''} : ` : '') + lastLine(r, me)}</Txt></View></View>
           <View style={{ alignItems: 'flex-end', gap: 6 }}><Txt style={{ fontSize: 13, color: r.unread ? c.main : c.dim }}>{dayName(at) === "Aujourd'hui" ? hour(at) : dayName(at).split(' ').slice(0, 2).join(' ')}</Txt>{!!r.unread && <View accessibilityLabel={`${r.unread} non lus`} style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: isMuted(r) ? c.dim : c.main }} />}</View>
         </Pressable>); }} />
   );

@@ -142,7 +142,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const { phase, id } = call;
     const t = setTimeout(() => {
       if (ref.current.phase !== phase) return;
-      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish('Appel manqué', false, true); }
+      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish(`Appel ${ref.current.video ? 'vidéo' : 'audio'} manqué`, false, true); }
       else hangUp(phase === 'outgoing' ? 'Pas de réponse' : "La connexion n'a pas abouti");
     }, phase === 'connecting' ? 20_000 : RING_MS);
     return () => clearTimeout(t);
@@ -186,7 +186,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
         const c = ref.current;
         if (c.id !== id) return;
         if (p.new.is_group !== c.group) patch({ group: p.new.is_group });
-        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : c.phase === 'incoming' ? 'Appel manqué' : 'Pas de réponse', false, c.phase === 'incoming');
+        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : c.phase === 'incoming' ? `Appel ${c.video ? 'vidéo' : 'audio'} manqué` : 'Pas de réponse', false, c.phase === 'incoming');
       }).subscribe(async (s) => {
         if (s !== 'SUBSCRIBED') return; // rattrape ce qui a changé avant l'abonnement
         const { data } = await supabase.from('call_participants').select('user_id, status').eq('call_id', id);

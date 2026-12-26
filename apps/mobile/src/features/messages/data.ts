@@ -4,7 +4,7 @@ import { fetchProfiles, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
-export type Payload = { path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string };
+export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string };
 export type Msg = {
   id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null; thumb?: string | null;
   message_reactions: { user_id: string; emoji: string }[]; message_receipts: { user_id: string; delivered_at: string; read_at: string | null }[]; poll_votes: { user_id: string; choice: number }[];
@@ -19,6 +19,8 @@ export type Conv = {
 };
 const LABEL: Record<Kind, string> = { text: '', image: 'Photo', video: 'Vidéo', voice: 'Message vocal', file: 'Document', gif: 'GIF', sticker: 'Autocollant', contact: 'Contact', location: 'Position', poll: 'Sondage', system: '' };
 export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : kind === 'sticker' ? body ?? '' : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
+/** Dernière ligne d'une discussion, vue par celui qui a appelé ou par l'autre. */
+export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && r.last_sender === me ? (r.last_body ?? '').replace(/^(Appel \S+) manqué$/, '$1 sans réponse') : preview(r.last_kind, r.last_body, r.last_deleted));
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
 export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => rpc<Row[]>('inbox').then((r) => r.map((x) => ({ ...x, unread: Number(x.unread) }))) });

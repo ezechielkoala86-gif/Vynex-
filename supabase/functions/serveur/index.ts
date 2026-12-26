@@ -58,10 +58,10 @@ async function current(me: Me, id: string) {
 }
 async function calls(me: Me, path: string[], b: any) {
   if (!callsReady()) throw new Fail(503, 'Les appels ne sont pas encore activés : il manque les clés LiveKit.');
-  if (!path[0]) { const people = ids(b?.userIds), [{ data, error }, who] = await Promise.all([me.db.rpc('start_call', { p_users: people, p_video: b?.video === true }), nameRow(me)]); check(error); later(ringAll(me, data as string, b?.video === true)); return access(me, data as string, Promise.resolve(who)); }
+  if (!path[0]) { const people = ids(b?.userIds), [{ data, error }, who] = await Promise.all([me.db.rpc('start_call', { p_users: people, p_video: b?.video === true }), nameRow(me)]); check(error); later(ringAll(me, data as string, b?.video === true)); later(expire(data as string)); return access(me, data as string, Promise.resolve(who)); }
   await current(me, path[0]);
   if (path[1] === 'join') return access(me, path[0]);
-  if (path[1] === 'invite') { const { data, error } = await me.db.rpc('invite_to_call', { c: path[0], p_users: ids(b?.userIds) }); check(error); later(ringAll(me, path[0], false)); return { added: data }; }
+  if (path[1] === 'invite') { const { data, error } = await me.db.rpc('invite_to_call', { c: path[0], p_users: ids(b?.userIds) }); check(error); later(ringAll(me, path[0], false)); later(expire(path[0])); return { added: data }; }
   throw new Fail(404, 'Page introuvable.');
 }
 
@@ -92,7 +92,8 @@ async function google(a: Sa) {
   if (!j.access_token) throw new Error('Firebase refuse la clé : ' + r.status);
   bearer = { v: j.access_token, until: Date.now() + 50 * 60_000 }; return bearer.v;
 }
-type Push = { title: string; message: string; channelId: string; tag: string; categoryId?: string; body: string; kind?: string; conv?: string; from?: string; call?: string; video?: string };
+// « from », « message_type » et ce qui commence par « google » ou « gcm » sont réservés : Google refuse toute l'alerte
+type Push = { title: string; message: string; channelId: string; tag: string; categoryId?: string; body: string; kind?: string; conv?: string; call?: string; video?: string; manque?: string; qui?: string };
 /** Clé d'alerte : donnée à un seul téléphone, seule son empreinte est gardée. Elle sert à lire ce message et à y répondre, sans ouvrir l'app. */
 const hash = async (t: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t))), (x) => x.toString(16).padStart(2, '0')).join('');
 async function push(to: { user: string; data: Push }[], ttl: string, about: { message_id?: string; call_id?: string } | null = null) {
@@ -105,7 +106,7 @@ async function push(to: { user: string; data: Push }[], ttl: string, about: { me
   const done = await Promise.all(phones.map(async (p) => {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${a.project_id}/messages:send`, { method: 'POST', headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: { token: p.token, data: { ...to.find((x) => x.user === p.user_id)!.data, ...(about && !saved?.error && { cle: keys.get(p.token)! }) }, android: { priority: 'HIGH', ttl } } }), signal: AbortSignal.timeout(8000) }).catch(() => null);
     if (r?.ok) { await r.body?.cancel(); return 1; }
-    const why = await r?.text().catch(() => '') ?? ''; console.log('Firebase, échec :', r?.status);
+    const why = await r?.text().catch(() => '') ?? ''; console.log('Firebase, échec :', r?.status, /"message":\s*"([^"]{0,160})/.exec(why)?.[1] ?? '');
     if (/UNREGISTERED|registration token is not a valid/i.test(why)) await admin.from('device_tokens').delete().eq('token', p.token); // app désinstallée
     return 0;
   }));
@@ -137,12 +138,11 @@ async function tell(me: Me, b: any) {
     if ((await admin.from('push_sent').insert({ id })).error) return { sent: 0 };
     const [{ data: who }, { data: mute }, { data: blocks }] = await Promise.all([admin.from('conversation_members').select('user_id').eq('conversation_id', m.conversation_id).neq('user_id', me.id), admin.from('conversation_state').select('user_id').eq('conversation_id', m.conversation_id).gt('muted_until', new Date().toISOString()), admin.from('blocked_users').select('blocker_id').eq('blocked_id', me.id)]);
     const no = new Set([...(mute ?? []).map((x) => x.user_id), ...(blocks ?? []).map((x) => x.blocker_id)]), users = (who ?? []).map((x) => x.user_id as string).filter((u) => !no.has(u)), group = m.conversations.type === 'group', [prefs, name] = await Promise.all([prefsOf(users), nameOf(me.id)]);
-    return { sent: await push(users.filter((u) => prefs.get(u)?.[group ? 'groups' : 'messages'] !== false && !prefs.get(u)?.dnd).map((user) => ({ user, data: { title: group ? `${name}, ${m.conversations.title ?? 'Groupe'}` : name, message: LABEL[m.kind] ?? 'Nouveau message', channelId: channel(prefs.get(user)), tag: id, kind: 'message', conv: m.conversation_id, from: me.id, body: JSON.stringify({ kind: 'message', push: 1, conv: m.conversation_id }) } })), '86400s', { message_id: id }) };
+    return { sent: await push(users.filter((u) => prefs.get(u)?.[group ? 'groups' : 'messages'] !== false && !prefs.get(u)?.dnd).map((user) => ({ user, data: { title: group ? `${name}, ${m.conversations.title ?? 'Groupe'}` : name, message: LABEL[m.kind] ?? 'Nouveau message', channelId: channel(prefs.get(user)), tag: id, kind: 'message', conv: m.conversation_id, body: JSON.stringify({ kind: 'message', push: 1, conv: m.conversation_id }) } })), '86400s', { message_id: id }) };
   }
   if (b.type === 'fin') { // l'appelant a raccroché : les téléphones cessent de sonner
-    const { data: l } = await admin.from('call_participants').select('user_id, status, calls!inner(ended_at)').eq('call_id', id) as { data: any[] | null };
-    if (!l?.some((x) => x.user_id === me.id && x.calls.ended_at)) return { sent: 0 };
-    return { sent: await push(l.filter((x) => x.user_id !== me.id).map((x) => ({ user: x.user_id, data: { title: '', message: '', channelId: 'msg-muet', tag: id, kind: 'appel-fin', call: id, body: JSON.stringify({ kind: 'appel-fin', push: 1 }) } })), '40s') };
+    const { data: l } = await admin.from('call_participants').select('user_id, calls!inner(ended_at)').eq('call_id', id).eq('user_id', me.id).maybeSingle() as { data: any };
+    return { sent: l?.calls.ended_at ? await over(id) : 0 };
   }
   if (b.type === 'ami') {
     const { data: n } = await admin.from('notifications').select('id, kind').eq('user_id', id).eq('actor_id', me.id).in('kind', ['friend_request', 'friend_accepted']).gt('created_at', new Date(Date.now() - 600_000).toISOString()).order('created_at', { ascending: false }).limit(1).maybeSingle();
@@ -152,11 +152,31 @@ async function tell(me: Me, b: any) {
   }
   throw new Fail(400, 'Alerte invalide.');
 }
+/** Fin d'un appel sans réponse : la sonnerie s'arrête, et ceux qui l'ont manqué le voient une seule fois, même si leur téléphone était éteint. */
+async function over(call: string) {
+  const { data: c } = await admin.from('calls').select('video, caller_id, call_participants(user_id, status)').eq('id', call).maybeSingle() as { data: any }; if (!c) return 0;
+  const others = c.call_participants.filter((p: any) => p.user_id !== c.caller_id && p.status !== 'accepted'), users = others.map((p: any) => p.user_id as string); if (!users.length) return 0;
+  const [prefs, name, { data: note }] = await Promise.all([prefsOf(users), nameOf(c.caller_id), admin.from('messages').select('conversation_id').eq('kind', 'system').eq('payload->>call', call).limit(1).maybeSingle()]);
+  const base = { channelId: 'msg-muet', tag: call, kind: 'appel-fin', call, body: JSON.stringify({ kind: 'appel-fin', push: 1 }) }, late: { user: string; data: Push }[] = [], stop: { user: string; data: Push }[] = [];
+  await Promise.all(others.map(async ({ user_id: user, status }: { user_id: string; status: string }) => {
+    const h = await hash(call + user), once = `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20, 32)}`, n = prefs.get(user);
+    const miss = ['missed', 'busy'].includes(status) && n?.calls !== false && !n?.dnd && !(await admin.from('push_sent').insert({ id: once })).error;
+    if (miss) late.push({ user, data: { ...base, title: name, message: c.video ? 'Appel vidéo manqué' : 'Appel audio manqué', manque: '1', qui: c.caller_id, video: c.video ? '1' : '0', ...(note && { conv: note.conversation_id }) } }); else stop.push({ user, data: { ...base, title: '', message: '' } });
+  }));
+  const [x, y] = await Promise.all([push(late, '86400s'), push(stop, '40s')]); return x + y;
+}
+/** Personne ne répond, ou l'app de l'appelant s'est fermée : l'appel se termine quand même. */
+const PATIENCE = Number(env('VYNEX_SONNERIE_MS')) || 46_000;
+async function expire(call: string) {
+  await new Promise((r) => setTimeout(r, PATIENCE));
+  const { error } = await admin.rpc('expire_calls', { secs: Math.floor(PATIENCE / 1000) - 1 }); if (error) console.error('Appels', error.message);
+  await over(call).catch((e) => console.error('Appel manqué', (e as Error).message));
+}
 /** Fait sonner les téléphones appelés. Un souci d'alerte ne doit jamais bloquer l'appel. */
 async function ringAll(me: Me, call: string, video: boolean) {
   try {
     const { data } = await admin.from('call_participants').select('user_id').eq('call_id', call).in('status', ['calling', 'ringing']).neq('user_id', me.id), name = await nameOf(me.id), prefs = await prefsOf((data ?? []).map((x) => x.user_id as string));
-    await push((data ?? []).filter((x) => prefs.get(x.user_id)?.calls !== false && !prefs.get(x.user_id)?.dnd).map((x) => ({ user: x.user_id as string, data: { title: name, message: video ? 'Appel vidéo entrant' : 'Appel audio entrant', channelId: 'appels', categoryId: 'appel', tag: call, kind: 'appel', call, from: me.id, video: video ? '1' : '0', body: JSON.stringify({ kind: 'appel', push: 1, callId: call }) } })), '40s', { call_id: call });
+    await push((data ?? []).filter((x) => prefs.get(x.user_id)?.calls !== false && !prefs.get(x.user_id)?.dnd).map((x) => ({ user: x.user_id as string, data: { title: name, message: video ? 'Appel vidéo entrant' : 'Appel audio entrant', channelId: 'appels', categoryId: 'appel', tag: call, kind: 'appel', call, video: video ? '1' : '0', body: JSON.stringify({ kind: 'appel', push: 1, callId: call }) } })), '40s', { call_id: call });
   } catch (e) { console.error('Alerte d\'appel', (e as Error).message); }
 }
 /** Demandes venues d'une alerte : la clé remplace la connexion, et ne donne accès qu'à ce message ou à cet appel. */

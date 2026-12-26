@@ -38,6 +38,7 @@ export function CallRoom() {
       ios: { defaultOutput: call.video ? 'speaker' : 'earpiece' },
     }); await AudioSession.startAudioSession();
       // Avec des écouteurs, rien ne change : le son reste dedans
+      if (aloud) await new Promise((r) => setTimeout(r, 500)); // le temps qu'Android trouve les écouteurs
       if (aloud && !(await AudioSession.getAudioOutputs()).some((x) => x === 'bluetooth' || x === 'headset')) { await AudioSession.selectAudioOutput('speaker'); out.auto = true; } })().catch((e) => console.warn('Audio', e));
     return () => { void AudioSession.stopAudioSession(); };
     // Réglé une seule fois : couper la caméra ne doit pas changer la sortie du son

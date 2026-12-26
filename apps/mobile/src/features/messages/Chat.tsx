@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
-import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, Pin, Video } from 'lucide-react-native';
+import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, PhoneMissed, Pin, Video } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -91,7 +91,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
     if (v!.members.length > 1 || conv.isPlaceholderData) return toast('Les membres du groupe arrivent. Réessayez dans un instant.');
     sheet({ title: 'Personne à appeler', text: 'Vous êtes seul dans ce groupe. Ajoutez des membres pour lancer un appel.', actions: [{ label: 'Ajouter des membres', main: true, on: () => n.navigate('ConvInfo', { id }) }] }); };
   const status = typing.length ? (v?.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v?.type === 'direct' ? seenText(p) : v?.type === 'group' ? many(conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length) : v?.channel?.kind === 'announcement' ? 'Annonces' : v ? 'Salon' : '';
-  const hand = useRef<Hand>(null!); hand.current = { menu, view: setView, react: (m, e) => void react(m, e) };
+  const hand = useRef<Hand>(null!); hand.current = { menu, view: setView, react: (m, e) => void react(m, e), call: calling };
   if (!v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
@@ -120,12 +120,12 @@ const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'
 export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: usePicture('avatars', path).data ?? null }} size={size} />;
 
 const many = (n: number) => `${n} membre${n > 1 ? 's' : ''}`;
-type Hand = { menu: (m: Shown) => void; view: (m: Shown) => void; react: (m: Shown, e: string) => void };
+type Hand = { menu: (m: Shown) => void; view: (m: Shown) => void; react: (m: Shown, e: string) => void; call: (video: boolean) => void };
 type LineProps = { m: Shown; me: string; name: string; day: string; tail: boolean; first: boolean; quote?: Shown; quoteName: string; hand: React.RefObject<Hand> };
 /** Une ligne de la discussion. Redessinée seulement si son message change, pas à chaque événement. */
 const Line_ = memo(function Line_({ day, hand, first, ...b }: LineProps) {
   const c = useTheme(), { m } = b; // liste inversée : le jour s'affiche au-dessus
-  return <View style={{ gap: 6, marginTop: first && !day ? 8 : 0 }}>{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}<Bubble {...b} onMenu={() => hand.current.menu(m)} onView={() => hand.current.view(m)} onReact={(e) => hand.current.react(m, e)} /></View>;
+  return <View style={{ gap: 6, marginTop: first && !day ? 8 : 0 }}>{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}<Bubble {...b} onCall={(v) => hand.current.call(v)} onMenu={() => hand.current.menu(m)} onView={() => hand.current.view(m)} onReact={(e) => hand.current.react(m, e)} /></View>;
 });
 /** Lu : la pastille disparaît tout de suite, le serveur suit. */
 let later: ReturnType<typeof setTimeout> | undefined;
@@ -134,9 +134,18 @@ async function markRead(id: string) {
   client.setQueryData<Row[]>(['inbox'], (l) => (l?.some((x) => x.id === id && x.unread) ? l.map((x) => (x.id === id ? { ...x, unread: 0 } : x)) : l));
   await supabase.rpc('mark_read', { c: id }); clearTimeout(later); later = setTimeout(() => void reload('inbox'), 1200);
 }
-function Bubble({ m, me, name, quote, quoteName, onMenu, onView, onReact, tail }: { tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
+/** Appel sans réponse, écrit par la base. Un appui rappelle. */
+function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: boolean) => void }) {
+  const c = useTheme(), video = !!m.payload.video, I = video ? Video : PhoneMissed, kind = video ? 'vidéo' : 'audio', t = mine ? `Appel ${kind} sans réponse` : `Appel ${kind} manqué`;
+  return <Pressable accessibilityRole="button" accessibilityLabel={`${t}, ${mine ? 'réessayer' : 'rappeler'}`} onPress={() => on(video)} style={({ pressed }) => ({ alignSelf: mine ? 'flex-end' : 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.bg2, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
+    <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}><I size={19} color={mine ? c.dim : c.danger} /></View>
+    <View><Txt bold style={{ fontSize: 15 }}>{t}</Txt><Txt dim style={{ fontSize: 13 }}>{`${hour(m.created_at)}, ${mine ? 'appuyez pour réessayer' : 'appuyez pour rappeler'}`}</Txt></View>
+  </Pressable>;
+}
+function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail }: { tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
   const up = useUp((s) => s[m.id]), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
+  if (m.kind === 'system' && m.payload.call) return <MissedCall m={m} mine={mine} on={onCall} />;
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
   const meta = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', ...(over ? { position: 'absolute' as const, right: 9, bottom: 9, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 } : { marginTop: 2 }) }}>{!!m.pinned_at && <Pin size={11} color={big ? c.dim : fg} />}{!!m.expires_at && <Clock size={11} color={big ? c.dim : fg} />}<Txt style={{ color: big ? c.dim : soft, fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{(m.edited_at ? 'Modifié, ' : '') + hour(m.created_at)}</Txt>{mine && !m.deleted_at && <View accessibilityLabel={m.out ? (m.out.failed ? 'Échec d\'envoi' : 'En attente') : read ? 'Lu' : got ? 'Distribué' : 'Envoyé'}><S size={15} color={m.out?.failed ? c.danger : read ? (big ? c.main : '#8FDBFF') : big ? c.dim : soft} strokeWidth={2.4} /></View>}</View>;
   return (

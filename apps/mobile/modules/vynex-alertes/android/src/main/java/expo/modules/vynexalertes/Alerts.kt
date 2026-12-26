@@ -21,6 +21,7 @@ import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -119,6 +120,8 @@ internal object Alerts {
       kind == "appel-fin" && data["call"] != null -> {
         prefs(c).edit().putString("fin", data["call"]).apply()
         endCall(c, data["call"]!!)
+        // App à l'écran : elle l'affiche elle-même
+        if (data["manque"] == "1" && !visible) missed(c, data)
         listener?.invoke(JSONObject().put("type", "fin").put("call", data["call"]).toString())
       }
       !data["title"].isNullOrEmpty() && !visible -> simple(c, data)
@@ -238,6 +241,7 @@ internal object Alerts {
     make("msg-muet", "Messages sans son", NotificationManager.IMPORTANCE_DEFAULT, null, note, null)
     make("appel-audio", "Appels audio", NotificationManager.IMPORTANCE_HIGH, raw(c, "sonnerie"), phone, ring, true)
     make("appel-video", "Appels vidéo", NotificationManager.IMPORTANCE_HIGH, raw(c, "sonnerie_video"), phone, ring, true)
+    make("appel-manque", "Appels manqués", NotificationManager.IMPORTANCE_HIGH, raw(c, "message"), note, soft)
     make("appel-tel", "Appels, sonnerie du téléphone", NotificationManager.IMPORTANCE_HIGH, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), phone, ring, true)
   }
 
@@ -351,6 +355,8 @@ internal object Alerts {
   fun clear(c: Context, conv: String) {
     prefs(c).edit().remove("h.$conv").apply()
     NotificationManagerCompat.from(c).cancel("msg", conv.hashCode())
+    val nm = c.getSystemService(NotificationManager::class.java) ?: return
+    for (n in nm.activeNotifications) if (n.tag == "manque" && n.notification.extras.getString("conv") == conv) nm.cancel(n.tag, n.id)
   }
 
   // ── Appels ──
@@ -359,7 +365,9 @@ internal object Alerts {
     channels(c)
     val video = data["video"] == "1"
     val name = data["title"]?.ifEmpty { null } ?: "Vynex"
-    val pic = face(c, info?.let { photo(c, it)?.name } ?: "", name)
+    val shot = info?.let { photo(c, it)?.name } ?: ""
+    prefs(c).edit().putString("photoAppel", "$id|$shot").apply()
+    val pic = face(c, shot, name)
     val who = Person.Builder().setName(name).setIcon(IconCompat.createWithBitmap(pic)).setImportant(true).build()
     val see = opening(c, JSONObject().put("type", "appel").put("call", id))
     val take = opening(c, JSONObject().put("type", "appel").put("call", id).put("accept", true))
@@ -379,6 +387,24 @@ internal object Alerts {
     } catch (e: Exception) {
       ring(base().addAction(0, "Refuser", no).addAction(0, "Accepter", take))
     }
+  }
+
+  /** Appel resté sans réponse : on le voit, avec de quoi rappeler. */
+  private fun missed(c: Context, data: Map<String, String>) {
+    channels(c)
+    val id = data["call"]!!
+    val conv = data["conv"] ?: ""
+    val who = data["qui"] ?: ""
+    val video = data["video"] == "1"
+    val name = data["title"]?.ifEmpty { null } ?: "Vynex"
+    val seen = (prefs(c).getString("photoAppel", "") ?: "").split("|")
+    val b = NotificationCompat.Builder(c, "appel-manque").setSmallIcon(icon(c)).setColor(VIOLET).setContentTitle(name).setContentText(if (video) "Appel vidéo manqué" else "Appel audio manqué")
+      .setLargeIcon(face(c, if (seen.size == 2 && seen[0] == id) seen[1] else "", name)).setCategory(NotificationCompat.CATEGORY_MISSED_CALL).setPriority(NotificationCompat.PRIORITY_HIGH)
+      .setAutoCancel(true).setShowWhen(true).setExtras(Bundle().apply { putString("conv", conv) })
+      .setContentIntent(opening(c, if (conv.isEmpty()) JSONObject().put("type", "autre").put("person", who) else JSONObject().put("type", "discussion").put("conv", conv)))
+    if (who.isNotEmpty()) b.addAction(0, "Rappeler", opening(c, JSONObject().put("type", "appeler").put("user", who).put("video", video).put("conv", conv)))
+    if (conv.isNotEmpty()) b.addAction(0, "Message", opening(c, JSONObject().put("type", "discussion").put("conv", conv).put("depuis", "manque")))
+    NotificationManagerCompat.from(c).notify("manque", id.hashCode(), b.build())
   }
 
   fun decline(c: Context, id: String, key: String) {
@@ -404,7 +430,7 @@ internal object Alerts {
   fun forget(c: Context) {
     val p = prefs(c)
     val e = p.edit()
-    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin") e.remove(k)
+    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin" || k == "photoAppel") e.remove(k)
     e.commit()
     folder(c).deleteRecursively()
     NotificationManagerCompat.from(c).cancelAll()

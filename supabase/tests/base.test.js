@@ -265,3 +265,14 @@ test('compte suspendu ou supprimé', async () => {
   const c = await val(A, 'select open_direct($1)', [B]); await root("update accounts_private set suspended_until = now() + interval '1 day' where user_id = $1", [A]); await no(send(A, c, 'suspendu'), /suspendu/);
   await root('delete from auth.users where id = $1', [A]); assert.equal((await root('select * from profiles where id = $1', [A])).length, 0); await as(B, 'select * from my_conversations()');
 });
+test('appels manqués : écrits dans la discussion, jamais ouverts sans fin', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)"); await root("update calls set ended_at = now() where ended_at is null");
+  await root("delete from calls"); const u = (await root("select id from profiles p where vx.is_active(id) and not exists (select 1 from blocked_users k where p.id in (k.blocker_id, k.blocked_id)) order by id limit 2")).map((x) => x.id); assert.equal(u.length, 2, 'il faut deux comptes');
+  await root("update privacy_settings set calls = 'everyone', messages = 'everyone' where user_id = any($1)", [u]).catch(() => {}); await root('insert into friendships (a, b) values (least($1::uuid, $2::uuid), greatest($1::uuid, $2::uuid)) on conflict do nothing', u); const f = [{ a: u[0], b: u[1] }]; const { a, b } = f[0], id = await val(a, 'select open_direct($1)', [b]), notes = () => root("select body, sender_id, payload from messages where kind = 'system' and payload ? 'call' and conversation_id = $1 order by created_at", [id]);
+  const one = await val(a, 'select start_call(array[$1]::uuid[], true)', [b]); await as(a, "select set_call_status($1, 'left')", [one]);
+  let l = await notes(); assert.equal(l.length, 1); assert.equal(l[0].body, 'Appel vidéo manqué'); assert.equal(l[0].sender_id, a);
+  const two = await val(a, 'select start_call(array[$1]::uuid[], false)', [b]); await root("update calls set created_at = now() - interval '1 minute' where id = $1", [two]); await no(as(a, 'select expire_calls(0)')); await root('select expire_calls()');
+  assert.ok((await root('select ended_at from calls where id = $1', [two]))[0].ended_at); l = await notes(); assert.equal(l.length, 2); assert.equal(l[1].body, 'Appel audio manqué');
+  const three = await val(a, 'select start_call(array[$1]::uuid[], false)', [b]); await as(b, "select set_call_status($1, 'declined')", [three]); await root('select expire_calls(0)'); assert.equal((await notes()).length, 2);
+  await no(send(a, id, 'x').then(() => as(a, "select * from send_message(gen_random_uuid(), $1, 'Appel vidéo manqué', 'system')", [id])));
+});
