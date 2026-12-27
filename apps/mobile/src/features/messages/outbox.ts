@@ -7,7 +7,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { client, rpc } from '../../core/db';
 import { why } from '../../core/dialog';
 import { tell } from '../../core/push';
-import { supabase } from '../../core/supabase';
+import { supabase, token } from '../../core/supabase';
 import type { Kind, Payload } from './data';
 
 export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[]; thumb?: string };
@@ -38,9 +38,10 @@ export async function sendMedia(bucket: 'stories', id: string, path: string, f: 
 }
 /** Gros fichier : lu sur le disque au fur et à mesure, sans remplir la mémoire du téléphone. */
 async function stream(id: string, path: string, f: LocalFile, bucket = 'attachments'): Promise<Error | null> {
-  const { data } = await supabase.auth.getSession(), key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
   try {
-    const r = await Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) })).uploadAsync();
+    const jeton = await token();
+    const r = await Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${jeton}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) })).uploadAsync();
     if (!r) throw new Error('interrompu');
     if (r.status < 300) return null;
     const j = (() => { try { return JSON.parse(r.body) as { message?: string }; } catch { return null; } })();

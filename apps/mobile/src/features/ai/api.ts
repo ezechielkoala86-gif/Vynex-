@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetch as streamFetch } from 'expo/fetch';
 import { api, BASE } from '../../core/api';
-import { supabase } from '../../core/supabase';
+import { token } from '../../core/supabase';
 import { usePrefs } from '../../core/theme';
 
 export type AiFile = { name: string; data: string };
@@ -18,8 +18,8 @@ type Opts = { conversation?: string; model?: string; voice?: boolean; stop: Abor
 /** Réponse affichée au fur et à mesure : le serveur envoie une ligne JSON par morceau. */
 export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   allowed();
-  const { data } = await supabase.auth.getSession(), clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>;
-  try { r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` }, body: JSON.stringify({ messages: clean, stream: true, save: true, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice }) }); }
+  const clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>, t: string;
+  try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, save: true, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice }) }); }
   catch (e) { if (o.stop.aborted) return { text: '' }; throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
   if (!r.ok || !r.body) { const j = await r.json().catch(() => null) as { message?: string } | null; throw new Error(j?.message ?? 'Vynex AI ne répond pas pour le moment.'); }
   const read = r.body.getReader(), utf = new TextDecoder(); let rest = new Uint8Array(0), text = '', end: { conversation?: string } | null = null, made: { created: string; alt: string } | undefined;

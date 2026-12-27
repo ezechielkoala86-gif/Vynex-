@@ -43,6 +43,8 @@ export const useAuth = create<State>()((set, get) => {
         if (!session && event !== 'SIGNED_OUT') return void savedSession().then((s) => { if (!s) return set({ session: null, status: 'signedOut', recovering: false }); if (get().status === 'loading') set({ session: s, status: 'offline' }); later(); });
         if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); forgetFiles(); return set({ session: null, status: 'signedOut', recovering: false }); }
         set({ session });
+        // Jeton renouvelé : ce qui a échoué en l'attendant est redemandé tout de suite
+        if (event === 'TOKEN_REFRESHED') setTimeout(() => void refreshOld(), 0);
         // Supabase interdit de l'appeler dans ce rappel : on sort d'abord de la pile
         if (session.user.id !== checked) setTimeout(() => void get().refresh(), 0);
       });
