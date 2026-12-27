@@ -106,7 +106,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         <View style={{ flex: 1, backgroundColor: c.wall }}>
           {msgs.isPending && !all.length ? <View style={{ flex: 1, justifyContent: 'center' }}><Calm /></View> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? (
             <FlatList ref={list} inverted data={data} keyExtractor={(m) => m.id} contentContainerStyle={{ padding: 12, gap: 3 }} keyboardShouldPersistTaps="handled" onEndReachedThreshold={2} onEndReached={() => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }} onScroll={(e) => setFar(e.nativeEvent.contentOffset.y > 500)} scrollEventThrottle={120} onScrollToIndexFailed={(i) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index })}
-              renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at), next = data[i - 1], tail = !next || next.sender_id !== m.sender_id || next.kind === 'system' || dayName(next.created_at) !== dayName(m.created_at); const quote = m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined; return <Line_ tail={tail} first={!prev || prev.sender_id !== m.sender_id} day={day ? dayName(m.created_at) : ''} hand={hand} m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={quote} quoteName={!quote ? '' : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur'} />; }} initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9} />
+              renderItem={({ item: m, index: i }) => { const prev = data[i + 1], day = !prev || dayName(prev.created_at) !== dayName(m.created_at), next = data[i - 1], tail = !next || next.sender_id !== m.sender_id || next.kind === 'system' || dayName(next.created_at) !== dayName(m.created_at); const quote = m.reply_to ? all.find((x) => x.id === m.reply_to) : undefined; return <Line_ tail={tail} first={!prev || prev.sender_id !== m.sender_id} day={day ? dayName(m.created_at) : ''} face={m.sender_id && m.sender_id !== me ? people?.get(m.sender_id) : undefined} hand={hand} m={m} me={me} name={v.type !== 'direct' && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : ''} quote={quote} quoteName={!quote ? '' : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur'} />; }} initialNumToRender={14} maxToRenderPerBatch={10} windowSize={9} />
           ) : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           {far && <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View>}
         </View>
@@ -121,7 +121,7 @@ export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string
 
 const many = (n: number) => `${n} membre${n > 1 ? 's' : ''}`;
 type Hand = { menu: (m: Shown) => void; view: (m: Shown) => void; react: (m: Shown, e: string) => void; call: (video: boolean) => void };
-type LineProps = { m: Shown; me: string; name: string; day: string; tail: boolean; first: boolean; quote?: Shown; quoteName: string; hand: React.RefObject<Hand> };
+type LineProps = { m: Shown; me: string; name: string; day: string; tail: boolean; first: boolean; quote?: Shown; quoteName: string; face?: Profile; hand: React.RefObject<Hand> };
 /** Une ligne de la discussion. Redessinée seulement si son message change, pas à chaque événement. */
 const Line_ = memo(function Line_({ day, hand, first, ...b }: LineProps) {
   const c = useTheme(), { m } = b; // liste inversée : le jour s'affiche au-dessus
@@ -142,14 +142,17 @@ function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: bool
     <View><Txt bold style={{ fontSize: 15 }}>{t}</Txt><Txt dim style={{ fontSize: 13 }}>{`${hour(m.created_at)}, ${mine ? 'appuyez pour réessayer' : 'appuyez pour rappeler'}`}</Txt></View>
   </Pressable>;
 }
-function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail }: { tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
+function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
   const up = useUp((s) => s[m.id]), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system' && m.payload.call) return <MissedCall m={m} mine={mine} on={onCall} />;
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
   const meta = <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-end', ...(over ? { position: 'absolute' as const, right: 9, bottom: 9, backgroundColor: 'rgba(0,0,0,0.55)', borderRadius: 10, paddingHorizontal: 7, paddingVertical: 2 } : { marginTop: 2 }) }}>{!!m.pinned_at && <Pin size={11} color={big ? c.dim : fg} />}{!!m.expires_at && <Clock size={11} color={big ? c.dim : fg} />}<Txt style={{ color: big ? c.dim : soft, fontSize: 12, lineHeight: 16, opacity: 0.85 }}>{(m.edited_at ? 'Modifié, ' : '') + hour(m.created_at)}</Txt>{mine && !m.deleted_at && <View accessibilityLabel={m.out ? (m.out.failed ? 'Échec d\'envoi' : 'En attente') : read ? 'Lu' : got ? 'Distribué' : 'Envoyé'}><S size={15} color={m.out?.failed ? c.danger : read ? (big ? c.main : '#8FDBFF') : big ? c.dim : soft} strokeWidth={2.4} /></View>}</View>;
   return (
-    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', alignItems: mine ? 'flex-end' : 'flex-start' }}>
+    <View style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: mine ? '84%' : '90%', flexDirection: 'row', alignItems: 'flex-end', gap: 7 }}>
+      {/* Sa photo à côté de chacun de ses messages */}
+      {!mine && <Avatar p={face ?? { id: m.sender_id ?? '', name: name || 'Utilisateur' }} size={30} />}
+      <View style={{ flexShrink: 1, alignItems: mine ? 'flex-end' : 'flex-start' }}>
       {!!name && <Txt bold style={{ fontSize: 13, color: c.main, marginLeft: 12, marginBottom: 2 }}>{name}</Txt>}
       <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 18, borderBottomRightRadius: mine && tail ? 5 : 18, borderBottomLeftRadius: !mine && tail ? 5 : 18, paddingHorizontal: big ? 0 : media ? 3 : 12, paddingVertical: big ? 0 : media ? 3 : 8, backgroundColor: big ? 'transparent' : mine ? c.bub : c.field, opacity: m.out && !m.out.failed && !media ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
@@ -161,6 +164,7 @@ function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact
       {!!groups.length && <View style={{ flexDirection: 'row', gap: 4, marginTop: -7, marginHorizontal: 10 }}>{groups.map(([e, k]) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${e}, ${k}`} onPress={() => onReact(e)} style={{ flexDirection: 'row', backgroundColor: c.bg, borderRadius: 13, borderWidth: 1, borderColor: c.line, paddingHorizontal: 7, minHeight: 26, alignItems: 'center' }}><Txt style={{ fontSize: 14, lineHeight: 20 }}>{k > 1 ? `${e} ${k}` : e}</Txt></Pressable>)}</View>}
       {m.out && !m.out.failed && up !== undefined && <Txt dim style={{ fontSize: 13 }}>{`Envoi ${up} %`}</Txt>}
       {!!m.out?.failed && <Txt style={{ color: c.danger, fontSize: 13 }}>{`${m.out.failed} Touchez pour réessayer.`}</Txt>}
+      </View>
     </View>
   );
 }
