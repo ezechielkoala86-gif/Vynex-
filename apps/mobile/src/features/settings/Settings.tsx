@@ -83,6 +83,7 @@ type Aud = 'everyone' | 'friends' | 'friends_except' | 'nobody';
 const AUD: [Aud, string][] = [['everyone', 'Tout le monde'], ['friends', 'Mes amis'], ['friends_except', 'Mes amis, sauf…'], ['nobody', 'Personne']];
 function Except({ now, save, close }: { now: string[]; save: (l: string[]) => void; close: () => void }) { const q = useFriends(), [l, setL] = useState(now); return q.data?.length ? <>{q.data.map((p) => <PersonRow key={p.id} p={p} picked={l.includes(p.id)} on={() => setL((x) => (x.includes(p.id) ? x.filter((y) => y !== p.id) : [...x, p.id]))} />)}<Button label="Enregistrer" onPress={() => { save(l); close(); }} /></> : <Empty q={q} title="Aucun ami pour le moment" />; }
 function Privacy() {
+  const tr = usePrefs((x) => x.translate);
   const { me } = useCalls(), q = useQuery(privacyQ(me)), v = q.data;
   const n = useNav();
   const save = (p: object) => attempt(() => quick([[['privacy'], (d: object) => ({ ...d, ...p })]], async () => ok(await supabase.from('privacy_settings').update(p).eq('user_id', me).select('user_id').single()), 'typing-ok'));
@@ -93,6 +94,7 @@ function Privacy() {
     <Head>Qui peut</Head><Card>{row('messages', 'M\'écrire')}{row('calls', 'M\'appeler')}{row('groups', 'M\'ajouter à un groupe')}</Card>
     <Card><Item label="Amis exclus" sub={v.excluded.length ? `${v.excluded.length} personne${v.excluded.length > 1 ? 's' : ''}` : 'Pour le choix « Mes amis, sauf… »'} on={except} /></Card>
     <Head>Contacts</Head><Card><Toggle label="Me trouver avec mon numéro" sub="Les personnes qui ont votre numéro dans leurs contacts voient votre compte" value={v.find_by_phone ?? true} on={(x) => void save({ find_by_phone: x })} /></Card>
+    <Head>Traduction</Head><Card><Toggle label="Traduire avec l'IA" sub="En écrivant et sous les messages reçus. Seul le texte choisi est envoyé à OpenAI." value={tr} on={(translate) => usePrefs.getState().set({ translate })} /></Card>
     <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
     <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt>

@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
-import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, PhoneMissed, Pin, Video } from 'lucide-react-native';
+import { ArrowLeft, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, PhoneMissed, Pin, Video, Languages } from 'lucide-react-native';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -12,7 +12,7 @@ import { dayName, hour, isOnline, seenText, type Profile } from '../../core/prof
 import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
 import { Calm, Empty, Ico, SearchBar, Txt } from '../../core/ui';
-import { showAi, transcribe, translate, withChat } from '../ai/tools';
+import { showAi, transcribe, translate, useTranslate, withChat } from '../ai/tools';
 import { ask1, PROMPTS } from '../ai/api';
 import { useCalls } from '../calls/CallProvider';
 import { Avatar, PlusMark } from '../calls/ui';
@@ -37,6 +37,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const all: Shown[] = useMemo(() => [...queue.filter((o) => !known.has(o.id)).map(asMsg).reverse(), ...server], [queue, known, server]);
   const people = usePeople([...(v?.members.map((m) => m.user_id) ?? []), ...server.flatMap((m) => (m.sender_id ? [m.sender_id] : []))]).data, other = v?.type === 'direct' ? v.members.find((m) => m.user_id !== me)?.user_id : undefined, p = other ? people?.get(other) : undefined;
   const title = titleOf(v, me, people), role = v?.members.find((m) => m.user_id === me)?.role, admin = role === 'owner' || role === 'admin', perms = usePerms(v?.channel?.community_id, me);
+  const canTranslate = useTranslate();
   const [reply, setReply] = useState<Msg | null>(null), [edit, setEdit] = useState<Msg | null>(null), [view, setView] = useState<Shown | null>(null), [find, setFind] = useState<string | null>(null), [typing, setTyping] = useState<string[]>([]), [far, setFar] = useState(false), list = useRef<FlatList>(null);
   const canWrite = !v ? false : v.type === 'direct' ? true : v.type === 'group' ? !v.only_admins_send || admin : perms.has(v.channel?.kind === 'announcement' ? 'announce' : 'send');
 
@@ -69,7 +70,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         ...(canWrite ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
         ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
         ...(m.kind !== 'poll' ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
-        ...(m.kind === 'text' ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
+        ...(!mine && m.kind === 'text' && canTranslate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
         ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id) }] : []),
@@ -143,7 +144,7 @@ function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: bool
   </Pressable>;
 }
 function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
-  const up = useUp((s) => s[m.id]), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
+  const up = useUp((s) => s[m.id]), canTranslate = useTranslate(), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system' && m.payload.call) return <MissedCall m={m} mine={mine} on={onCall} />;
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
@@ -161,6 +162,7 @@ function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
       </Pressable>
+      {canTranslate && !mine && !m.deleted_at && m.kind === 'text' && /\p{L}/u.test(m.body) && <Pressable accessibilityRole="button" accessibilityLabel="Traduire ce message" onPress={() => translate(m.body)} hitSlop={8} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 10, marginTop: 3, opacity: pressed ? 0.5 : 1 })}><Languages size={13} color={c.main} /><Txt style={{ color: c.main, fontSize: 12 }}>Traduire</Txt></Pressable>}
       {!!groups.length && <View style={{ flexDirection: 'row', gap: 4, marginTop: -7, marginHorizontal: 10 }}>{groups.map(([e, k]) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${e}, ${k}`} onPress={() => onReact(e)} style={{ flexDirection: 'row', backgroundColor: c.bg, borderRadius: 13, borderWidth: 1, borderColor: c.line, paddingHorizontal: 7, minHeight: 26, alignItems: 'center' }}><Txt style={{ fontSize: 14, lineHeight: 20 }}>{k > 1 ? `${e} ${k}` : e}</Txt></Pressable>)}</View>}
       {m.out && !m.out.failed && up !== undefined && <Txt dim style={{ fontSize: 13 }}>{`Envoi ${up} %`}</Txt>}
       {!!m.out?.failed && <Txt style={{ color: c.danger, fontSize: 13 }}>{`${m.out.failed} Touchez pour réessayer.`}</Txt>}

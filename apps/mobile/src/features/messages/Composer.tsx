@@ -9,7 +9,7 @@ import { useTheme } from '../../core/theme';
 import { Button, Empty, Field, Ico, Item, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
 import { PROMPTS } from '../ai/api';
-import { helpWrite, withChat } from '../ai/tools';
+import { DraftTranslator, helpWrite, withChat } from '../ai/tools';
 import { preview, type Kind, type Msg, type Payload } from './data';
 import { pickDocs, pickMedia, takePhoto, whereAmI } from './media';
 import { hush } from './voice';
@@ -53,6 +53,7 @@ export function Composer({ me, conv, send, onType, reply, clearReply, edit, clea
   return (
     <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.bg }}>
       {(reply || edit) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, paddingTop: 8 }}><View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: c.main }} /><View style={{ flex: 1 }}><Txt bold style={{ fontSize: 14, color: c.main }}>{edit ? 'Modifier le message' : 'Répondre'}</Txt><Txt dim n={1} style={{ fontSize: 14 }}>{preview((edit ?? reply)!.kind, (edit ?? reply)!.body)}</Txt></View><Ico icon={X} label="Annuler" on={() => { if (edit) { setText(''); clearEdit(); } else clearReply(); }} size={40} color={c.dim} bg="transparent" /></View>}
+      <DraftTranslator text={text} set={setText} />
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, paddingVertical: 7 }}>
         <Ico icon={Plus} label="Ajouter" on={plus} size={46} off={!!edit} color={c.main} />
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'flex-end', backgroundColor: c.field, borderRadius: 23 }}>

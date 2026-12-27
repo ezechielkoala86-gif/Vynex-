@@ -36,7 +36,7 @@ export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: stri
   return { text, made, conversation: (end as { conversation?: string } | null)?.conversation };
 }
 const data = (t: string) => `<donnees>\n${t}\n</donnees>`;
-export const LANGS = ['Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais'];
+export const LANGS = ['Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais', 'Chinois', 'Allemand', 'Haoussa', 'Fulfuldé', 'Swahili'];
 export const PROMPTS = {
   fix: (t: string) => `Corrige les fautes sans changer le ton ni la langue. Donne seulement le texte corrigé.\n${data(t)}`,
   rewrite: (t: string) => `Reformule plus clairement, même langue et même intention. Donne seulement le texte.\n${data(t)}`,
