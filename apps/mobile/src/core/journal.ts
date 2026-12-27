@@ -12,6 +12,11 @@ export async function noteError(e: unknown) {
   const x = e as { message?: string; stack?: string }, old = JSON.parse((await AsyncStorage.getItem(ERRORS).catch(() => null)) ?? '[]') as Entry[];
   await AsyncStorage.setItem(ERRORS, JSON.stringify([...old, { at: Date.now(), reason: 101, text: `${x?.message ?? String(e)}\n${x?.stack ?? ''}`.slice(0, 900) }].slice(-5))).catch(() => {});
 }
+const phone = () => `${Device.modelName ?? ''}, Android ${Device.osVersion ?? ''}`.slice(0, 80);
+/** Résultat de l'IA vidéo sur ce téléphone, pour savoir à distance si elle tourne : état, durée par image, taille traitée. */
+export async function noteImage(text: string) {
+  try { await supabase.from('app_journal').insert({ version: Constants.expoConfig?.version ?? '', device: phone(), entries: [{ at: Date.now(), reason: 102, text }] }); } catch { /* sans réseau : tant pis */ }
+}
 let opened = -1, done = false;
 /** À appeler quand le premier écran est là. Au-delà de 30 s, l'app avait été lancée par une alerte : ce n'est pas une ouverture. */
 export function noteStart() { if (opened >= 0) return; try { const ms = alertes?.age?.() ?? -1; opened = ms > 0 && ms < 30_000 ? Math.round(ms) : 0; } catch { opened = 0; } }
@@ -21,7 +26,7 @@ export async function sendJournal() {
     const since = Number((await AsyncStorage.getItem(SENT)) ?? 0), errors = JSON.parse((await AsyncStorage.getItem(ERRORS)) ?? '[]') as Entry[];
     const entries = [...(JSON.parse(alertes?.journal?.() ?? '[]') as Entry[]), ...errors].filter((x) => x.at > since).sort((a, b) => a.at - b.at).slice(-12).map((x) => ({ ...x, text: x.text?.slice(0, 900) }));
     if (!entries.length && opened <= 0) return;
-    const { error } = await supabase.from('app_journal').insert({ version: Constants.expoConfig?.version ?? '', device: `${Device.modelName ?? ''}, Android ${Device.osVersion ?? ''}`.slice(0, 80), start_ms: opened > 0 ? opened : null, entries });
+    const { error } = await supabase.from('app_journal').insert({ version: Constants.expoConfig?.version ?? '', device: phone(), start_ms: opened > 0 ? opened : null, entries });
     if (error) return;
     await AsyncStorage.setItem(SENT, String(entries.at(-1)?.at ?? since)); await AsyncStorage.removeItem(ERRORS);
   } catch { /* le prochain démarrage réessaiera */ }

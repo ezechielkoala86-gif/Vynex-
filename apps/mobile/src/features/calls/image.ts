@@ -2,6 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { LocalVideoTrack, Track, TrackEvent, type LocalParticipant } from 'livekit-client';
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
+import { noteImage } from '../../core/journal';
 import { usePrefs } from '../../core/theme';
 
 type State = { etat: 'attente' | 'active' | 'nette' | 'lent' | 'refus'; ms: number; largeur: number; hauteur: number };
@@ -35,8 +36,11 @@ export function useEnhance() {
   const on = usePrefs((s) => s.aiVideo), [state, setState] = useState<State['etat']>('attente');
   useEffect(() => {
     image?.enhance(on); setState('attente'); if (!image || !on) return;
+    let told = '', waited = 0;
     const i = setInterval(() => {
-      const { etat } = image!.enhanceState(); setState(etat);
+      const { etat, ms, largeur, hauteur } = image!.enhanceState(); setState(etat);
+      // Un seul rapport par résultat ; « attente » n'est signalée qu'après 12 s sans image traitée
+      if (etat !== told && (etat !== 'attente' || ++waited === 6)) { told = etat; void noteImage(`IA image ${etat}, ${ms} ms, ${largeur}x${hauteur}`); }
       if (etat !== 'lent' && etat !== 'refus') return;
       usePrefs.getState().set({ aiVideo: false });
       Alert.alert('IA image arrêtée', etat === 'lent' ? 'Ce téléphone est trop lent pour améliorer la vidéo pendant un appel. L\'appel continue normalement.' : 'Ce téléphone ne prend pas en charge cette fonction. L\'appel continue normalement.');

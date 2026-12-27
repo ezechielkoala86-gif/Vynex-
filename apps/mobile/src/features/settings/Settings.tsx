@@ -98,7 +98,7 @@ function Privacy() {
     <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
     <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt>
-    <Txt dim style={{ fontSize: 14 }}>Si Vynex se ferme ou rencontre une erreur, un rapport technique est envoyé au responsable : modèle du téléphone, cause et temps d'ouverture. Aucun contact n'y figure et vos messages n'y sont pas ajoutés.</Txt></>;
+    <Txt dim style={{ fontSize: 14 }}>Si Vynex se ferme ou rencontre une erreur, un rapport technique est envoyé au responsable : modèle du téléphone, cause, temps d'ouverture et fonctionnement de l'IA vidéo. Aucun contact n'y figure et vos messages n'y sont pas ajoutés.</Txt></>;
 }
 function Blocked() {
   const q = useQuery(blockedQ());
