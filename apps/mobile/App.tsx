@@ -18,6 +18,7 @@ import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
 import { Safe } from './src/core/Safe';
 import { noteStart, sendJournal } from './src/core/journal';
+import { offerContacts } from './src/features/people/offer';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
 import { forCall, useAuth } from './src/features/auth/store';
@@ -90,6 +91,8 @@ function Main({ me }: { me: string }) {
   // Depuis un appel : ouvre la discussion privée avec cette personne
   const open = useCallback((p: Profile, draft?: string) => { void attempt(async () => { const id = await openDirect(p.id); nav.navigate('Chat', { id, draft }); }); }, []);
   useEffect(() => { void registerPush(); return watchPush(); }, []);
+  // Une seule fois par compte : proposer de retrouver les personnes du répertoire
+  useEffect(() => { const t = setTimeout(() => void offerContacts(me), 2500); return () => clearTimeout(t); }, [me]);
   useEffect(() => { noteStart(); const t = setTimeout(() => void sendJournal(), 6000); return () => clearTimeout(t); }, []);
   return (
     <CallProvider me={me} onOpenChat={open}>

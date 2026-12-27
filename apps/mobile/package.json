@@ -1,6 +1,6 @@
 {
   "name": "vynex-mobile",
-  "version": "2.7.0",
+  "version": "2.8.0",
   "private": true,
   "main": "index.ts",
   "scripts": {
@@ -28,6 +28,7 @@
     "expo-camera": "~58.0.15",
     "expo-clipboard": "~58.0.4",
     "expo-constants": "~58.0.16",
+    "expo-contacts": "~58.0.12",
     "expo-crypto": "~58.0.9",
     "expo-dev-client": "~58.0.23",
     "expo-device": "~58.0.5",
@@ -41,6 +42,7 @@
     "expo-linear-gradient": "~58.0.4",
     "expo-linking": "~58.0.18",
     "expo-local-authentication": "~58.0.3",
+    "expo-localization": "~58.0.5",
     "expo-location": "~58.0.24",
     "expo-media-library": "~58.0.15",
     "expo-notifications": "~58.1.12",

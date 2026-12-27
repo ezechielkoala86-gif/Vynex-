@@ -92,6 +92,7 @@ function Privacy() {
   return <><Head>Visibilité du profil</Head><Card>{row('photo', 'Ma photo')}{row('bio', 'Ma biographie')}{row('online', 'Mon statut en ligne')}{row('last_seen', 'Ma dernière connexion')}{row('stories', 'Mes stories')}{row('phone', 'Mon numéro de téléphone')}</Card>
     <Head>Qui peut</Head><Card>{row('messages', 'M\'écrire')}{row('calls', 'M\'appeler')}{row('groups', 'M\'ajouter à un groupe')}</Card>
     <Card><Item label="Amis exclus" sub={v.excluded.length ? `${v.excluded.length} personne${v.excluded.length > 1 ? 's' : ''}` : 'Pour le choix « Mes amis, sauf… »'} on={except} /></Card>
+    <Head>Contacts</Head><Card><Toggle label="Me trouver avec mon numéro" sub="Les personnes qui ont votre numéro dans leurs contacts voient votre compte" value={v.find_by_phone ?? true} on={(x) => void save({ find_by_phone: x })} /></Card>
     <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
     <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt>

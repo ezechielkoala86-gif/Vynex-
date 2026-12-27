@@ -276,3 +276,18 @@ test('appels manqués : écrits dans la discussion, jamais ouverts sans fin', as
   const three = await val(a, 'select start_call(array[$1]::uuid[], false)', [b]); await as(b, "select set_call_status($1, 'declined')", [three]); await root('select expire_calls(0)'); assert.equal((await notes()).length, 2);
   await no(send(a, id, 'x').then(() => as(a, "select * from send_message(gen_random_uuid(), $1, 'Appel vidéo manqué', 'system')", [id])));
 });
+test('contacts : seuls les numéros vérifiés et ouverts à la recherche sont trouvés', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)");
+  const me = '00000000-0000-0000-0000-000000000021', x = '00000000-0000-0000-0000-000000000022', kid = '00000000-0000-0000-0000-000000000023', raw = '00000000-0000-0000-0000-000000000024';
+  for (const [i, u] of [me, x, kid, raw].entries()) await root('insert into auth.users (id, email, phone, phone_confirmed_at) values ($1, $2, $3, $4)', [u, `c${i}@test.bf`, `2265000000${i}`, u === raw ? null : new Date().toISOString()]);
+  for (const [u, n, b] of [[me, 'moi', '1990-01-01'], [x, 'xavier', '1991-01-01'], [kid, 'kader', `${new Date().getFullYear() - 15}-01-01`], [raw, 'rasmane', '1992-01-01']]) await as(u, 'select complete_onboarding($1, $2, $3)', [n + ' contact', n + '_ct', b]);
+  const all = ['+22650000000', '+22650000001', '+22650000002', '+22650000003', '+22699999999'];
+  const find = async () => (await as(me, 'select * from contacts_on_vynex($1)', [all])).map((r) => r.id).sort();
+  assert.deepEqual(await find(), [x]);
+  await friends(me, kid); assert.deepEqual(await find(), [x, kid]);
+  await as(x, 'update privacy_settings set find_by_phone = false'); assert.deepEqual(await find(), [kid]);
+  await as(x, 'update privacy_settings set find_by_phone = true'); await as(x, 'insert into blocked_users (blocker_id, blocked_id) values ($1, $2)', [x, me]); assert.deepEqual(await find(), [kid]);
+  await no(as(me, 'select * from contact_checks'));
+  await assert.rejects(as(me, 'select * from contacts_on_vynex($1)', [Array(1001).fill('+22650000001')]), /Trop de/);
+  await root('update contact_checks set n = 19999 where user_id = $1', [me]); await assert.rejects(as(me, 'select * from contacts_on_vynex($1)', [all]), /demain/);
+});
