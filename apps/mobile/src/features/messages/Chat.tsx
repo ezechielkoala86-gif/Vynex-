@@ -5,7 +5,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, FlatList, KeyboardAvoidingView, Platform, Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { alertes } from '../../core/alertes';
-import { client, reload, rpc, usePicture, usePeople } from '../../core/db';
+import { client, reload, rpc, usePicture, usePeople, usePulse } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
@@ -31,6 +31,7 @@ type Shown = Msg & { out?: Out };
 const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
 
 export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Chat'>) {
+  usePulse();
   const c = useTheme(), { me, start } = useCalls(), inbox = useInbox(), row = inbox.data?.find((x) => x.id === id), conv = useConv(id, me, row), v = conv.data;
   const msgs = useMessages(id, (v ? v.cleared_at : row?.cleared_at) ?? null, !!v || !!row), out = useOutbox((s) => s.list), queue = useMemo(() => out.filter((x) => x.conv === id && x.me === me), [out, id, me]);
   const server = useMemo(() => msgs.data?.pages.flat() ?? [], [msgs.data]), known = useMemo(() => new Set(server.map((m) => m.id)), [server]);

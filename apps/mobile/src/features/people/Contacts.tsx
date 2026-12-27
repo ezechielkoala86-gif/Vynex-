@@ -3,7 +3,7 @@ import { BookUser, MessageCircle, QrCode, UserPlus, UsersRound } from 'lucide-re
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { fetchProfiles, isOnline, searchProfiles, seenText, type Profile } from '../../core/profiles';
-import { ok, reload, rpc } from '../../core/db';
+import { ok, reload, rpc, usePulse } from '../../core/db';
 import { attempt, sheet } from '../../core/dialog';
 import { useNav, type S } from '../../core/nav';
 import { supabase } from '../../core/supabase';
@@ -31,6 +31,7 @@ function Asks() {
 }
 type T = 'friends' | 'asks' | 'ideas';
 export function Friends() {
+  usePulse();
   const c = useTheme(), n = useNav(), { me, start } = useCalls(), [tab, setTab] = useState<T>('friends'), [text, setText] = useState(''), [q, setQ] = useState(''), friends = useFriends(), asks = useRequests(), ideas = useSuggestions(), searching = q.length >= 2;
   useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 350); return () => clearTimeout(t); }, [text]);
   const found = useQuery({ queryKey: ['search', q], enabled: searching, placeholderData: (x) => x, queryFn: () => searchProfiles(q) }), wait = asks.data?.received.length ?? 0, all = friends.data ?? [], on = all.filter((p) => isOnline(p)), off = all.filter((p) => !isOnline(p));

@@ -7,7 +7,7 @@ import { isMuted, preview, type Msg, type Row } from '../features/messages/data'
 import { flush } from '../features/messages/outbox';
 import { ding } from '../features/messages/parts';
 import { alertes, onLive, onOpened } from './alertes';
-import { client, refreshOld, usePerson } from './db';
+import { client, refreshOld, usePerson, usePulse } from './db';
 import type { InfiniteData } from '@tanstack/react-query';
 import { nav } from './nav';
 import { msgChannel, pushOn } from './push';
@@ -17,7 +17,9 @@ import { pickPrefs, usePlus, usePrefs } from './theme';
 
 /** Au démarrage, la navigation met un instant à être prête. */
 const go = (f: () => void, n = 0) => { if (nav.isReady()) f(); else if (n < 50) setTimeout(() => go(f, n + 1), 100); };
-let joined = false; // liaison directe active : inutile de redemander les données chaque minute
+let joined = false; // liaison directe active : inutile de redemander les messages en boucle
+/** Signe de vie : c'est lui qui affiche « En ligne » chez les amis. Seulement app visible. */
+const beat = (me: string) => { if (AppState.currentState === 'active') void supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', me).then(() => {}); };
 /** Un message reçu s'affiche tout de suite, avant même la vérification auprès du serveur. */
 function show(m: Msg) {
   if (!m.id || !m.conversation_id || !m.created_at) return;
@@ -40,7 +42,7 @@ export function Live({ me }: { me: string }) {
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, (p) => { const m = (p.new ?? {}) as Partial<Msg>; if (p.eventType === 'INSERT') show(m as Msg); else if (p.eventType === 'UPDATE') change(m as Msg); if (m.conversation_id) soon('m' + m.conversation_id, ['msgs', m.conversation_id]); else soon('msgs', ['msgs']); soon('inbox', ['inbox']); if (p.eventType === 'INSERT' && m.sender_id && m.sender_id !== me) void arrived(m as Msg); });
     t('message_receipts', ['msgs', 'inbox']); t('message_reactions', ['msgs']); t('poll_votes', ['msgs']); t('conversations', ['inbox', 'conv']); t('conversation_members', ['inbox', 'conv']); t('friend_requests', ['requests']); t('friendships', ['friends', 'requests', 'search', 'people']); t('notifications', ['notices']); t('story_views', ['stories']); t('story_reactions', ['stories']);
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! }, true)); });
-    ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { for (const k of ['inbox', 'msgs']) soon(k, [k]); void refreshOld(['requests', 'stories', 'notices']); void flush(); } });
+    ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { beat(me); for (const k of ['inbox', 'msgs']) soon(k, [k]); void refreshOld(['requests', 'stories', 'notices']); void flush(); } });
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
   }, [me]);
 
@@ -52,11 +54,17 @@ export function Live({ me }: { me: string }) {
     return () => { off(); s.remove(); open(); };
   }, [me]);
 
-  /* Présence : un signe de vie par minute, app visible seulement */
+  /* Présence : un signe de vie toutes les 30 secondes, app visible seulement, et dès le retour du réseau */
   useEffect(() => {
-    const beat = () => { if (AppState.currentState === 'active') void supabase.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', me).then(() => {}); };
-    beat(); const i = setInterval(beat, 60_000), p = setInterval(() => { if (AppState.currentState === 'active') for (const k of joined ? ['people'] : ['people', 'inbox', 'msgs', 'requests']) void client.invalidateQueries({ queryKey: [k] }); }, 60_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(); void refreshOld(['inbox', 'stories', 'notices'], 3000); } });
-    return () => { clearInterval(i); clearInterval(p); s.remove(); };
+    let n = 0;
+    const tick = () => {
+      if (AppState.currentState !== 'active') return;
+      beat(me); usePulse.setState((x) => x + 1, true);
+      // Les amis sont relus à chaque fois ; les messages seulement une fois par minute, et si la liaison directe est coupée
+      for (const k of !joined && n++ % 2 ? ['people', 'friends', 'inbox', 'msgs', 'requests'] : ['people', 'friends']) void client.invalidateQueries({ queryKey: [k] });
+    };
+    beat(me); const i = setInterval(tick, 30_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(me); void refreshOld(['people', 'friends', 'inbox', 'stories', 'notices'], 3000); } });
+    return () => { clearInterval(i); s.remove(); };
   }, [me]);
 
   /* Préférences : la version la plus récente gagne, puis suit le compte */

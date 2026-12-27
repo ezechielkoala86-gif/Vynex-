@@ -1,7 +1,7 @@
 import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Heart, MessageCircle, Pin, Search, UsersRound } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
-import { usePeople } from '../../core/db';
+import { usePeople, usePulse } from '../../core/db';
 import { attempt, confirm, sheet } from '../../core/dialog';
 import { useNav } from '../../core/nav';
 import { dayName, hour, isOnline } from '../../core/profiles';
@@ -19,6 +19,7 @@ import { useOutbox } from './outbox';
 const Sep = () => <Line inset={81} />;
 type F = 'all' | 'new' | 'group' | 'fav' | 'arch';
 export function Inbox() {
+  usePulse();
   const c = useTheme(), n = useNav(), { me } = useCalls(), q = useInbox(), [pull, setPull] = useState(false), [f, setF] = useState<F>('all'), [t, setT] = useState(''), people = usePeople(q.data?.flatMap((r) => [r.other_id ?? '', r.type === 'group' ? r.last_sender ?? '' : '']) ?? []).data, out = useOutbox((s) => s.list);
   useEffect(() => { if (!q.data?.length) return; const t = setTimeout(() => void warmChats(me, q.data!), 500); return () => clearTimeout(t); }, [q.data?.slice(0, 30).map((r) => r.last_id ?? r.id).join()]);
   const name = (r: Row) => (r.type === 'direct' ? people?.get(r.other_id!)?.name || 'Utilisateur' : r.title || 'Groupe'), rows = q.data ?? [], arch = rows.filter((r) => r.archived_at).length, fav = rows.filter((r) => r.favorite && !r.archived_at).length;

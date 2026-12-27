@@ -1,10 +1,13 @@
 import { QueryClient, useQuery } from '@tanstack/react-query';
+import { create } from 'zustand';
 import { fetchProfiles, type Profile } from './profiles';
 import { kept } from './pic';
 import { supabase } from './supabase';
 
 /** Rien n'est oublié tant que l'app est ouverte : revenir sur une page la montre tout de suite. */
 export const client = new QueryClient({ defaultOptions: { queries: { staleTime: 30_000, retry: 2, gcTime: Infinity } } });
+/** Avance toutes les 30 secondes : les écrans qui disent « En ligne » se redessinent, même si rien d'autre n'a changé. */
+export const usePulse = create(() => 0);
 /** Redemande seulement ce qui a vieilli ou échoué. Évite de tout charger deux fois à l'ouverture. */
 export const refreshOld = (keys?: string[], ms = 15_000) => client.invalidateQueries({ predicate: (q) => (!keys || keys.includes(String(q.queryKey[0]))) && q.state.fetchStatus !== 'fetching' && (q.state.status === 'error' || Date.now() - q.state.dataUpdatedAt > ms) });
 /** Relit ces données en arrière-plan. L'action est déjà faite : on ne fait pas attendre la personne. */
