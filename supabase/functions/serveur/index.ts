@@ -270,7 +270,7 @@ async function draw(me: Me, m: Ask[], shape: string, change: boolean, prompt: st
   const { data: ok, error } = await admin.rpc('use_image', { u: me.id }); check(error);
   if (!ok) throw new Fail(429, 'La limite d\'images est atteinte pour ce mois.');
   try {
-    const alt = prompt.trim().slice(0, 3500), common = { model: env('OPENAI_IMAGE_MODEL') || 'gpt-image-2.5-flare', prompt: alt, size: ({ PORTRAIT: '1024x1536', PAYSAGE: '1536x1024' } as Record<string, string>)[shape] ?? '1024x1024', quality: env('OPENAI_IMAGE_QUALITY') || 'medium', output_format: 'jpeg', output_compression: '85' };
+    const alt = prompt.trim().slice(0, 3500), common = { model: env('OPENAI_IMAGE_MODEL') || 'gpt-image-2.5-flare', prompt: alt, size: ({ PORTRAIT: '1024x1536', PAYSAGE: '1536x1024' } as Record<string, string>)[shape] ?? '1024x1024', quality: env('OPENAI_IMAGE_QUALITY') || (src ? 'medium' : 'low'), output_format: 'jpeg', output_compression: '85' };
     const from: Blob[] = [];
     if (src?.images?.length) for (const u of src.images) from.push(await (await fetch(u)).blob());
     else if (src) { const { data } = await admin.storage.from('ia').download(src.created!); if (!data) throw new Fail(404, 'L\'image à modifier est introuvable. Joignez-la de nouveau.'); from.push(new Blob([data], { type: 'image/jpeg' })); }
