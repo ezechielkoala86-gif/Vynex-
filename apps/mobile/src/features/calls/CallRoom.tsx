@@ -15,6 +15,8 @@ import Animated, { FadeIn, FadeOut, useAnimatedStyle, useSharedValue, withSpring
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCalls } from './CallProvider';
 import { CallOptions, type Quality } from './CallOptions';
+import { useEffectOn, useEnhance } from './image';
+import { ImageBar } from './ImageBar';
 import { usePrefs } from '../../core/theme';
 import { Avatar, Backdrop, C, clock, Glass, names, Pulse, Round, T } from './ui';
 
@@ -91,6 +93,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   const [front, setFront] = useState(true), [quality, setQuality] = useState<Quality>('auto'), [eco, setEco] = useState(false), [noise, setNoise] = useState(usePrefs.getState().noise), [loud, setLoud] = useState(call.video);
 
   const others = tracks.filter((t) => !t.participant.isLocal), mine = tracks.find((t) => t.participant.isLocal && t.source === Track.Source.Camera);
+  const [effect, setEffect] = useState(''), [fx, setFx] = useState(false), ai = useEnhance(); useEffectOn(localParticipant, effect, isCameraEnabled);
   const live = call.phase === 'live', solo = others.length <= 1;
 
   useEffect(() => { if (remotes.length) onConnected(); }, [remotes.length, onConnected]);
@@ -134,9 +137,9 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   const cams = isCameraEnabled || tracks.some((t) => t.source === Track.Source.ScreenShare || (isTrackReference(t) && !t.publication.isMuted && !!t.publication.track)), show = !live || bars || !cams || state !== ConnectionState.Connected;
   // Un appui sur la petite vidéo l'échange avec la grande, aussi pendant la sonnerie. À la réponse, l'autre revient en grand
   const flipped = swap && !!mine && (live ? cams : isCameraEnabled), main = flipped ? mine : others[0];
-  useEffect(() => { if (live) setSwap(false); }, [live]);
+  useEffect(() => { if (live) { setSwap(false); setFx(false); } }, [live]);
   // Vidéo : les commandes s'effacent seules, un toucher les ramène
-  useEffect(() => { if (!live || !cams || !bars || menu) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, isMicrophoneEnabled, loud, front]);
+  useEffect(() => { if (!live || !cams || !bars || menu || fx) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, fx, isMicrophoneEnabled, loud, front]);
 
   // Toujours après les effets : sinon réduire l'appel ferait planter l'écran
   if (minimized)
@@ -151,7 +154,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
 
   return (
     <View style={{ flex: 1 }}>
-      <Pressable style={StyleSheet.absoluteFill} onPress={() => live && cams && setBars((b) => !b)} accessibilityLabel="Afficher ou masquer les commandes">
+      <Pressable style={StyleSheet.absoluteFill} onPress={() => live && cams && !fx && setBars((b) => !b)} accessibilityLabel="Afficher ou masquer les commandes">
         {!live ? (flipped ? <Tile t={mine} mirror={front} /> : <><Backdrop /><Center /></>) : solo && !cams ? <Still p={call.people[0]} /> : solo || flipped ? <Tile t={main} fallback={flipped ? { id: room.localParticipant.identity, name: 'Moi' } : call.people[0]} mirror={main?.participant.isLocal && front} pip /> : (
           <View style={[s.grid, { paddingTop: ins.top + 84, paddingBottom: ins.bottom + 126 }, pin?.full && { padding: 0, paddingTop: 0, paddingBottom: 0 }]}>
             {(pin?.full ? list.slice(0, 1) : list).map((t, i) => {
@@ -194,6 +197,7 @@ function Stage({ onConnected }: { onConnected: () => void }) {
 
       {show && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={[s.foot, { bottom: ins.bottom + 24 }]} pointerEvents="box-none">
+          <ImageBar effect={effect} setEffect={setEffect} open={fx} setOpen={(o) => { setFx(o); setSwap(o); }} mine={isCameraEnabled} theirs={live && others.some(seen)} ai={ai} />
           <View style={s.bar}>
             <Round icon={isMicrophoneEnabled ? Mic : MicOff} active={!isMicrophoneEnabled} label={isMicrophoneEnabled ? 'Couper le micro' : 'Activer le micro'} onPress={toggleMic} size={BTN} />
             <Round icon={Volume2} active={loud} label="Haut-parleur" onPress={() => void speaker()} size={BTN} />
@@ -212,6 +216,8 @@ function Stage({ onConnected }: { onConnected: () => void }) {
 }
 
 const BTN = 56;
+/** Cette personne envoie une image en ce moment. */
+const seen = (t: TrackReferenceOrPlaceholder) => isTrackReference(t) && !t.publication.isMuted && !!t.publication.track;
 const keyOf = (t: TrackReferenceOrPlaceholder) => `${t.participant.identity}-${t.source}`;
 
 function useQuality(p?: Participant) {
