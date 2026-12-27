@@ -83,6 +83,7 @@ class VynexAlertesModule : Module() {
 
     OnCreate {
       Alerts.listener = { s -> sendEvent("alerte", mapOf("json" to s)) }
+      Journal.watch(context)
     }
 
     OnActivityEntersForeground { Alerts.visible = true }
@@ -126,6 +127,10 @@ class VynexAlertesModule : Module() {
 
     // L'app confirme elle-même qu'elle est à l'écran : si l'événement Android est passé avant son démarrage, rien n'est manqué
     Function("onScreen") { on: Boolean -> Alerts.visible = on }
+
+    Function("journal") { Journal.read(context) }
+
+    Function("age") { Journal.age() }
 
     Function("recents") { Alerts.recents(context) }
 

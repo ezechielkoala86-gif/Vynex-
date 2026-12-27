@@ -16,6 +16,8 @@ import { nav, type Routes } from './src/core/nav';
 import type { Profile } from './src/core/profiles';
 import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
+import { Safe } from './src/core/Safe';
+import { noteStart, sendJournal } from './src/core/journal';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
 import { forCall, useAuth } from './src/features/auth/store';
@@ -55,7 +57,7 @@ export default function App() {
   useEffect(start, [start]);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
-      <SafeAreaProvider><QueryClientProvider client={client}><StatusBar style={c.isDark ? 'light' : 'dark'} />{fonts || failed ? <Gate /> : null}</QueryClientProvider></SafeAreaProvider>
+      <SafeAreaProvider><QueryClientProvider client={client}><StatusBar style={c.isDark ? 'light' : 'dark'} />{fonts || failed ? <Safe><Gate /></Safe> : null}</QueryClientProvider></SafeAreaProvider>
     </GestureHandlerRootView>
   );
 }
@@ -88,6 +90,7 @@ function Main({ me }: { me: string }) {
   // Depuis un appel : ouvre la discussion privée avec cette personne
   const open = useCallback((p: Profile, draft?: string) => { void attempt(async () => { const id = await openDirect(p.id); nav.navigate('Chat', { id, draft }); }); }, []);
   useEffect(() => { void registerPush(); return watchPush(); }, []);
+  useEffect(() => { noteStart(); const t = setTimeout(() => void sendJournal(), 6000); return () => clearTimeout(t); }, []);
   return (
     <CallProvider me={me} onOpenChat={open}>
       <Pages><NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
