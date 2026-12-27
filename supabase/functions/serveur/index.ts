@@ -205,6 +205,17 @@ const PLAIN = ' Écris en texte simple, sans Markdown.', RICH = ' Tu peux utilis
 const DRAW = ' Tu sais créer et modifier des images. Quand la personne en demande une, réponds seulement par cette balise, sans rien avant ni après : [[IMAGE FORMAT: description]]. FORMAT vaut CARRE, PORTRAIT ou PAYSAGE. La description, en français, est précise : sujet, décor, lumière, style, et le texte exact à écrire s\'il y en a. Tu peux transformer les photos que la personne joint : changer le fond, le style, les couleurs ou la tenue, ajouter ou retirer un élément, restaurer une photo. Pour changer une image jointe ou la dernière image créée, écris [[IMAGE FORMAT MODIF: changement demandé, en précisant ce qui doit rester identique]]. Ne réponds jamais que tu ne peux pas modifier une image ; si la personne veut une modification mais qu\'aucune image n\'est jointe ni créée, demande-lui de joindre la photo avec le bouton +. Sans demande claire d\'image, réponds normalement et n\'écris jamais cette balise. Refuse avec tact les images sexuelles, les images qui humilient ou trompent sur une vraie personne, et les faux documents.';
 const ATTACHED = ' Des photos sont jointes à ce message. Si la personne demande de les changer, même en quelques mots, réponds uniquement par la balise MODIF, sans autre texte.';
 const TAG = /\[\[IMAGE\s+(CARRE|PORTRAIT|PAYSAGE)(\s+MODIF)?\s*:\s*([\s\S]+?)(?:\]\]|$)/;
+/** Demande claire d'image : le serveur la crée lui-même, sans attendre que le modèle pense à écrire la balise. Dans le doute, le modèle décide. */
+function asked(x: Ask, earlier: boolean): string | undefined {
+  const t = x.content.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+  if (!t || t.length > 600 || x.files?.length || /^(comment|pourquoi|est-ce|c'est quoi|qu|explique|decris|analyse|que |quel)/.test(t)) return;
+  if (/\b(nue?s?|nudite|sexy|sexuel\w*|porno\w*|passeport|carte d.identite|permis de conduire|diplome|billets? de banque|recu|facture|attestation)\b/.test(t)) return; // le modèle, lui, sait refuser
+  const format = /portrait|vertical|story|statut|fond d.ecran/.test(t) ? 'PORTRAIT' : /paysage|horizontal|banniere|couverture/.test(t) ? 'PAYSAGE' : 'CARRE';
+  const change = /^(peux[- ]tu |tu peux |stp |svp )?(change|modifie|transforme|remplace|enleve|retire|supprime|ajoute|mets|met|rends|restaure|ameliore)[rz]?\b/.test(t);
+  if (change && (x.images?.length || (earlier && /image|photo|fond|arriere|couleur|tenue|ciel|decor|style/.test(t)))) return `[[IMAGE ${format} MODIF: ${x.content}. Garde le reste identique.]]`;
+  if (!x.images?.length && /^(peux[- ]tu |tu peux |stp |svp )?(me )?dessine[rz]?\b(-moi| moi)? \S/.test(t)) return `[[IMAGE ${format}: ${x.content}]]`;
+  if (!x.images?.length && /\b(cree[rz]?|creer|genere[rz]?|generer|dessine[rz]?|dessiner|fabrique[rz]?|fais|faire|fait|produis|montre|envoie|donne|veux|voudrais)(-moi| moi)?\s+(?:\S+\s+){0,2}?(image|photo|logo|affiche|dessin|illustration|poster|flyer)s?\b/.test(t)) return `[[IMAGE ${format}: ${x.content}]]`;
+}
 /** Ce qui peut s'afficher : tout, sauf une balise d'image qui commence. */
 const visible = (t: string) => { const i = t.indexOf('[[IMAGE'); if (i >= 0) return t.slice(0, i); for (let n = Math.min(6, t.length); n > 0; n--) if ('[[IMAGE'.startsWith(t.slice(-n))) return t.slice(0, -n); return t; };
 type Model = { id: string; name: string; about: string; plus: boolean; model: string; effort?: string; max: number };
@@ -310,14 +321,15 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
     return { text, ...(b.save && { conversation: await keep(me, b.conversation, m, text) }) };
   }
   // Réponse au fil de l'eau, une ligne JSON par morceau. « Arrêter » coupe aussi OpenAI, et garde ce qui est déjà écrit.
-  const stop = new AbortController(), up = (await post({ ...body, stream: true }, stop.signal)).body!.pipeThrough(new TextDecoderStream()).getReader(), enc = new TextEncoder();
-  let text = '', rest = '', closed = false, shown = 0, made: Made | undefined; const canDraw = b.draw === true && !b.voice, clean = () => (canDraw ? visible(text) : text).trim();
+  const direct = b.draw === true && !b.voice ? asked(m.at(-1)!, m.some((x) => x.created || x.images?.length)) : undefined;
+  const stop = new AbortController(), up = direct ? undefined : (await post({ ...body, stream: true }, stop.signal)).body!.pipeThrough(new TextDecoderStream()).getReader(), enc = new TextEncoder();
+  let text = direct ?? '', rest = '', closed = false, shown = 0, made: Made | undefined; const canDraw = b.draw === true && !b.voice, clean = () => (canDraw ? visible(text) : text).trim();
   const save = async () => (b.save && (clean() || made) ? await keep(me, b.conversation, m, clean(), made) : undefined);
   return new Response(new ReadableStream({
     async start(out) {
       const say = (x: object) => { if (!closed) try { out.enqueue(enc.encode(JSON.stringify(x) + '\n')); } catch { closed = true; } };
       try {
-        for (;;) {
+        for (; up;) {
           const { value, done } = await up.read(); if (done) break;
           const lines = (rest + value).split('\n'); rest = lines.pop()!;
           for (const l of lines) { if (!l.startsWith('data: ') || l.includes('[DONE]')) continue; const t = JSON.parse(l.slice(6)).choices?.[0]?.delta?.content; if (t) { text += t; const v = canDraw ? visible(text) : text; if (v.length > shown) { say({ t: v.slice(shown) }); shown = v.length; } } }
