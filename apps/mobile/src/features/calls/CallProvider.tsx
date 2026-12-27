@@ -2,7 +2,7 @@ import { useAudioPlayer } from 'expo-audio';
 import * as Notifications from 'expo-notifications';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Alert, AppState, Linking, PermissionsAndroid, Platform, Vibration } from 'react-native';
-import { alertes, onLive, onOpened } from '../../core/alertes';
+import { alertes, onLive, onOpened, readyCall } from '../../core/alertes';
 import { fetchProfiles, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { pushOn, tell } from '../../core/push';
@@ -99,7 +99,8 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   }, [finish, patch, update]);
 
   /* Appel entrant, par temps réel ou par notification */
-  const incoming = useCallback(async (id: string) => {
+  const pre = useRef<{ id: string; access: Promise<api.Access | null> } | null>(null), asking = useRef(new Map<string, Promise<void>>());
+  const load = useCallback(async (id: string) => {
     if (seen.current.has(id) || ref.current.id === id) return;
     const c = await api.loadCall(id, me);
     if (!c || c.ended || c.age > RING_MS || !['calling', 'ringing'].includes(c.status ?? '') || seen.current.has(id) || ref.current.id === id) return;
@@ -107,9 +108,27 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const first = c.caller ? [c.caller, ...c.people.filter((p) => p.id !== c.caller?.id)] : c.people;
     update({ phase: 'incoming', id, video: c.video, group: c.group, people: first, mic: false, cam: false });
     void api.setStatus(id, 'ringing');
+    pre.current = { id, access: api.joinCall(id).catch(() => null) }; // prêt avant qu'on décroche
     // App en arrière-plan : son écran d'appel ne se voit pas, le téléphone sonne par une notification
     const { notif } = usePrefs.getState(); if (AppState.currentState !== 'active' && !pushOn() && notif.calls && !notif.dnd) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appel-audio' } as never }).catch(() => {});
   }, [me, update]);
+
+  /** Le même appel arrive par plusieurs chemins : une seule lecture. */
+  const incoming = useCallback((id: string) => {
+    let p = asking.current.get(id); if (!p) { p = load(id).finally(() => asking.current.delete(id)); asking.current.set(id, p); } return p;
+  }, [load]);
+  /** Ouvert par l'alerte : elle connaît déjà l'appel. Le serveur est vérifié pendant ce temps. */
+  const fromAlert = useCallback((id: string) => {
+    const r = readyCall(id); if (!r || !['idle', 'ended'].includes(ref.current.phase)) return false;
+    pre.current = r.acces ? { id, access: Promise.resolve(r.acces) } : null;
+    update({ phase: 'incoming', id, video: r.video, group: r.group, people: [{ id: r.from, name: r.name, avatar_url: r.photo ?? null } as Profile], mic: false, cam: false });
+    void api.loadCall(id, me).then((c) => {
+      if (!c || ref.current.id !== id || ref.current.phase === 'ended') return;
+      if (c.ended && !ref.current.startedAt) return finish(`Appel ${c.video ? 'vidéo' : 'audio'} manqué`, false, true);
+      const first = c.caller ? [c.caller, ...c.people.filter((p) => p.id !== c.caller?.id)] : c.people; if (first.length) patch({ people: first, group: c.group });
+    }).catch(() => {});
+    return true;
+  }, [me, update, patch, finish]);
 
   const accept = useCallback(async () => {
     const c = ref.current;
@@ -118,7 +137,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const perms = await askPermissions(c.video);
     if (ref.current.id !== c.id || ref.current.phase !== 'connecting') return;
     try {
-      const access = await api.joinCall(c.id);
+      const access = (pre.current?.id === c.id ? await pre.current.access : null) ?? await api.joinCall(c.id);
       if (ref.current.id !== c.id || ref.current.phase !== 'connecting') return;
       patch({ ...perms, access });
       await api.setStatus(c.id, 'accepted');
@@ -202,12 +221,12 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const off = onOpened('appels', (o) => void (async () => {
       if (o.type === 'appel' && o.call && !seen.current.has(o.call)) {
         if (alertes?.locked()) { above.current = true; alertes.overLock(true); }
-        await incoming(o.call); if (ref.current.id !== o.call) { above.current = false; alertes?.overLock(false); alertes?.endCall(o.call); return; } if (o.accept) void accept();
+        if (ref.current.id !== o.call && !fromAlert(o.call)) await incoming(o.call); if (ref.current.id !== o.call) { above.current = false; alertes?.overLock(false); alertes?.endCall(o.call); return; } if (o.accept) void accept();
       } else if (o.type === 'appeler' && o.user) { if (o.conv) alertes?.clear(o.conv); const p = (await fetchProfiles([o.user]).catch(() => null))?.get(o.user); if (p?.username) void start([p], !!o.video); else Alert.alert('Appel impossible', 'Vérifiez votre connexion puis réessayez.'); }
     })());
     const live = onLive((l) => { if (l.type === 'appel' && l.call) void incoming(l.call); });
     return () => { off(); live(); };
-  }, [incoming, accept, start]);
+  }, [incoming, fromAlert, accept, start]);
 
   /* Boutons de la notification */
   useEffect(() => {

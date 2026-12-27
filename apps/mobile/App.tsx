@@ -5,7 +5,7 @@ import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { AppState, Platform, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -18,9 +18,9 @@ import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
-import { useAuth } from './src/features/auth/store';
+import { forCall, useAuth } from './src/features/auth/store';
 import { CallOverlay } from './src/features/calls/CallOverlay';
-import { CallProvider } from './src/features/calls/CallProvider';
+import { CallProvider, useCalls } from './src/features/calls/CallProvider';
 import { Admin } from './src/features/admin/Admin';
 import { Community, CommunityManage, CommunityNew } from './src/features/communities/Communities';
 import { Home } from './src/features/home/Home';
@@ -77,6 +77,12 @@ function Wait() {
   useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
   return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.bg }}><Logo size={96} />{slow && <Txt dim style={{ textAlign: 'center' }}>Connexion lente. Vynex continue d'essayer…</Txt>}</View>;
 }
+/** Ouverte pour décrocher : les pages attendent que l'appel soit lancé, tout le téléphone travaille pour lui. */
+function Pages({ children }: { children: ReactNode }) {
+  const { call, minimized } = useCalls(), [wait, setWait] = useState(forCall.on), soon = call.phase === 'live' ? 1500 : call.phase === 'idle' ? 2500 : call.phase === 'ended' ? 0 : 12_000;
+  useEffect(() => { if (!wait) return; const t = setTimeout(() => { forCall.on = false; setWait(false); }, minimized ? 0 : soon); return () => clearTimeout(t); }, [wait, minimized, soon]);
+  return wait ? null : children;
+}
 function Main({ me }: { me: string }) {
   const c = useTheme(), motion = usePrefs((s) => s.motion);
   // Depuis un appel : ouvre la discussion privée avec cette personne
@@ -84,14 +90,14 @@ function Main({ me }: { me: string }) {
   useEffect(() => { void registerPush(); return watchPush(); }, []);
   return (
     <CallProvider me={me} onOpenChat={open}>
-      <NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
+      <Pages><NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
         <Stack.Navigator screenOptions={{ headerShown: false, animation: !motion ? 'none' : Platform.OS === 'android' ? 'fade' : 'default', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} />
           <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Calls" component={Calls} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'none' }} />
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>
-      <Live me={me} /><StoryReady /><SaveBanner /><PhotoView /><Dialogs /><LockScreen /><CallOverlay />
+      <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Dialogs /><LockScreen /><CallOverlay />
     </CallProvider>
   );
 }

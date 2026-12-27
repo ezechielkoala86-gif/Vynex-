@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import * as Device from 'expo-device';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
+import { alertes } from '../../core/alertes';
 import { keepFor, restore, wipe } from '../../core/cache';
 import { refreshOld } from '../../core/db';
 import { unregisterPush } from '../../core/push';
@@ -13,13 +14,21 @@ export type AuthStatus = 'loading' | 'signedOut' | 'mfa' | 'recovering' | 'onboa
 type State = { status: AuthStatus; session: Session | null; recovering: boolean; start: () => () => void; refresh: () => Promise<void>; setRecovering: (v: boolean) => void; signOut: () => Promise<void> };
 const device = () => [Device.manufacturer && !Device.modelName?.toLowerCase().startsWith(Device.manufacturer.toLowerCase()) ? Device.manufacturer : '', Device.modelName ?? 'Appareil', Platform.OS === 'android' ? `, Android ${Device.osVersion ?? ''}` : Device.osName ? `, ${Device.osName} ${Device.osVersion ?? ''}` : ''].filter(Boolean).join(' ').replace(' ,', ',').trim();
 const READY = 'vynex.ready'; // dernier compte entré dans l'app sur ce téléphone
-let again: ReturnType<typeof setTimeout> | undefined, checked = '';
+let again: ReturnType<typeof setTimeout> | undefined, checked = '', filling = false;
+/** Ouverte pour décrocher : l'appel d'abord, le reste de l'app ensuite. */
+export const forCall = { on: false };
 
 export const useAuth = create<State>()((set, get) => {
   /** Ouvre l'app avec ce que le téléphone connaît déjà. Le serveur est vérifié juste après. */
   const quick = async () => {
     const [s, last] = await Promise.all([savedSession(), AsyncStorage.getItem(READY).catch(() => null)]);
     if (!s || s.user.id !== last) return;
+    try { forCall.on = !!alertes?.calling(); } catch { /* ancien service */ }
+    if (forCall.on && get().status === 'loading') {
+      filling = true; set({ session: s, status: 'ready' });
+      setTimeout(() => void restore(last).then((f) => { if (get().session?.user.id === last) { f?.(); keepFor(last); } filling = false; }), 2500);
+      return;
+    }
     const fill = await restore(last); if (get().status !== 'loading') return;
     fill?.(); keepFor(last); set({ session: s, status: 'ready' });
   };
@@ -54,7 +63,7 @@ export const useAuth = create<State>()((set, get) => {
       if (!data) return void get().signOut(); // compte supprimé
       const status = data.suspended_until && Date.parse(data.suspended_until) > Date.now() ? 'suspended' : data.onboarded_at ? 'ready' : 'onboarding', was = get().status;
       checked = id; if (status === 'ready') void supabase.rpc('note_login', { p_device: device() }).then(() => {});
-      if (status === 'ready') { keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void refreshOld(); }
+      if (status === 'ready') { if (!filling) keepFor(id); void AsyncStorage.setItem(READY, id).catch(() => {}); if (was === 'ready') void refreshOld(); }
       if (live.session) await supabase.realtime.setAuth().catch(() => {}); // sans cela, juste après une connexion, stories et appels n'arrivaient pas en direct
       set({ status });
     },

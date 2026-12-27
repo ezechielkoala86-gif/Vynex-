@@ -22,6 +22,9 @@ import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.app.Person
@@ -29,6 +32,7 @@ import androidx.core.app.RemoteInput
 import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
+import com.facebook.react.ReactApplication
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -113,6 +117,7 @@ internal object Alerts {
           listener?.invoke(JSONObject().put("type", "appel").put("call", id).toString())
           return
         }
+        wake(c)
         val info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 2500) else null
         if (info?.optBoolean("fini") == true || prefs(c).getString("fin", "") == id) return
         call(c, id, key ?: "", data, info)
@@ -126,6 +131,23 @@ internal object Alerts {
       }
       !data["title"].isNullOrEmpty() && !visible -> simple(c, data)
     }
+  }
+
+  /** Pendant que ça sonne, l'app se prépare déjà sans s'afficher : décrocher l'ouvre bien plus vite. */
+  private fun wake(c: Context) {
+    Handler(Looper.getMainLooper()).post {
+      try {
+        (c.applicationContext as? ReactApplication)?.reactHost?.start()
+      } catch (e: Throwable) {
+        Log.w("VynexAlertes", "Préparation impossible", e)
+      }
+    }
+  }
+
+  /** Ce que l'alerte sait déjà de cet appel : qui appelle, et l'accès pour décrocher. */
+  fun ready(c: Context, id: String): String? {
+    val o = try { JSONObject(prefs(c).getString("appel", null) ?: return null) } catch (e: Exception) { return null }
+    return if (o.optString("call") == id && System.currentTimeMillis() - o.optLong("at") < 90_000) o.toString() else null
   }
 
   /** Messages reçus app fermée : l'app les affiche dès l'ouverture, avant même de joindre le serveur. */
@@ -367,6 +389,12 @@ internal object Alerts {
     val name = data["title"]?.ifEmpty { null } ?: "Vynex"
     val shot = info?.let { photo(c, it)?.name } ?: ""
     prefs(c).edit().putString("photoAppel", "$id|$shot").apply()
+    if (info != null && !info.has("refus")) {
+      val o = JSONObject().put("call", id).put("video", video).put("group", info.optBoolean("group")).put("name", name).put("from", info.optString("from")).put("at", System.currentTimeMillis())
+      if (shot.isNotEmpty()) o.put("photo", Uri.fromFile(File(folder(c), shot)).toString())
+      info.optJSONObject("acces")?.let { o.put("acces", it) }
+      prefs(c).edit().putString("appel", o.toString()).commit()
+    }
     val pic = face(c, shot, name)
     val who = Person.Builder().setName(name).setIcon(IconCompat.createWithBitmap(pic)).setImportant(true).build()
     val see = opening(c, JSONObject().put("type", "appel").put("call", id))
@@ -430,7 +458,7 @@ internal object Alerts {
   fun forget(c: Context) {
     val p = prefs(c)
     val e = p.edit()
-    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin" || k == "photoAppel") e.remove(k)
+    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin" || k == "photoAppel" || k == "appel") e.remove(k)
     e.commit()
     folder(c).deleteRecursively()
     NotificationManagerCompat.from(c).cancelAll()

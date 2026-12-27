@@ -116,6 +116,14 @@ class VynexAlertesModule : Module() {
       s
     }
 
+    // L'app s'ouvre-t-elle pour un appel ? La consigne reste à prendre
+    Function("calling") {
+      if (waiting == null) waiting = take(appContext.currentActivity?.intent)
+      waiting?.contains("\"type\":\"appel\"") ?: false
+    }
+
+    Function("ready") { id: String -> Alerts.ready(context, id) }
+
     // L'app confirme elle-même qu'elle est à l'écran : si l'événement Android est passé avant son démarrage, rien n'est manqué
     Function("onScreen") { on: Boolean -> Alerts.visible = on }
 

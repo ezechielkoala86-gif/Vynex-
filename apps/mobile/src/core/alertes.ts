@@ -6,9 +6,12 @@ import { usePrefs } from './theme';
 export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'autre'; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
 export type Live = { type: 'message' | 'appel' | 'fin'; conv?: string; call?: string };
 type Sub = { remove(): void };
-type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; opened(): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; addListener(e: 'alerte' | 'ouvert', f: (x: { json: string }) => void): Sub };
+type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; opened(): string | null; calling(): boolean; ready(id: string): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; addListener(e: 'alerte' | 'ouvert', f: (x: { json: string }) => void): Sub };
+export type Ready = { video: boolean; group: boolean; name: string; from: string; photo?: string; acces?: { callId: string; url: string; token: string } };
 /** Service Android de Vynex. Absent sur iPhone et dans le navigateur. */
 export const alertes = requireOptionalNativeModule<Native>('VynexAlertes');
+/** Appel dont l'alerte connaît déjà tout : l'écran s'affiche sans attendre le serveur. */
+export const readyCall = (id: string): Ready | null => { try { return JSON.parse(alertes?.ready(id) ?? 'null') as Ready | null; } catch { return null; } };
 export function configureAlertes() {
   const { ringTone, msgTone } = usePrefs.getState(); alertes?.configure(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_JWT ?? '', msgTone, ringTone);
 }

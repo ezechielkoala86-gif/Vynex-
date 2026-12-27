@@ -55,7 +55,7 @@ export async function restore(id: string): Promise<(() => void) | null> {
     const keys = (await AsyncStorage.getAllKeys()).filter((k) => k.startsWith(CHAT));
     for (const [, v] of await AsyncStorage.multiGet(keys)) try { const x = JSON.parse(v ?? 'null', open) as { owner: string; entry: Entry } | null; if (x?.owner === id) c.list.push(x.entry); } catch { /* case abîmée : le serveur la rendra */ }
     const now = Date.now(), fresh = (m: { expires_at?: string | null }) => !m.expires_at || Date.parse(m.expires_at) > now; // un message temporaire périmé ne revient pas
-    return () => { for (const [k, d] of c.list) client.setQueryData(k, k[0] === 'msgs' ? { ...(d as InfiniteData<{ expires_at?: string | null }[]>), pages: (d as InfiniteData<{ expires_at?: string | null }[]>).pages.map((x) => x.filter(fresh)) } : k[0] === 'stories' ? (d as { expires_at?: string | null }[]).filter(fresh) : d, { updatedAt: 1 }); };
+    return () => { for (const [k, d] of c.list) if (client.getQueryData(k) === undefined) client.setQueryData(k, k[0] === 'msgs' ? { ...(d as InfiniteData<{ expires_at?: string | null }[]>), pages: (d as InfiniteData<{ expires_at?: string | null }[]>).pages.map((x) => x.filter(fresh)) } : k[0] === 'stories' ? (d as { expires_at?: string | null }[]).filter(fresh) : d, { updatedAt: 1 }); };
   } catch { return null; }
 }
 export async function wipe() { owner = ''; clearTimeout(timer); timer = undefined; written.clear(); await AsyncStorage.removeItem(KEY).catch(() => {}); await AsyncStorage.multiRemove((await AsyncStorage.getAllKeys().catch(() => [])).filter((k) => k.startsWith(CHAT))).catch(() => {}); await forgetPics(); }

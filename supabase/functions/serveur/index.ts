@@ -45,12 +45,12 @@ async function callsWork() {
   } catch (e) { console.log('LiveKit, adresse injoignable :', (e as Error).name); tested = { ok: false, until: Date.now() + 15_000 }; }
   return tested.ok;
 }
-async function access(me: Me, callId: string, who?: PromiseLike<{ data: { name?: string } | null }>) {
+async function access(me: Pick<Me, 'id'>, callId: string, who?: PromiseLike<{ data: { name?: string } | null }>, life = '2h') {
   const { data } = await (who ?? nameRow(me));
-  const token = await lkToken({ room: callId, roomJoin: true, canPublish: true, canSubscribe: true }, { name: data?.name ?? '' }).setSubject(me.id).setExpirationTime('2h').sign(new TextEncoder().encode(lk().secret));
+  const token = await lkToken({ room: callId, roomJoin: true, canPublish: true, canSubscribe: true }, { name: data?.name ?? '' }).setSubject(me.id).setExpirationTime(life).sign(new TextEncoder().encode(lk().secret));
   return { callId, url: `wss://${lk().host}`, token };
 }
-const nameRow = (me: Me) => admin.from('profiles').select('name').eq('id', me.id).single();
+const nameRow = (me: Pick<Me, 'id'>) => admin.from('profiles').select('name').eq('id', me.id).single();
 async function current(me: Me, id: string) {
   if (!UUID.test(id)) throw new Fail(400, 'Appel invalide.');
   const { data, error } = await me.db.from('calls').select('ended_at').eq('id', id).maybeSingle();
@@ -192,7 +192,9 @@ async function alerte(path: string[], b: any) {
   if (path[0]) throw new Fail(404, 'Page introuvable.');
   const { data, error } = await admin.rpc('alert_open', { h }); check(error);
   const d = data as { photo?: string | null }, photo = d.photo ? (await admin.storage.from('avatars').createSignedUrl(d.photo, 600)).data?.signedUrl : undefined;
-  return { ...d, photoUrl: photo ?? null };
+  // Appel : l'accès part avec l'alerte, pour décrocher sans redemander au serveur. Il ne sert qu'à cet appel, pendant trois minutes
+  const { data: k } = 'video' in d && callsReady() ? await admin.from('alert_keys').select('user_id, call_id').eq('hash', h).maybeSingle() : { data: null };
+  return { ...d, photoUrl: photo ?? null, ...(k?.call_id && { acces: await access({ id: k.user_id }, k.call_id, undefined, '3m') }) };
 }
 const later = (p: Promise<unknown>) => { const e = (globalThis as any).EdgeRuntime; if (e?.waitUntil) e.waitUntil(p); };
 
