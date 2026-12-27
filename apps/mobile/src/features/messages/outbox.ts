@@ -18,6 +18,8 @@ export const sentFiles = new Map<string, LocalFile>();
 /** Progression des gros envois, en pourcentage. */
 export const useUp = create<Record<string, number>>()(() => ({}));
 const big = (o: Out) => (o.file?.size ?? 0) > 4e6;
+/** Au-delà, le fichier part sans limite de temps totale : en connexion lente, il n'est pas coupé puis recommencé. */
+const long = (size: number) => size > 200_000 && Platform.OS !== 'web';
 type Store = { list: Out[]; add: (o: Omit<Out, 'id' | 'at'>) => void; drop: (id: string) => void; patch: (id: string, p: Partial<Out>) => void };
 /** File d'attente gardée dans le téléphone : un message écrit sans réseau part au retour de la connexion. */
 export const useOutbox = create<Store>()(persist((set) => ({
@@ -31,7 +33,7 @@ const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', '
 const offline = (e: unknown) => { const x = e as { code?: string; message?: string; name?: string; statusCode?: string }; return !x?.code && !x?.statusCode && /network|fetch|timeout|abort|load failed/i.test(`${x?.name} ${x?.message}`); };
 /** Envoi d'un fichier, au fur et à mesure s'il est lourd. */
 export async function sendMedia(bucket: 'stories', id: string, path: string, f: LocalFile) {
-  const e = f.size > 4e6 && Platform.OS !== 'web' ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
+  const e = long(f.size) ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   useUp.setState({ [id]: 100 }); if (e) throw e;
 }
 /** Gros fichier : lu sur le disque au fur et à mesure, sans remplir la mémoire du téléphone. */
@@ -49,7 +51,7 @@ async function deliver(o: Out) {
   const base = { p_id: o.id, p_conversation: o.conv, p_body: o.body, p_kind: o.kind, p_reply: o.reply ?? null, p_ttl_seconds: o.ttl || null };
   if (!o.file) return rpc('send_message', { ...base, p_payload: o.payload ?? {} });
   const f = o.file, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
-  const error = big(o) && Platform.OS !== 'web' ? await stream(o.id, path, f) : (await supabase.storage.from('attachments').upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
+  const error = long(f.size) ? await stream(o.id, path, f) : (await supabase.storage.from('attachments').upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   if (error && !/exists|duplicate/i.test(error.message)) throw error; // déjà envoyé lors d'un essai précédent
   if (o.kind === 'image' || o.kind === 'video') sentFiles.set(o.id, f);
   const done = await rpc('send_file', { ...base, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, ...(f.wave && { p_wave: f.wave }) });

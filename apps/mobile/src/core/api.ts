@@ -5,7 +5,7 @@ export const BASE = process.env.EXPO_PUBLIC_API_URL?.replace(/\/$/, '');
 // AbortSignal.timeout n'existe pas dans le moteur de l'app
 const timeout = (ms: number) => { const a = new AbortController(); setTimeout(() => a.abort(), ms); return a.signal; };
 /** Appelle le serveur Vynex avec la session en cours. */
-export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object, ms = 20_000): Promise<T> {
+export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, body?: object, ms = 45_000): Promise<T> {
   if (!BASE) throw new Error('Serveur Vynex non configuré.');
   const { data } = await supabase.auth.getSession();
   let r: Response;

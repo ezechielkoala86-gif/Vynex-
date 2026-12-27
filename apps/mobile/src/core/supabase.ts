@@ -10,12 +10,12 @@ export const configured = !!url && !!key;
 const patient: typeof fetch = (input, init) => {
   const a = new AbortController(), s = init?.signal, slow = /\/storage\/v1\/object\/(?!sign|list)/.test(String((input as Request).url ?? input)), stop = () => a.abort();
   if (s?.aborted) stop(); else s?.addEventListener('abort', stop);
-  const t = setTimeout(stop, slow ? 120_000 : 15_000);
+  const t = setTimeout(stop, slow ? 180_000 : 30_000);
   return fetch(input, { ...init, signal: a.signal }).finally(() => { clearTimeout(t); s?.removeEventListener('abort', stop); });
 };
 /** Renouvellement de session pendant une coupure : on réessaie toutes les 2 secondes, sinon Supabase espace ses essais et l'app reste muette longtemps après le retour du réseau. */
 const steady: typeof fetch = async (input, init) => {
-  const renew = /\/auth\/v1\/token\?grant_type=refresh_token/.test(String((input as Request).url ?? input)), end = Date.now() + 12_000;
+  const renew = /\/auth\/v1\/token\?grant_type=refresh_token/.test(String((input as Request).url ?? input)), end = Date.now() + 25_000;
   for (;;) try { return await patient(input, init); } catch (e) { if (!renew || init?.signal?.aborted || Date.now() > end) throw e; await new Promise((r) => setTimeout(r, 2000)); }
 };
 export const supabase = createClient(url || 'https://a-configurer.supabase.co', key || 'a-configurer', {
