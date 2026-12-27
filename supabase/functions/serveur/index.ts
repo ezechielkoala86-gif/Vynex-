@@ -203,6 +203,7 @@ const SYSTEM = "Tu es Vynex AI, l'assistant de la messagerie Vynex. Réponds dan
 const PLAIN = ' Écris en texte simple, sans Markdown.', RICH = ' Tu peux utiliser du Markdown simple : titres, listes, gras et blocs de code avec leur langage.', SPOKEN = ' Ta réponse sera lue à voix haute : deux à quatre phrases courtes, sans liste ni symbole. Tu ne crées pas d\'image en mode vocal : propose de la demander par écrit dans la page Vynex AI.';
 /** Le modèle décide lui-même s'il faut une image, d'après toute la conversation. Le serveur lit cette balise et crée l'image. */
 const DRAW = ' Tu sais créer et modifier des images. Quand la personne en demande une, réponds seulement par cette balise, sans rien avant ni après : [[IMAGE FORMAT: description]]. FORMAT vaut CARRE, PORTRAIT ou PAYSAGE. La description, en français, est précise : sujet, décor, lumière, style, et le texte exact à écrire s\'il y en a. Tu peux transformer les photos que la personne joint : changer le fond, le style, les couleurs ou la tenue, ajouter ou retirer un élément, restaurer une photo. Pour changer une image jointe ou la dernière image créée, écris [[IMAGE FORMAT MODIF: changement demandé, en précisant ce qui doit rester identique]]. Ne réponds jamais que tu ne peux pas modifier une image ; si la personne veut une modification mais qu\'aucune image n\'est jointe ni créée, demande-lui de joindre la photo avec le bouton +. Sans demande claire d\'image, réponds normalement et n\'écris jamais cette balise. Refuse avec tact les images sexuelles, les images qui humilient ou trompent sur une vraie personne, et les faux documents.';
+const ATTACHED = ' Des photos sont jointes à ce message. Si la personne demande de les changer, même en quelques mots, réponds uniquement par la balise MODIF, sans autre texte.';
 const TAG = /\[\[IMAGE\s+(CARRE|PORTRAIT|PAYSAGE)(\s+MODIF)?\s*:\s*([\s\S]+?)(?:\]\]|$)/;
 /** Ce qui peut s'afficher : tout, sauf une balise d'image qui commence. */
 const visible = (t: string) => { const i = t.indexOf('[[IMAGE'); if (i >= 0) return t.slice(0, i); for (let n = Math.min(6, t.length); n > 0; n--) if ('[[IMAGE'.startsWith(t.slice(-n))) return t.slice(0, -n); return t; };
@@ -298,8 +299,11 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
   const model = models().find((x) => x.id === (b.model ?? 'rapide')) ?? models()[0];
   if (model.plus && (await planOf(me))?.id === 'free') throw new Fail(403, 'Ce modèle est réservé à Vynex Plus.');
   await credit(me);
+  // Trace sans aucun contenu : seulement de quoi comprendre pourquoi une photo n'est pas modifiée
+  const photos = m.at(-1)!.images?.length ?? 0;
+  console.log('IA demande', JSON.stringify({ flux: b.stream === true, vocal: b.voice === true, dessin: b.draw === true, photos, photosAvant: m.slice(0, -1).filter((x) => x.images?.length).length }));
   const effort = b.voice === true && model.id === 'rapide' && model.effort ? 'none' : model.effort; // à voix haute, la réponse doit partir tout de suite
-  const body = { model: model.model, ...(effort && { reasoning_effort: effort }), messages: [{ role: 'system', content: SYSTEM + (b.voice ? SPOKEN : b.stream ? RICH + (b.draw === true ? DRAW : '') : PLAIN) }, ...m.map(forApi)], max_completion_tokens: model.max }, post = (x: object, stop?: AbortSignal) => openai('chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x) }, stop);
+  const body = { model: model.model, ...(effort && { reasoning_effort: effort }), messages: [{ role: 'system', content: SYSTEM + (b.voice ? SPOKEN : b.stream ? RICH + (b.draw === true ? DRAW + (photos ? ATTACHED : '') : '') : PLAIN) }, ...m.map(forApi)], max_completion_tokens: model.max }, post = (x: object, stop?: AbortSignal) => openai('chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(x) }, stop);
   if (b.stream !== true) {
     const text = String((await (await post(body)).json()).choices?.[0]?.message?.content ?? '').trim();
     if (!text) throw new Fail(502, 'Vynex AI n\'a pas donné de réponse. Réessayez.');
@@ -319,9 +323,10 @@ async function ai(me: Me, path: string[], b: any): Promise<object | Response> {
           for (const l of lines) { if (!l.startsWith('data: ') || l.includes('[DONE]')) continue; const t = JSON.parse(l.slice(6)).choices?.[0]?.delta?.content; if (t) { text += t; const v = canDraw ? visible(text) : text; if (v.length > shown) { say({ t: v.slice(shown) }); shown = v.length; } } }
         }
         const tag = canDraw ? TAG.exec(text) : null;
+        if (canDraw) console.log('IA balise', tag ? (tag[2] ? 'MODIF' : 'nouvelle image') : 'aucune');
         if (tag) {
           say({ etat: 'image' }); const alive = setInterval(() => say({ etat: 'image' }), 8000); // garde la liaison ouverte pendant la création
-          try { made = await draw(me, m, tag[1], !!tag[2], tag[3], stop.signal); } catch (e) { if (closed) return; say({ error: e instanceof Fail ? e.message : 'L\'image n\'a pas pu être créée. Réessayez.' }); closed = true; return out.close(); } finally { clearInterval(alive); }
+          try { made = await draw(me, m, tag[1], !!tag[2], tag[3], stop.signal); console.log('IA image prête'); } catch (e) { console.log('IA image refusée', e instanceof Fail ? e.status : 500); if (closed) return; say({ error: e instanceof Fail ? e.message : 'L\'image n\'a pas pu être créée. Réessayez.' }); closed = true; return out.close(); } finally { clearInterval(alive); }
           say({ image: made });
         } else if (canDraw && text.length > shown) { say({ t: text.slice(shown) }); } // une parenthèse qui n'était pas une balise
         if (clean() || made) say({ done: true, conversation: await save() }); else say({ error: 'Vynex AI n\'a pas donné de réponse. Réessayez.' });
