@@ -206,6 +206,8 @@ test('appareils et double authentification imposés par la base', async () => {
   assert.equal((await root("select count(*)::int n from pg_tables t where schemaname = 'public' and not exists (select 1 from pg_policies p where p.tablename = t.tablename and p.policyname = 'mfa')"))[0].n, 0);
 });
 test('écoute de l\'IA : ne consomme pas de demande, mais reste plafonnée', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)"); assert.equal((await root('select min(ai_daily_limit)::int n from plans'))[0].n, 1000000); // puis des limites basses pour éprouver les compteurs
+  await root("update plans set ai_daily_limit = case id when 'free' then 10 when 'plus' then 100 else 300 end");
   await no(as(C, 'select use_voice_credit($1)', [C])); await root('delete from ai_usage where user_id = $1', [C]); const one = async (f) => Object.values((await root(`select ${f}($1)`, [C]))[0])[0], lim = (await root("select ai_daily_limit from plans where id = 'free'"))[0].ai_daily_limit;
   for (let i = 0; i < 3; i++) assert.equal(await one('use_voice_credit'), true); assert.equal((await root('select count from ai_usage where user_id = $1', [C]))[0].count, 0);
   for (let i = 0; i < lim; i++) assert.equal(await one('use_ai_credit'), true); assert.equal(await one('use_ai_credit'), false); assert.equal(await one('use_voice_credit'), false);

@@ -28,7 +28,7 @@ function Pick({ text, use, close }: { text: string; use?: (x: string) => void; c
 }
 /** La traduction se désactive dans les paramètres ; elle disparaît aussi quand Vynex AI est déconnecté. */
 export const useTranslate = () => usePrefs((s) => s.ai && s.translate);
-export const translate = (t: string, use?: (x: string) => void) => sheet({ title: 'Traduire en', text: 'Seul ce texte est envoyé à Vynex AI. La traduction compte comme une demande.', body: (close) => <Pick text={t} use={use} close={close} /> });
+export const translate = (t: string, use?: (x: string) => void) => sheet({ title: 'Traduire en', text: 'Seul ce texte est envoyé à Vynex AI.', body: (close) => <Pick text={t} use={use} close={close} /> });
 /** Apparaît pendant qu'on écrit, avant l'envoi. Rien ne part à l'IA tant qu'aucune langue n'est touchée ; le brouillon est remplacé par la traduction. */
 export function DraftTranslator({ text, set }: { text: string; set: (t: string) => void }) {
   const on = useTranslate(), c = useTheme(), [last, setLast] = useState(''), [busy, setBusy] = useState(false), [before, setBefore] = useState<{ from: string; to: string } | null>(null), now = useRef(text);
