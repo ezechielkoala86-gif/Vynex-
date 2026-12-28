@@ -22,6 +22,8 @@ import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, quickMsg, type Msg, type Row } from './data';
 import { retry, useOutbox, useUp, type Out, sentFiles } from './outbox';
 import { keepFile } from './save';
+import { LivePlace } from './live';
+import { Once } from './once';
 import { Clip, ContactCard, Doc, Photo, Place, Poll, Viewer, Voice } from './parts';
 import { hush } from './voice';
 
@@ -69,8 +71,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
       body: (close) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>{['👍', '❤️', '😂', '😮', '😢', '🙏'].map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`Réagir ${e}`} onPress={() => { close(); void react(m, e); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: m.message_reactions.some((r) => r.user_id === me && r.emoji === e) ? c.main : c.bg2 }}><Txt style={{ fontSize: 25, lineHeight: 33 }}>{e}</Txt></Pressable>)}</View>,
       actions: [
         ...(canWrite ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
-        ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
-        ...(m.kind !== 'poll' ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
+        ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path && !m.payload.once ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
+        ...(m.kind !== 'poll' && !m.payload.once ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
         ...(!mine && m.kind === 'text' && canTranslate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
@@ -145,7 +147,7 @@ function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: bool
   </Pressable>;
 }
 function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
-  const up = useUp((s) => s[m.id]), canTranslate = useTranslate(), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
+  const up = useUp((s) => s[m.id]), once = !!m.payload.once, canTranslate = useTranslate(), c = useTheme(), mine = m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at && !once, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system' && m.payload.call) return <MissedCall m={m} mine={mine} on={onCall} />;
   if (m.kind === 'system') return <Txt dim style={{ alignSelf: 'center', fontSize: 14 }}>{m.body}</Txt>;
@@ -159,7 +161,7 @@ function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact
       <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 18, borderBottomRightRadius: mine && tail ? 5 : 18, borderBottomLeftRadius: !mine && tail ? 5 : 18, paddingHorizontal: big ? 0 : media ? 3 : 12, paddingVertical: big ? 0 : media ? 3 : 8, backgroundColor: big ? 'transparent' : mine ? c.bub : c.field, opacity: m.out && !m.out.failed && !media ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
         {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
-        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? <Place m={m} fg={fg} /> : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
+        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
       </Pressable>

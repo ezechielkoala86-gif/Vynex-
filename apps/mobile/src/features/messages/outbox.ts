@@ -54,6 +54,7 @@ async function deliver(o: Out) {
   const f = o.file, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
   const error = long(f.size) ? await stream(o.id, path, f) : (await supabase.storage.from('attachments').upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   if (error && !/exists|duplicate/i.test(error.message)) throw error; // déjà envoyé lors d'un essai précédent
+  if (o.payload?.once) return rpc('send_once', { p_id: o.id, p_conversation: o.conv, p_kind: o.kind, p_path: path, p_mime: f.mime, p_size: f.size, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, p_ttl_seconds: o.ttl || null });
   if (o.kind === 'image' || o.kind === 'video') sentFiles.set(o.id, f);
   const done = await rpc('send_file', { ...base, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, ...(f.wave && { p_wave: f.wave }) });
   if (f.thumb) await rpc('add_poster', { m: o.id, p_thumb: f.thumb }).catch(() => {}); // l'aperçu est un plus : son échec ne bloque pas l'envoi
@@ -72,7 +73,7 @@ async function lane(k: 'gros' | 'petit'): Promise<void> {
       const o = useOutbox.getState().list.find((x) => !x.failed && !x.sent && x.me === me && big(x) === (k === 'gros'));
       if (!me || !o) break;
       try { await deliver(o); void tell('message', o.id); useOutbox.getState().patch(o.id, { sent: true }); void client.invalidateQueries({ queryKey: ['msgs', o.conv] }).finally(() => useOutbox.getState().drop(o.id)); void client.invalidateQueries({ queryKey: ['inbox'] }); }
-      catch (e) { if (offline(e)) { timer = setTimeout(() => void flush(), 8000); break; } useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) }); }
+      catch (e) { if (offline(e) || (e as { code?: string }).code === '54000') { timer = setTimeout(() => void flush(), 8000); break; } useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) }); }
     }
   } finally { running[k] = false; }
 }

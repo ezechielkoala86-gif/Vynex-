@@ -293,3 +293,38 @@ test('contacts : seuls les numéros vérifiés et ouverts à la recherche sont t
   await assert.rejects(as(me, 'select * from contacts_on_vynex($1)', [Array(1001).fill('+22650000001')]), /Trop de/);
   await root('update contact_checks set n = 19999 where user_id = $1', [me]); await assert.rejects(as(me, 'select * from contacts_on_vynex($1)', [all]), /demain/);
 });
+test('vue unique : ouverte une fois, puis illisible ; position en direct ; listes privées', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)");
+  const [x, y, z] = [31, 32, 33].map((i) => `00000000-0000-0000-0000-0000000000${i}`);
+  for (const [i, u] of [x, y, z].entries()) { await root('insert into auth.users (id, email) values ($1, $2)', [u, `v${i}@test.bf`]); await as(u, 'select complete_onboarding($1, $2, $3)', [`vue ${i}`, `vue_${i}`, '1990-01-01']); }
+  await friends(x, y);
+  const c = await val(x, 'select open_direct($1)', [y]), id = uuid(), path = `${c}/${x}/${id}.jpg`;
+  await as(x, "insert into storage.objects (bucket_id, name, owner_id) values ('attachments', $1, $2)", [path, x]);
+  const read = async (u) => (await as(u, "select * from storage.objects where bucket_id = 'attachments' and name = $1", [path])).length;
+  assert.equal(await read(y), 0, 'illisible avant le message');
+  await as(x, "select * from send_once($1, $2, 'image', $3, 'image/jpeg', 100)", [id, c, path]);
+  const m = (await as(y, 'select * from messages where id = $1', [id]))[0];
+  assert.equal(m.payload.once, true); assert.equal(m.payload.path, undefined);
+  assert.equal(await read(y), 0); assert.equal(await read(x), 0, 'l’expéditeur ne la revoit pas');
+  await no(as(x, 'select open_once($1)', [id])); await no(as(z, 'select open_once($1)', [id])); await no(as(y, 'insert into once_views (message_id, user_id) values ($1, $2)', [id, y]));
+  assert.equal(await val(y, 'select open_once($1)', [id]), path); assert.equal(await read(y), 1); assert.equal(await read(z), 0);
+  assert.equal((await as(x, 'select * from once_views where message_id = $1', [id])).length, 1);
+  await root("update once_views set opened_at = now() - interval '3 minutes'");
+  assert.equal(await read(y), 0); await no(as(y, 'select open_once($1)', [id]), /déjà/);
+
+  const live = uuid();
+  await no(as(x, 'select * from send_live($1, $2, 12.3, -1.5, 999)', [uuid(), c]), /durée/);
+  await as(x, 'select * from send_live($1, $2, 12.3, -1.5, 15)', [live, c]);
+  assert.equal(await val(x, 'select move_live($1, 12.4, -1.6)', [live]), true);
+  assert.equal((await as(y, 'select * from live_locations'))[0].lat, 12.4); assert.equal((await as(z, 'select * from live_locations')).length, 0);
+  assert.equal(await val(y, 'select move_live($1, 0, 0)', [live]), false, 'seul l’auteur déplace');
+  await as(y, 'select stop_live($1)', [live]); assert.equal(await val(x, 'select move_live($1, 12.5, -1.6)', [live]), true);
+  await as(x, 'select stop_live($1)', [live]); assert.equal(await val(x, 'select move_live($1, 1, 1)', [live]), false);
+  await no(as(x, 'update live_locations set lat = 0'));
+  await as(x, 'select delete_message($1)', [live]); assert.equal((await as(y, 'select * from live_locations')).length, 0);
+
+  await as(x, 'insert into broadcast_lists (name, members) values ($1, array[$2]::uuid[])', ['Famille', y]);
+  assert.equal((await as(x, 'select * from broadcast_lists')).length, 1); assert.equal((await as(y, 'select * from broadcast_lists')).length, 0);
+  await no(as(y, 'insert into broadcast_lists (owner_id, name, members) values ($1, $2, array[$3]::uuid[])', [x, 'Faux', y]));
+  await as(y, 'delete from broadcast_lists'); assert.equal((await as(x, 'select * from broadcast_lists')).length, 1);
+});

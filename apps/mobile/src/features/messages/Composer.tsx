@@ -1,5 +1,5 @@
 import { RecordingPresets, requestRecordingPermissionsAsync, setAudioModeAsync, useAudioRecorder, useAudioRecorderState } from 'expo-audio';
-import { BarChart3, Camera, FileText, Image as Img, MapPin, Mic, Plus, Send, Smile, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
+import { BarChart3, Camera, Eye, FileText, Image as Img, MapPin, Mic, Navigation, Plus, Send, Smile, Sparkles, Trash2, UserRound, X } from 'lucide-react-native';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -13,6 +13,7 @@ import { DraftTranslator, helpWrite, withChat } from '../ai/tools';
 import { preview, type Kind, type Msg, type Payload } from './data';
 import { pickDocs, pickMedia, takePhoto, whereAmI } from './media';
 import { hush } from './voice';
+import { shareLive } from './live';
 import type { LocalFile } from './outbox';
 
 const EMO = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 🤔 😅 😢 😭 😡 😱 🥳 😴 🤗 🙄 😉 👍 👎 👏 🙏 💪 👋 🤝 👌 ✌️ 🤞 ❤️ 💔 💯 🔥 ✨ 🎉 🎂 🎁 🌹 ☀️ 🌙 ⭐ ⚽ 🏆 🎵 📸 🍲 🍚 🍗 🥭 ☕ 🥤 🚗 🏍️ ✈️ 🏠 💼 💰 📱 ✅'.split(' ');
@@ -47,8 +48,8 @@ export function Composer({ me, conv, send, onType, reply, clearReply, edit, clea
     send('voice', '', undefined, { uri: rec.uri, mime: 'audio/mp4', size: (await (await fetch(rec.uri)).arrayBuffer()).byteLength, name: 'vocal.m4a', duration: Math.round(d * 10) / 10, ...(wave.current.some((x) => x > 0) && { wave: squeeze(wave.current) }) });
   });
   const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, sub?: string) => <Item key={label} icon={icon} label={label} sub={sub} on={() => { close(); on(); }} />; return <View>
-    {it(Img, 'Photos, vidéos et GIF', () => media(() => pickMedia()), 'Vidéos jusqu\'à 10 minutes')}{it(Camera, 'Filmer ou photographier', () => media(() => takePhoto(true)))}{it(FileText, 'Document', () => void attempt(async () => (await pickDocs()).forEach((f) => send('file', '', undefined, f))), '50 Mo au maximum')}
-    {it(BarChart3, 'Sondage', () => sheet({ title: 'Nouveau sondage', body: (x) => <PollForm send={send} close={x} /> }))}{it(UserRound, 'Contact', () => sheet({ title: 'Partager un contact', body: (x) => <ContactForm send={send} me={me} close={x} /> }))}{it(MapPin, 'Ma position', () => void attempt(async () => { const p = await whereAmI(); if (p) send('location', '', p); }), 'Envoyée une seule fois, sans suivi')}{it(Sparkles, 'Aide de Vynex AI', () => (text.trim() ? helpWrite(text.trim(), setText, context) : withChat('Proposition', PROMPTS.reply, context, setText)), text.trim() ? 'Corriger, reformuler ou traduire votre brouillon' : 'Proposer une réponse, avec votre accord')}</View>; } });
+    {it(Img, 'Photos, vidéos et GIF', () => media(() => pickMedia()), 'Vidéos jusqu\'à 10 minutes')}{it(Camera, 'Filmer ou photographier', () => media(() => takePhoto(true)))}{it(Eye, 'Photo ou vidéo à vue unique', () => void attempt(async () => (await pickMedia(['images', 'videos'], false)).forEach((x) => send(x.kind, '', { once: true }, x.file))), 'Elle ne s\'ouvre qu\'une fois')}{it(FileText, 'Document', () => void attempt(async () => (await pickDocs()).forEach((f) => send('file', '', undefined, f))), '50 Mo au maximum')}
+    {it(BarChart3, 'Sondage', () => sheet({ title: 'Nouveau sondage', body: (x) => <PollForm send={send} close={x} /> }))}{it(UserRound, 'Contact', () => sheet({ title: 'Partager un contact', body: (x) => <ContactForm send={send} me={me} close={x} /> }))}{it(MapPin, 'Ma position', () => void attempt(async () => { const p = await whereAmI(); if (p) send('location', '', p); }), 'Envoyée une seule fois, sans suivi')}{it(Navigation, 'Position en direct', () => shareLive(conv), 'Pendant 15 minutes, 1 heure ou 8 heures')}{it(Sparkles, 'Aide de Vynex AI', () => (text.trim() ? helpWrite(text.trim(), setText, context) : withChat('Proposition', PROMPTS.reply, context, setText)), text.trim() ? 'Corriger, reformuler ou traduire votre brouillon' : 'Proposer une réponse, avec votre accord')}</View>; } });
   if (recording) return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}><Ico icon={Trash2} label="Supprimer le vocal" on={() => void stopRec(false)} color={c.danger} /><View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 }}><View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: c.danger }} /><Txt bold>{clock(Math.floor((st.durationMillis ?? 0) / 1000))}</Txt><View style={{ flex: 1, height: 30, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 2, overflow: 'hidden' }}>{wave.current.slice(-34).map((x, i) => <View key={i} style={{ width: 3, height: 4 + x * 0.24, borderRadius: 2, backgroundColor: c.main }} />)}</View></View><Ico icon={Send} label="Envoyer le vocal" on={() => void stopRec(true)} color={c.onMain} bg={c.main} size={50} /></View>;
   return (
     <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.bg }}>

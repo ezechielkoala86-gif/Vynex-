@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookUser, MessageCircle, QrCode, UserPlus, UsersRound } from 'lucide-react-native';
+import { Megaphone, BookUser, MessageCircle, QrCode, UserPlus, UsersRound } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { fetchProfiles, isOnline, searchProfiles, seenText, type Profile } from '../../core/profiles';
@@ -55,7 +55,7 @@ export function Friends() {
           : tab === 'asks' ? <Asks />
           : tab === 'ideas' ? (ideas.data?.length ? ideas.data.map((x, i) => <View key={x.p.id}>{i > 0 && <Line inset={81} />}{row(x.p, x.why)}</View>) : <Empty q={ideas} icon={UserPlus} title="Aucune suggestion" text="Elles viennent de vos amis et de vos groupes en commun." />)
           : !all.length ? <>{contacts}{!inBook.length && <Empty q={friends} icon={UsersRound} title="Aucun ami pour le moment" text="Cherchez quelqu'un avec son @identifiant, ou scannez son QR code." action={{ label: 'Mon QR code', on: () => n.navigate('Qr') }} />}</>
-          : <><StoryRow /><Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} />{contacts}{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
+          : <><StoryRow /><Item icon={UsersRound} label="Nouveau groupe" on={() => n.navigate('NewChat', { group: true })} /><Item icon={Megaphone} label="Listes de diffusion" on={() => n.navigate('Lists')} />{contacts}{!!on.length && <><H t={`En ligne (${on.length})`} /><Rows list={on} row={(p) => row(p)} /></>}{!!off.length && <><H t={on.length ? 'Hors ligne' : `Mes amis (${off.length})`} /><Rows list={off} row={(p) => row(p)} /></>}</>}
       </ScrollView>
     </View>
   );
