@@ -18,7 +18,14 @@ const both = (code: string, vars: Record<string, unknown> = {}, l = 'en') => [fa
 test('langue : texte simple, espaces gardés', () => { assert.deepEqual(both("('Fermer')"), ['Fermer', 'Close']); assert.deepEqual(both("(' à ')"), [' à ', ' at ']); });
 test('langue : valeurs et pluriels', () => {
   const t = "(`${n} personne${n > 1 ? 's' : ''}`)"; assert.deepEqual(both(t, { n: 1 }), ['1 personne', '1 person']); assert.deepEqual(both(t, { n: 3 }), ['3 personnes', '3 people']);
-  assert.deepEqual(both("(`Appel ${v ? 'vidéo' : 'audio'} manqué`)", { v: true }), ['Appel vidéo manqué', 'Missed video call']);
+  assert.deepEqual(both("(`Appel vidéo manqué de ${n}`)", { n: 'Awa' }), ['Appel vidéo manqué de Awa', 'Missed video call from Awa']);
+  // Une valeur qui ressemble à un repère est rendue telle quelle
+  assert.equal(both("(`Ajouter ${n}`)", { n: '{0} [a|b]' })[1], 'Add {0} [a|b]');
+});
+test('langue : pluriels propres à chaque langue', () => {
+  const say = (l: string, n: number) => both("(`${n} personne${n > 1 ? 's' : ''}`)", { n }, l)[1];
+  assert.deepEqual([0, 1, 2].map((n) => say('pt', n)), ['0 pessoa', '1 pessoa', '2 pessoas']); assert.deepEqual([0, 1, 2].map((n) => say('es', n)), ['0 personas', '1 persona', '2 personas']);
+  assert.deepEqual([1, 2, 3, 10, 11, 103].map((n) => say('ar', n)), ['شخص واحد', 'شخصان', '3 أشخاص', '10 أشخاص', '11 شخصًا', '103 أشخاص']); assert.equal(say('id', 5), '5 orang'); assert.equal(say('sw', 5), 'watu 5');
 });
 test('langue : écran, attribut et texte entre deux balises', () => { const x = out('<A label="Fermer">\n  Annuler\n</A>'); assert.match(x, /label=\{__l \? __t\(\d+\) : "Fermer"\}/); assert.match(x, /\{__l \? __t\(\d+\) : "Annuler"\}/); });
 test('langue : ni les imports, ni les types, ni les clés, ni les pages, ni les textes inconnus', () => { const s = "import x from 'Fermer';\ntype T = 'Fermer';\nconst o = { 'Fermer': 1, k: 'texte jamais vu' };\nn.navigate('Contacts');\n<Stack.Screen name=\"Contacts\" />;"; assert.ok(!out(s).includes('__l')); });
