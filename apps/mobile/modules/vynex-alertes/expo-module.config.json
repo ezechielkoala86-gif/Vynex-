@@ -1,1 +1,1 @@
-{ "platforms": ["android"], "android": { "modules": ["expo.modules.vynexalertes.VynexAlertesModule"] } }
+{ "platforms": ["android"], "android": { "modules": ["expo.modules.vynexalertes.VynexAlertesModule", "expo.modules.vynexcoffre.VynexCoffreModule"] } }

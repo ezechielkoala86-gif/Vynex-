@@ -33,6 +33,8 @@ import androidx.core.content.pm.ShortcutInfoCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import androidx.core.graphics.drawable.IconCompat
 import com.facebook.react.ReactApplication
+import expo.modules.vynexcoffre.Appareil
+import expo.modules.vynexcoffre.Coffres
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -111,9 +113,11 @@ internal object Alerts {
           if (!visible) add(c, conv, JSONObject().put("id", data["tag"]).put("name", data["title"] ?: "Vynex").put("text", t(c, data["message"] ?: "Nouveau message")).put("cle", key ?: "").put("direct", false).put("reply", false), data["channelId"], false)
           info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 13_000) else null
           if (info == null || info.has("refus") || info.optBoolean("fini")) return
+          unseal(c, info)
           remember(c, info)
           if (!visible) add(c, conv, entry(c, info, data, key), data["channelId"], true)
         } else {
+          unseal(c, info)
           remember(c, info)
           if (!visible) add(c, conv, entry(c, info, data, key), data["channelId"], false)
         }
@@ -175,6 +179,27 @@ internal object Alerts {
     return s
   }
 
+  /** Message d'une discussion chiffrée : ouvert ici, sur le téléphone, avec la clé arrivée dans sa propre boîte fermée. Impossible à ouvrir : l'alerte dit seulement « Nouveau message ». */
+  private fun unseal(c: Context, info: JSONObject) {
+    val m = info.optJSONObject("message") ?: return
+    if (m.isNull("sealed")) return
+    val sealed = m.optString("sealed")
+    m.put("kind", "text").put("body", "")
+    try {
+      val box = Coffres.of(c) ?: return
+      val me = info.optString("me")
+      val conv = m.optString("conversation_id")
+      val l = info.optJSONArray("appareils") ?: JSONArray()
+      box.later(me, box.trust(me, List(l.length()) { i -> l.getJSONObject(i).let { Appareil(it.optString("id"), it.optString("user"), it.optString("box"), it.optString("sign")) } }))
+      info.optJSONObject("boite")?.let { box.take(me, conv, it.optString("kid"), it.optString("from"), it.optString("box")) }
+      val clear = box.open(me, conv, m.optString("id"), m.optString("sender_id"), "m", sealed).text ?: return
+      val o = JSONObject(clear)
+      m.put("kind", o.optString("k", "text")).put("body", o.optString("b"))
+    } catch (e: Exception) {
+      Log.w("VynexAlertes", "Message fermé", e)
+    }
+  }
+
   private fun entry(c: Context, info: JSONObject, data: Map<String, String>, key: String?): JSONObject {
     val m = info.optJSONObject("message") ?: JSONObject()
     val body = m.optString("body").take(500)
@@ -192,6 +217,7 @@ internal object Alerts {
     val text = if (!info.optBoolean("preview", true)) t(c, "Nouveau message") else listOf(what, body).filter { it.isNotBlank() }.joinToString(if (Langue.current(c) == "fr") " : " else ": ").ifBlank { t(c, "Nouveau message") }
     return JSONObject().put("id", m.optString("id", data["tag"] ?: "")).put("name", info.optString("name", data["title"] ?: "Vynex")).put("text", text).put("cle", key ?: "")
       .put("from", info.optString("from")).put("photo", photo(c, info)?.name ?: "").put("direct", info.optBoolean("direct")).put("title", if (info.isNull("title")) "" else info.optString("title")).put("reply", info.optBoolean("reply"))
+      .put("me", info.optString("me")).put("kid", if (info.isNull("cleEnCours")) "" else info.optString("cleEnCours")).put("ferme", !m.isNull("sealed"))
   }
 
   // ── Photo ──
@@ -374,14 +400,19 @@ internal object Alerts {
     val id = UUID.randomUUID().toString()
     val now = System.currentTimeMillis()
     var key = ""
+    var from: JSONObject? = null
     val l = history(c, conv) { list ->
-      key = list.lastOrNull { it.optString("cle").isNotEmpty() }?.optString("cle") ?: ""
+      from = list.lastOrNull { it.optString("cle").isNotEmpty() }
+      key = from?.optString("cle") ?: ""
       list.add(JSONObject().put("id", id).put("text", text).put("mine", true).put("at", now))
     }
     show(c, conv, l, "msg-muet", true)
     var ok = false
-    for (go in 0 until 2) {
-      val r = post(c, "alerte/repondre", JSONObject().put("cle", key).put("id", id).put("text", text), 4000)
+    // Discussion chiffrée : la réponse est fermée avant de quitter le téléphone. Sans la bonne clé, elle attend l'app, qui la fermera elle-même
+    val secret = from?.optBoolean("ferme") == true
+    val sealed = if (secret) shut(c, from!!, conv, id, text) else null
+    for (go in 0 until if (secret && sealed == null) 0 else 2) {
+      val r = post(c, "alerte/repondre", JSONObject().put("cle", key).put("id", id).apply { if (sealed != null) put("scelle", sealed) else put("text", text) }, 4000)
       if (r != null) { ok = !r.has("refus"); break }
       Thread.sleep(700)
     }
@@ -390,6 +421,15 @@ internal object Alerts {
     keep(c, JSONObject().put("id", id).put("conv", conv).put("text", text).put("at", now))
     SendJob.later(c, true)
     show(c, conv, history(c, conv) { list -> list.firstOrNull { it.optString("id") == id }?.put("text", "🕓 $text") }, "msg-muet", true)
+  }
+
+  private fun shut(c: Context, from: JSONObject, conv: String, id: String, text: String): String? = try {
+    val box = Coffres.of(c)
+    val me = from.optString("me")
+    val kid = from.optString("kid")
+    if (box == null || kid.isEmpty() || !box.has(me, kid)) null else box.seal(me, conv, kid, id, "m", JSONObject().put("k", "text").put("b", text).put("p", JSONObject()).toString())
+  } catch (e: Exception) {
+    null
   }
 
   @Synchronized

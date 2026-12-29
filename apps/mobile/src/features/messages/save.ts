@@ -10,7 +10,9 @@ import { toast, why } from '../../core/dialog';
 import { summaryFirst } from '../../core/mp4';
 import { calm, useNet } from '../../core/reseau';
 import type { Msg } from './data';
+import { coffre } from '../../core/coffre';
 import type { LocalFile } from './outbox';
+import { extOf } from './scellePlan';
 
 /** Fichiers envoyés depuis ce téléphone : affichés tels quels, sans les retélécharger ni montrer un cadre vide. « copies » : ceux déjà retrouvés sur le disque. */
 export const sentFiles = new Map<string, LocalFile>(), copies = new Map<string, string>();
@@ -22,7 +24,7 @@ const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)), over =
 
 /** Nom simple et unique : la galerie et les autres apps refusent certains caractères. */
 export function fileName(m: Pick<Msg, 'id' | 'kind' | 'created_at' | 'payload'>): string {
-  const ext = (m.payload.path?.split('.').pop() || 'bin').toLowerCase();
+  const ext = m.payload.fk ? extOf(m.payload.mime, m.payload.name) : (m.payload.path?.split('.').pop() || 'bin').toLowerCase();
   if (m.kind === 'video' || m.kind === 'image' || m.kind === 'gif') return `Vynex-${m.created_at.slice(0, 10)}-${m.id.slice(0, 6)}.${ext}`;
   return (m.payload.name || `document.${ext}`).replace(/[^\p{L}\p{N}._ -]/gu, '_').slice(-120);
 }
@@ -38,7 +40,7 @@ async function local(m: Msg, me: number): Promise<File> {
       task = new DownloadTask(url, part, { onProgress: (p) => { const all = p.totalBytes > 0 ? p.totalBytes : size, j = useSave.getState().job, pct = all ? Math.min(99, Math.floor((p.bytesWritten / all) * 100)) : 0; if (j && me === turn && pct !== j.pct) useSave.setState({ job: { ...j, pct } }); } });
       await task.downloadAsync(); if (me !== turn) throw over();
       if (!part.size) throw new Error('vide');
-      await part.move(new File(dir, name)); return new File(dir, name);
+      if (m.payload.fk) { try { await coffre!.openFile(part.uri, m.payload.fk, new File(dir, name).uri, ''); } finally { if (part.exists) part.delete(); } } else await part.move(new File(dir, name)); return new File(dir, name);
     } catch (e) {
       try { if (part.exists) part.delete(); } catch { /* rien */ }
       if (me !== turn) throw over();
@@ -46,6 +48,28 @@ async function local(m: Msg, me: number): Promise<File> {
       await wait(1500); if (me !== turn) throw over();
     } finally { task = null; }
   }
+}
+/* ── Discussions chiffrées : le fichier arrive fermé, et s'ouvre sur le téléphone ── */
+const opening = new Map<string, Promise<string>>(), SHORT = 'ephemere';
+/** Avancement, de 0 à 100, d'une photo ou d'une vidéo chiffrée qu'on est en train de recevoir. */
+export const useGet = create<Record<string, number>>()(() => ({}));
+/** Copie d'un fichier reçu, à part de l'original : elle peut partir ailleurs. */
+export async function copyOut(m: Msg): Promise<string> { const uri = await clearFile(m); if (Platform.OS === 'web') return uri; const to = new File(Paths.cache, 'vynex', `transfert-${Date.now()}-${m.id.slice(0, 6)}.${extOf(m.payload.mime, m.payload.name ?? m.payload.path)}`); await new File(uri).copy(to); return to.uri; }
+/** Fichier ouvert d'un message chiffré. Déjà sur le téléphone : rien n'est redemandé. Deux demandes en même temps n'en font qu'une. */
+export function clearFile(m: Pick<Msg, 'id' | 'kind' | 'created_at' | 'payload'> & { expires_at?: string | null }, urgent = true): Promise<string> {
+  const old = opening.get(m.id); if (old) return old; const p = fetchClear(m, urgent).finally(() => { opening.delete(m.id); useGet.setState((s) => { const { [m.id]: _, ...rest } = s; return rest; }, true); }); opening.set(m.id, p); return p;
+}
+async function fetchClear(m: Pick<Msg, 'id' | 'kind' | 'created_at' | 'payload'> & { expires_at?: string | null }, urgent: boolean): Promise<string> {
+  const { path, fk, mime, size = 0 } = m.payload; if (!path || (fk && !coffre)) throw new Error('Fichier indisponible.');
+  if (Platform.OS === 'web') return fk ? coffre!.openFile(await link('attachments', path), fk, '', mime ?? '') : link('attachments', path);
+  // Message temporaire : son fichier va dans un dossier vidé à chaque ouverture de l'app
+  const dir = m.expires_at ? new Directory(Paths.cache, 'vynex', SHORT, m.id) : new Directory(Paths.cache, 'vynex', m.id), to = new File(dir, fileName(m)); if (to.exists && to.size) return to.uri; if (!dir.exists) dir.create({ intermediates: true });
+  if (!urgent) await calm(); if (Paths.availableDiskSpace > 0 && Paths.availableDiskSpace < size * 2 + 2e7) throw new Error('Pas assez de place sur le téléphone. Libérez de l\'espace puis réessayez.');
+  const part = new File(dir, `${Date.now()}.part`);
+  try {
+    await new DownloadTask(await link('attachments', path), part, { onProgress: (p) => { const all = p.totalBytes > 0 ? p.totalBytes : size, pct = all ? Math.min(99, Math.floor((p.bytesWritten / all) * 100)) : 0; if (useGet.getState()[m.id] !== pct) useGet.setState({ [m.id]: pct }); } }).downloadAsync();
+    if (!part.size) throw new Error('vide'); if (fk) return await coffre!.openFile(part.uri, fk, to.uri, ''); await part.move(to); return new File(dir, fileName(m)).uri;
+  } finally { try { if (part.exists) part.delete(); } catch { /* rien */ } }
 }
 /** Enregistre dans la galerie, ou ouvre le menu de partage du téléphone. */
 export async function keepFile(m: Msg, goal: Job['goal']) {
@@ -76,7 +100,7 @@ export async function keepMine(m: Msg, uri: string): Promise<string | undefined>
   } catch { return undefined; }
 }
 /** Message supprimé : sa copie part aussi. */
-export function dropCopy(id: string) { sentFiles.delete(id); copies.delete(id); if (Platform.OS === 'web') return; try { const d = new Directory(Paths.cache, 'vynex', id), v = new File(Paths.cache, 'vynex', `${id}.m4a`); if (d.exists) d.delete(); if (v.exists) v.delete(); } catch { /* rien */ } }
+export function dropCopy(id: string) { sentFiles.delete(id); copies.delete(id); if (Platform.OS === 'web') return; try { const d = new Directory(Paths.cache, 'vynex', id), s = new Directory(Paths.cache, 'vynex', SHORT, id), v = new File(Paths.cache, 'vynex', `${id}.m4a`); if (d.exists) d.delete(); if (s.exists) s.delete(); if (v.exists) v.delete(); } catch { /* rien */ } }
 /* ── Vidéos reçues, préparées en Wi-Fi seulement : elles sont lourdes, et les données coûtent cher ── */
 let films: Msg[] = [], fetching = false, film: DownloadTask | null = null;
 export function readyFilms(l: Msg[]) { if (Platform.OS === 'web') return; films = l.filter((m) => m.kind === 'video' && m.payload.path && !m.payload.once && !m.deleted_at && !m.expires_at && (m.payload.size ?? 0) <= 30e6).slice(0, 4); void fetchFilms(); }
@@ -86,7 +110,7 @@ async function fetchFilms() {
     while (films.length && useNet.getState().free) {
       await calm(); const m = films.shift(); if (!m || savedCopy(m) || !useNet.getState().free) continue;
       const dir = new Directory(Paths.cache, 'vynex', m.id); if (!dir.exists) dir.create({ intermediates: true }); const part = new File(dir, 'avance.part'), to = new File(dir, fileName(m)); if (part.exists) part.delete();
-      try { film = new DownloadTask(await link('attachments', m.payload.path!), part, {}); await film.downloadAsync(); if (part.exists && part.size && !to.exists) await part.move(to); } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } } finally { film = null; }
+      try { film = new DownloadTask(await link('attachments', m.payload.path!), part, {}); await film.downloadAsync(); if (part.exists && part.size && !to.exists) { if (m.payload.fk) { await coffre!.openFile(part.uri, m.payload.fk, to.uri, ''); part.delete(); } else await part.move(to); } } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } } finally { film = null; }
     }
   } catch { films = []; } finally { fetching = false; }
 }
@@ -100,6 +124,7 @@ export async function tidyFiles(waiting: string[]) {
   if (Platform.OS === 'web') return; const breath = () => new Promise<void>((r) => setTimeout(r, 30)), old = Date.now() - 864e5, kept = (name: string) => waiting.some((u) => u.includes(`/${name}`));
   // Vidéos déjà regardées : 200 Mo au plus, au lieu d'un gigaoctet d'origine
   if (!(await AsyncStorage.getItem('vynex.films').catch(() => '1'))) await setVideoCacheSizeAsync(2e8).then(() => AsyncStorage.setItem('vynex.films', '1')).catch(() => {});
+  try { const s = new Directory(Paths.cache, 'vynex', SHORT); if (s.exists) s.delete(); } catch { /* rien */ }
   try {
     for (const name of ['ImagePicker', 'ImageManipulator', 'DocumentPicker', 'Audio']) {
       const d = new Directory(Paths.cache, name); if (!d.exists) continue;

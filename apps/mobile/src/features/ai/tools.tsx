@@ -2,12 +2,13 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setStringAsync } from 'expo-clipboard';
 import { Languages, Sparkles, SpellCheck, type IconType } from '../../core/icones';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
+import { File } from 'expo-file-system';
+import { ActivityIndicator, Platform, Pressable, ScrollView, View } from 'react-native';
 import { api } from '../../core/api';
 import { confirm, sheet, toast, why } from '../../core/dialog';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Button, Card, Field, Txt } from '../../core/ui';
-import { ask1, LANGS, listOf, PROMPTS, VERS } from './api';
+import { ask1, LANGS, listOf, PROMPTS, transcribeAudio, VERS } from './api';
 
 function Result({ run, use, close }: { run: () => Promise<string>; use?: (t: string) => void; close: () => void }) {
   const [t, setT] = useState(''), [e, setE] = useState(''), c = useTheme();
@@ -67,4 +68,6 @@ export const helpWrite = (t: string, use: (x: string) => void, context: () => st
   sheet({ title: 'Vynex AI', text: t ? 'Votre brouillon est envoyé à l\'IA seulement si vous choisissez une action.' : 'Rien n\'est envoyé tant que vous ne choisissez pas une action.', actions: t ? [
     { label: 'Corriger les fautes', on: () => showAi('Correction', () => ask1(PROMPTS.fix(t)), use) }, { label: 'Reformuler', on: () => showAi('Reformulation', () => ask1(PROMPTS.rewrite(t)), use) }, tone('Plus poli', 'plus poli et chaleureux'), tone('Plus professionnel', 'professionnel et clair'), tone('Plus court', 'beaucoup plus court'), ...(usePrefs.getState().translate ? [{ label: 'Traduire', on: () => translate(t, use) }] : []), reply] : [idea, reply] }); };
 export const withChat = (title: string, prompt: (t: string) => string, context: () => string, use?: (t: string) => void) => confirm('Envoyer cette discussion à l\'IA ?', 'Les messages récents affichés, dont ceux des autres, seront envoyés à OpenAI pour cette demande seulement.', 'Envoyer à l\'IA', () => { const t = context(); if (!t) return toast('Cette discussion est vide.'); showAi(title, () => ask1(prompt(t)), use); }, false);
-export const transcribe = (path: string) => showAi('Transcription', async () => (await api<{ text: string }>('POST', '/ai/transcribe', { path }, 70_000)).text || 'Aucune parole reconnue.');
+/** « open » : vocal d'une discussion chiffrée. Le serveur ne peut pas l'ouvrir : le téléphone envoie le son lui-même, à la demande de la personne. */
+export const transcribe = (path: string, open?: () => Promise<string>) => showAi('Transcription', async () => (open ? await transcribeAudio(await base64Of(await open())) : (await api<{ text: string }>('POST', '/ai/transcribe', { path }, 70_000)).text) || 'Aucune parole reconnue.');
+const base64Of = async (uri: string) => { if (Platform.OS !== 'web') return new File(uri).base64(); const b = new Uint8Array(await (await fetch(uri)).arrayBuffer()); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };

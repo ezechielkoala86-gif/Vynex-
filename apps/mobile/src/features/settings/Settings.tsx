@@ -34,6 +34,8 @@ import { retryNatural } from '../ai/natural';
 import { LiveVoices, VoiceList } from '../ai/VoiceList';
 import { phoneVoices, quiet, sample, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
+import { openAll } from '../messages/scelle';
+import { SealSettings } from '../messages/Secret';
 import { authMessage, phoneE164, phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
 import { sizeText } from '../messages/data';
@@ -42,9 +44,9 @@ import { PersonRow, useFriends } from '../people/Picker';
 import { Choice } from '../profile/ProfileSetup';
 import { canLock, unlock, useLock } from './lock';
 
-export const PAGES: Record<string, string> = { langue: 'Langue', compte: 'Mon compte', securite: 'Sécurité', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', integrations: 'Intégrations', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
+export const PAGES: Record<string, string> = { langue: 'Langue', compte: 'Mon compte', securite: 'Sécurité', chiffrement: 'Chiffrement de bout en bout', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', integrations: 'Intégrations', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
 export function Settings({ navigation: n, route: { params: { page } } }: S<'Settings'>) {
-  const P = ({ langue: Lang, compte: Account, securite: Security, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, integrations: Links, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
+  const P = ({ langue: Lang, compte: Account, securite: Security, chiffrement: SealSettings, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, integrations: Links, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
   return <Screen title={PAGES[page] ?? ''} onBack={() => n.goBack()} scroll><P /></Screen>;
 }
 const Models = () => <ModelList />;
@@ -65,7 +67,7 @@ const TABLES = ['profiles', 'user_settings', 'privacy_settings', 'friendships', 
 async function exportAll(me: string) {
   const out: Record<string, unknown> = { exporte_le: new Date().toISOString() };
   for (const t of TABLES) out[t] = ok(await supabase.from(t).select('*').limit(5000));
-  const messages: unknown[] = []; for (let i = 0; i < 50_000; i += 1000) { const d = ok(await supabase.from('messages').select('*').eq('sender_id', me).order('created_at').range(i, i + 999)); messages.push(...d); if (d.length < 1000) break; }
+  const messages: unknown[] = []; for (let i = 0; i < 50_000; i += 1000) { const d = ok(await supabase.from('messages').select('*').eq('sender_id', me).order('created_at').range(i, i + 999)); messages.push(...await openAll(me, d as never)); if (d.length < 1000) break; }
   const f = new File(Paths.cache, 'mes-donnees-vynex.json'); if (f.exists) f.delete(); f.create(); f.write(JSON.stringify({ ...out, messages }, null, 2)); await Sharing.shareAsync(f.uri, { mimeType: 'application/json' });
 }
 function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut), mot = 'SUPPRIMER'; return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== mot} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: CONFIRMER }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
@@ -107,8 +109,9 @@ function Security() {
   const { on, after, set } = useLock(), n = useNav(), mfa = useMfa();
   const flip = (x: boolean) => attempt(async () => { if (x && !(await canLock())) return toast('Ajoutez d\'abord une empreinte ou un code dans les réglages du téléphone.'); if (await unlock()) set({ on: x }); });
   return <><Card><Toggle label="Verrouiller Vynex" sub="Empreinte, visage ou code du téléphone à l'ouverture" value={on} on={(x) => void flip(x)} /></Card>{on && <Choice label="Verrouillage automatique" value={String(after)} onChange={(x) => set({ after: Number(x) })} options={[['0', 'Tout de suite'], ['1', 'Après 1 min'], ['5', 'Après 5 min'], ['30', 'Après 30 min']]} />}
+    <Card><Item label="Chiffrement de bout en bout" sub="Ce qui est protégé, et votre code de récupération" on={() => n.push('Settings', { page: 'chiffrement' })} /></Card>
     <Card><Item label="Double authentification" sub={mfa.data === undefined ? undefined : mfa.data ? 'Activée' : 'Désactivée'} on={() => n.push('Settings', { page: 'double' })} /><Line inset={14} /><Item label="Appareils connectés" sub="Voir et fermer les sessions" on={() => n.push('Settings', { page: 'appareils' })} /><Line inset={14} /><Item label="Historique des connexions" on={() => n.push('Settings', { page: 'connexions' })} /></Card>
-    <Txt dim style={{ fontSize: 14 }}>Les échanges avec Vynex passent par une connexion sécurisée. Les messages ne sont pas chiffrés de bout en bout : le responsable du serveur pourrait techniquement y accéder.</Txt></>;
+    <Txt dim style={{ fontSize: 14 }}>Les échanges avec Vynex passent par une connexion sécurisée. En plus, une discussion peut être chiffrée de bout en bout : seuls ses membres peuvent alors la lire.</Txt></>;
 }
 type Factor = { id: string } | null;
 const useMfa = () => useQuery(mfaQ());
@@ -184,8 +187,8 @@ function Links() {
 /* ── Stockage et données ── */
 function Data() {
   const p = usePrefs(), { me } = useCalls(), q = useQuery(usageQ(me));
-  const clear = () => attempt(async () => { forgetFiles(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); }, 'Fichiers temporaires effacés');
-  return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents']] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
+  const clear = () => attempt(async () => { forgetFiles(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); client.removeQueries({ queryKey: ['clair'] }); }, 'Fichiers temporaires effacés');
+  return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents'], ...(q.data.shut ? [['shut', 'Dans les discussions chiffrées'] as const] : [])] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
     <Card><Item label="Effacer les fichiers temporaires" sub="Photos et copies gardées sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Les vocaux aussi. Les vidéos, en Wi-Fi seulement" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
 }
 /* ── Aide ── */
@@ -207,4 +210,4 @@ export const sessionsQ = () => queryOptions({ queryKey: ['sessions'], staleTime:
 export const loginsQ = () => queryOptions({ queryKey: ['logins'], staleTime: 0, queryFn: async () => ok(await supabase.from('logins').select('session_id, device, created_at').order('created_at', { ascending: false }).limit(50)) as { session_id: string; device: string; created_at: string }[] });
 export const voicesQ = () => queryOptions({ queryKey: ['voices'], staleTime: Infinity, queryFn: phoneVoices });
 export const permsQ = () => queryOptions({ queryKey: ['perms'], staleTime: 0, queryFn: () => Promise.all(ASKS.map(async (x) => (await x[2]().catch(() => ({ granted: false }))).granted)) });
-export const usageQ = (me: string) => queryOptions({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file') }; } });
+export const usageQ = (me: string) => queryOptions({ queryKey: ['usage'], queryFn: async () => { const d = ok(await supabase.from('messages').select('kind, payload').eq('sender_id', me).in('kind', ['image', 'video', 'voice', 'file']).is('deleted_at', null).limit(5000)) as { kind: string; payload: { size?: number } }[], s = (k: string) => d.filter((x) => x.kind === k).reduce((a, x) => a + (x.payload.size ?? 0), 0); const shut = ok(await supabase.from('messages').select('attachments!inner(size)').eq('sender_id', me).not('sealed', 'is', null).is('deleted_at', null).limit(5000)) as unknown as { attachments: { size: number }[] }[]; return { image: s('image'), video: s('video'), voice: s('voice'), file: s('file'), shut: shut.flatMap((x) => x.attachments).reduce((a, x) => a + (x.size ?? 0), 0) }; } });

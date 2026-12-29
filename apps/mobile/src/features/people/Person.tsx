@@ -14,6 +14,7 @@ import { Button, Card, Empty, Head, Item, Screen, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
 import { Avatar, PlusMark } from '../calls/ui';
 import { Shared } from '../messages/ConvInfo';
+import { SealItem } from '../messages/Secret';
 import { openDirect, useInbox } from '../messages/data';
 import { addFriend, answer, block, cancelAsk, report, unfriend } from './actions';
 import { Zoom } from './PhotoView';
@@ -37,6 +38,7 @@ export function Person({ route: { params: { id } } }: S<'Person'>) {
         {got ? <View style={{ flexDirection: 'row', gap: 10 }}><Button label="Accepter en ami" style={{ flex: 1 }} onPress={() => void answer(id, true)} /><Button label="Refuser" kind="soft" onPress={() => void answer(id, false)} /></View> : sent ? <Button label="Annuler ma demande d'ami" kind="soft" onPress={() => void cancelAsk(id)} /> : !p.is_friend && <Button label="Ajouter en ami" icon={<UserPlus size={20} color={c.onMain} />} onPress={() => void addFriend(id)} />}</>}
       {!!p.bio && <><Head>Biographie</Head><Card style={{ padding: 16 }}><Txt>{p.bio}</Txt></Card></>}
       {!!p.phone && <><Head>Téléphone vérifié</Head><Card style={{ padding: 16 }}><Txt>{phonePretty(p.phone)}</Txt></Card></>}
+      {direct && id !== me && <Card><SealItem id={direct} /></Card>}
       {direct && <Shared id={direct} />}
       {!!groups?.length && id !== me && <><Head>Groupes en commun</Head><Card>{groups.map((g) => <Item key={g.conversations.id} label={g.conversations.title} on={() => n.navigate('Chat', { id: g.conversations.id })} />)}</Card></>}
       {id !== me && <Card>{p.is_friend && <Item icon={UserMinus} label="Retirer de mes amis" danger on={() => unfriend(id, p.name)} />}<Item icon={Flag} label="Signaler" danger on={() => report('user', id)} /><Item icon={Ban} label="Bloquer" danger on={() => block(me, id, p.name, () => n.popToTop())} /></Card>}

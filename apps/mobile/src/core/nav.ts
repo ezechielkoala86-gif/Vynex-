@@ -3,7 +3,7 @@ import type { NativeStackNavigationProp, NativeStackScreenProps } from '@react-n
 import { create } from 'zustand';
 
 export type Routes = {
-  Home: undefined; Contacts: { tab?: 'friends' | 'asks' | 'ideas' } | undefined; Me: undefined; Channel: { id: string }; ChannelNew: undefined; Support: undefined; Chat: { id: string; draft?: string }; ConvInfo: { id: string }; NewChat: { group?: boolean } | undefined; Person: { id: string }; Requests: undefined; Qr: undefined; Notices: undefined;
+  Home: undefined; Contacts: { tab?: 'friends' | 'asks' | 'ideas' } | undefined; Me: undefined; Channel: { id: string }; ChannelNew: undefined; Support: undefined; Chat: { id: string; draft?: string }; ConvInfo: { id: string }; Secret: { id: string }; NewChat: { group?: boolean } | undefined; Person: { id: string }; Requests: undefined; Qr: undefined; Notices: undefined;
   NewCall: undefined; Stories: undefined; Search: undefined; Salon: { id: string; name: string; community: string }; AiVoice: undefined; StoryNew: undefined; StoryView: { user: string }; Community: { id: string }; CommunityNew: undefined; CommunityManage: { id: string };
   Settings: { page: string }; EditProfile: undefined; Plans: undefined; Admin: undefined; Forward: { ids: string[]; from: string }; Lists: undefined; BroadcastList: { id: string }; Legal: { page: 'confidentialite' | 'conditions' | 'enfants' | 'suppression' };
 };

@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
-import { ArrowLeft, BellOff, BellRing, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Phone, PhoneMissed, Pin, Video, Languages } from '../../core/icones';
+import { ArrowLeft, BellOff, BellRing, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Lock, Phone, PhoneMissed, Pin, Video, Languages } from '../../core/icones';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { AppState, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -9,7 +9,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { alertes } from '../../core/alertes';
 import { client, reload, rpc, usePicture, usePeople, usePulse } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
-import type { S } from '../../core/nav';
+import { useNav, type S } from '../../core/nav';
 import { NetLine } from '../../core/NetLine';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
@@ -30,12 +30,14 @@ import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useMessages, useRow, quickMsg, type Conv, type Msg } from './data';
 import { asMsg, retry, useOutbox, useUp, type Out } from './outbox';
 import { readAll } from './direct';
-import { keepFile, readyFilms } from './save';
+import { clearFile, keepFile, readyFilms } from './save';
 import { LivePlace } from './live';
 import { Once } from './once';
 import { Clip, ContactCard, Doc, openView, Photo, Place, Poll, Voice } from './parts';
+import { ChangeLine, SealLine } from './Secret';
+import { shutMsg, useSealed, withKey } from './scelle';
 import { STICKERS } from './stickers';
-import { hush, readyVoices } from './voice';
+import { hush, readyVoices, voiceFile } from './voice';
 import { callText } from '../calls/mots';
 
 /** Discussion ouverte : pas de notification pour elle. */
@@ -54,7 +56,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const title = titleOf(v, me, people), role = v?.members.find((m) => m.user_id === me)?.role, admin = role === 'owner' || role === 'admin', perms = usePerms(v?.channel?.canal ? undefined : v?.channel?.community_id, me);
   // Canal : ses responsables publient, ses abonnés lisent et réagissent
   const canal = !!v?.channel?.canal, chan = useChan(canal ? v!.channel!.community_id : undefined);
-  const lang = useAutoLang(id), top = server[0]; useAutoTranslate(lang, server, me);
+  const sealed = useSealed(id), lang = useAutoLang(id), top = server[0]; useAutoTranslate(lang, server, me);
   const [reply, setReply] = useState<Msg | null>(null), [edit, setEdit] = useState<Msg | null>(null), [find, setFind] = useState<string | null>(null), list = useRef<FlatList>(null);
   // Tenus à part : ils changent souvent, et ne doivent redessiner ni la liste ni le champ
   const [typing] = useState(() => newFlag<string[]>([])), [far] = useState(() => newFlag(false));
@@ -66,7 +68,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   // Un message arrivé : la personne n'est plus en train de l'écrire
   const newest = server[0]?.id; useEffect(() => { if (!newest) return; const m = server[0]; if (m.sender_id !== me && !m.message_receipts.some((r) => r.user_id === me && r.read_at)) seen(); const u = server[0]?.sender_id ?? ''; if (writers.current.has(u)) { clearTimeout(writers.current.get(u)); writers.current.delete(u); typing.setState([...writers.current.keys()], true); } }, [newest, seen]);
   // Les vocaux se préparent sur une bonne connexion, les vidéos en Wi-Fi seulement : tout part dès qu'on touche
-  useEffect(() => { const { autoPhotos, saver } = usePrefs.getState(); if (!newest || !autoPhotos || saver) return; const t = setTimeout(() => { void readyVoices(server.filter((m) => m.kind === 'voice' && m.payload.path && !m.deleted_at).slice(0, 8).map((m) => ({ id: m.id, path: m.payload.path! }))); readyFilms(server); }, 900); return () => clearTimeout(t); }, [newest]);
+  useEffect(() => { const { autoPhotos, saver } = usePrefs.getState(); if (!newest || !autoPhotos || saver) return; const t = setTimeout(() => { void readyVoices(server.filter((m) => m.kind === 'voice' && m.payload.path && !m.deleted_at).slice(0, 8).map((m) => ({ id: m.id, path: m.payload.path!, fk: m.payload.fk }))); readyFilms(server); }, 900); return () => clearTimeout(t); }, [newest]);
 
   /* « Écrit… » sur un canal privé réservé aux membres */
   const ch = useRef<ReturnType<typeof supabase.channel> | null>(null), last = useRef(0), writers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
@@ -79,9 +81,11 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
 
   const send: Send = (kind, body, payload, file, wait) => { const x = useOutbox.getState().add({ me, conv: id, kind, body, payload, file, reply: reply?.id, ttl: v?.ttl_seconds, ...(wait && { wait }) }); if (reply) setReply(null); list.current?.scrollToOffset({ offset: 0, animated: true }); return x; };
   const refresh = () => client.invalidateQueries({ queryKey: ['msgs', id] });
-  const context = () => server.filter((m) => !m.deleted_at && m.kind === 'text').slice(0, 60).reverse().map((m) => `${m.sender_id === me ? 'Moi' : people?.get(m.sender_id ?? '')?.name ?? 'Quelqu\'un'} : ${m.body}`).join('\n').slice(-14000);
+  const context = () => server.filter((m) => !m.deleted_at && m.kind === 'text' && !m.locked).slice(0, 60).reverse().map((m) => `${m.sender_id === me ? 'Moi' : people?.get(m.sender_id ?? '')?.name ?? 'Quelqu\'un'} : ${m.body}`).join('\n').slice(-14000);
   const react = (m: Msg, emoji: string) => { const old = m.message_reactions.find((r) => r.user_id === me)?.emoji, rest = m.message_reactions.filter((r) => r.user_id !== me), off = old === emoji; return attempt(() => quickMsg(m, { message_reactions: off ? rest : [...rest, { user_id: me, emoji }] }, async () => { const t = supabase.from('message_reactions'), r = off ? await t.delete().eq('message_id', m.id).eq('user_id', me) : old ? await t.update({ emoji }).eq('message_id', m.id).eq('user_id', me) : await t.insert({ message_id: m.id, user_id: me, emoji }); if (r.error) throw r.error; })); };
 
+  /** Discussion chiffrée : la modération ne peut rien ouvrir. La personne joint elle-même ce qu'elle a lu : ce message et, au plus, les quatre précédents du même auteur. */
+  const readBefore = (m: Msg) => Object.fromEntries(server.slice(server.findIndex((x) => x.id === m.id)).filter((x) => x.sender_id === m.sender_id && !x.deleted_at).slice(0, 5).map((x) => [x.id, { kind: x.kind, body: x.body.slice(0, 2000), ...(x.payload.name && { name: x.payload.name }) }]));
   const menu = (m: Shown) => {
     if (m.out) return sheet({ title: m.out.failed ? 'Message non envoyé' : 'En attente d\'envoi', text: m.out.failed ?? 'Il partira dès que la connexion reviendra.', actions: [{ label: 'Réessayer maintenant', on: () => retry(m.id) }, { label: 'Supprimer', danger: true, on: () => useOutbox.getState().drop(m.id) }] });
     if (m.deleted_at) return;
@@ -89,13 +93,13 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
     sheet({
       body: (close) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>{['👍', '❤️', '😂', '😮', '😢', '🙏'].map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`Réagir ${e}`} onPress={() => { close(); void react(m, e); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: m.message_reactions.some((r) => r.user_id === me && r.emoji === e) ? c.fill : c.bg2 }}><Txt style={{ fontSize: 25, lineHeight: 33 }}>{e}</Txt></Pressable>)}</View>,
       actions: [
-        ...(canWrite ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
+        ...(canWrite && !m.locked ? [{ label: 'Répondre', on: () => setReply(m) }] : []), ...(m.kind === 'text' && !m.locked ? [{ label: 'Copier', on: () => { void setStringAsync(m.body); toast('Copié'); } }] : []),
         ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path && !m.payload.once ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
-        ...(m.kind !== 'poll' && !m.payload.once ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
-        ...(!mine && m.kind === 'text' && usePrefs.getState().ai && usePrefs.getState().translate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
+        ...(m.kind !== 'poll' && !m.payload.once && !m.locked ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh && !m.locked ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
+        ...(!mine && m.kind === 'text' && !m.locked && usePrefs.getState().ai && usePrefs.getState().translate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!, m.payload.fk ? () => voiceFile(m.id, m.payload.path!, m.payload.fk) : undefined), false) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
-        ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id, m.kind === 'image' && m.payload.path && !m.payload.once ? () => proofOf('attachments', m.payload.path!) : undefined) }] : []),
+        ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id, m.kind === 'image' && m.payload.path && !m.payload.once ? () => proofOf('attachments', m.payload.path!, m.payload.fk ? () => clearFile(m) : undefined) : undefined, m.e2e ? () => readBefore(m) : undefined) }] : []),
         ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => attempt(() => quickMsg(m, { deleted_at: new Date().toISOString() }, () => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id })))) }] : []),
       ],
     });
@@ -116,7 +120,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const lines = useLines(data, all, people, me, canal, v?.type === 'group' || (v?.type === 'channel' && !canal), title);
   // Les actions passent par ici : toujours à jour, sans que les lignes ni le champ aient à changer
   const hand = useRef<Hand>(null!); hand.current = { menu, react: (m, e) => void react(m, e), call: calling, more: () => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }, info: () => (other ? n.navigate('Person', { id: other }) : canal ? n.navigate('Channel', { id: v!.channel!.community_id }) : v?.type === 'channel' ? n.navigate('Community', { id: v.channel!.community_id }) : n.navigate('ConvInfo', { id })), options: more, back: () => n.goBack(), send, onType: () => void onType(), context,
-    saveEdit: (t) => attempt(() => quickMsg(edit!, { body: t, edited_at: new Date().toISOString() }, () => rpc('edit_message', { m: edit!.id, p_body: t }))).then((good) => { if (good) setEdit(null); return good; }) };
+    saveEdit: (t) => attempt(() => quickMsg(edit!, { body: t, edited_at: new Date().toISOString() }, () => (edit!.e2e ? withKey(me, id, async (kid) => rpc('edit_sealed', { m: edit!.id, p_sealed: await shutMsg(me, id, kid, edit!.id, { k: 'text', b: t, p: edit!.payload as Record<string, unknown> }) })) : rpc('edit_message', { m: edit!.id, p_body: t })))).then((good) => { if (good) setEdit(null); return good; }) };
   const box = useMemo(() => ({ send: ((...a) => hand.current.send(...a)) as Send, onType: () => hand.current.onType(), context: () => hand.current.context(), saveEdit: (t: string) => hand.current.saveEdit(t), clearReply: () => setReply(null), clearEdit: () => setEdit(null) }), []);
   if (!v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
   return (
@@ -124,11 +128,12 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
         <Top id={id} v={v} p={p} title={title} canal={canal} chan={chan} count={conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length} people={people} typing={typing} hand={hand} />
         <NetLine />
+        {!!v.members.length && v.type !== 'channel' && <ChangeLine id={id} ids={v.members.map((m) => m.user_id)} people={people} />}
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
-        {pinned && find === null && <Pressable accessibilityRole="button" accessibilityLabel="Message épinglé" onPress={() => { const i = all.findIndex((m) => m.id === pinned.id); if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5 }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 44, backgroundColor: c.bg2 }}><Pin size={16} color={c.main} /><Txt n={1} style={{ flex: 1, fontSize: 14 }}>{preview(pinned.kind, pinned.body)}</Txt></Pressable>}
+        {pinned && find === null && <Pressable accessibilityRole="button" accessibilityLabel="Message épinglé" onPress={() => { const i = all.findIndex((m) => m.id === pinned.id); if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5 }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 44, backgroundColor: c.bg2 }}><Pin size={16} color={c.main} /><Txt n={1} style={{ flex: 1, fontSize: 14 }}>{preview(pinned.kind, pinned.locked ? null : pinned.body)}</Txt></Pressable>}
         <View style={{ flex: 1, backgroundColor: c.wall }}>
           {c.motif && <Motif dark={c.isDark} />}
-          {msgs.isPending && !all.length ? <View style={{ flex: 1, justifyContent: 'center' }}><Calm /></View> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? <Feed lines={lines} list={list} hand={hand} me={me} canal={canal} lang={lang} far={far} />
+          {msgs.isPending && !all.length ? <View style={{ flex: 1, justifyContent: 'center' }}><Calm /></View> : msgs.isError && !all.length ? <Empty q={msgs} title="" /> : data.length ? <Feed lines={lines} list={list} hand={hand} me={me} canal={canal} lang={lang} far={far} seal={sealed && !found && !msgs.hasNextPage ? id : undefined} />
             : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : canal ? (canWrite ? 'Publiez votre premier message' : 'Aucune publication pour le moment') : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : canal ? 'Texte, photos, vidéos, vocaux, documents et sondages.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           <Down far={far} list={list} />
         </View>
@@ -151,10 +156,10 @@ const Top = memo(function Top({ id, v, p, title, canal, chan, count, people, typ
 });
 const GAP = { padding: 12, gap: 3 }, idOf = (x: Line) => x.m.id;
 /** Les messages. Redessinée seulement si une ligne change, et alors seulement cette ligne. */
-const Feed = memo(function Feed({ lines, list, hand, me, canal, lang, far }: { lines: Line[]; list: RefObject<FlatList | null>; hand: RefObject<Hand>; me: string; canal: boolean; lang?: string; far: Flag<boolean> }) {
+const Feed = memo(function Feed({ lines, list, hand, me, canal, lang, far, seal }: { lines: Line[]; list: RefObject<FlatList | null>; hand: RefObject<Hand>; me: string; canal: boolean; lang?: string; far: Flag<boolean>; seal?: string }) {
   const draw = useCallback(({ item }: { item: Line }) => <Line_ x={item} hand={hand} me={me} canal={canal} lang={lang} />, [me, canal, lang]), more = useCallback(() => hand.current.more(), []);
   const scroll = useCallback((e: NativeSyntheticEvent<NativeScrollEvent>) => { const x = e.nativeEvent.contentOffset.y > 500; if (x !== far.getState()) far.setState(x, true); }, []), miss = useCallback((i: { averageItemLength: number; index: number }) => list.current?.scrollToOffset({ offset: i.averageItemLength * i.index }), []);
-  return <FlatList ref={list} inverted data={lines} keyExtractor={idOf} contentContainerStyle={GAP} keyboardShouldPersistTaps="handled" onEndReachedThreshold={2} onEndReached={more} onScroll={scroll} scrollEventThrottle={120} onScrollToIndexFailed={miss} renderItem={draw} initialNumToRender={13} maxToRenderPerBatch={8} windowSize={7} />;
+  return <FlatList ref={list} inverted data={lines} keyExtractor={idOf} contentContainerStyle={GAP} keyboardShouldPersistTaps="handled" onEndReachedThreshold={2} onEndReached={more} onScroll={scroll} scrollEventThrottle={120} onScrollToIndexFailed={miss} renderItem={draw} initialNumToRender={13} maxToRenderPerBatch={8} windowSize={7} ListFooterComponent={seal ? <SealLine id={seal} /> : undefined} />;
 });
 function Down({ far, list }: { far: Flag<boolean>; list: RefObject<FlatList | null> }) {
   const c = useTheme(); return far() ? <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View> : null;
@@ -211,6 +216,11 @@ function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: bool
     <View><Txt bold style={{ fontSize: 15 }}>{t}</Txt><Txt dim style={{ fontSize: 13 }}>{`${hour(m.created_at)}, ${mine ? 'appuyez pour réessayer' : 'appuyez pour rappeler'}`}</Txt></View>
   </Pressable>;
 }
+/** Message d'une discussion chiffrée que ce téléphone ne peut pas ouvrir. On dit pourquoi, et quoi faire. */
+function Closed({ why, fg }: { why: string; fg: string }) {
+  const n = useNav(), wrong = why === 'faux', old = why === 'version';
+  return <Pressable accessibilityRole="button" disabled={wrong || old} onPress={() => n.navigate('Settings', { page: 'chiffrement' })} style={{ flexDirection: 'row', gap: 9, maxWidth: 250 }}><Lock size={17} color={fg} style={{ marginTop: 3 }} /><Txt style={{ color: fg, opacity: 0.85, flexShrink: 1 }}>{wrong ? 'Message non vérifié : il a été modifié en route, ou ne vient pas de cette personne.' : old ? 'Installez la dernière version de Vynex pour lire ce message.' : 'Message chiffré, illisible sur ce téléphone. Touchez pour entrer votre code de récupération.'}</Txt></Pressable>;
+}
 function Bubble({ canal, lang, m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { canal?: boolean; lang?: string; face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
   const auto = useTranslated(m, me, lang), up = useUp((s) => s[m.id]), once = !!m.payload.once, canTranslate = useTranslate(), c = useTheme(), mine = !canal && m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at && !once, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = canal ? counted(m, me) : Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
@@ -225,8 +235,8 @@ function Bubble({ canal, lang, m, me, name, quote, quoteName, onCall, onMenu, on
       {!!name && <Txt bold style={{ fontSize: 13, color: c.main, marginLeft: 12, marginBottom: 2 }}>{name}</Txt>}
       <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 18, borderBottomRightRadius: mine && tail ? 5 : 18, borderBottomLeftRadius: !mine && tail ? 5 : 18, paddingHorizontal: big ? 0 : media ? 3 : 12, paddingVertical: big ? 0 : media ? 3 : 8, backgroundColor: big ? 'transparent' : mine ? c.bub : c.field, opacity: m.out && !m.out.failed && !media ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
-        {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
-        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? (STICKERS[m.payload.st ?? ''] ? <Image source={STICKERS[m.payload.st!][1]} accessibilityLabel={`Autocollant ${m.body}`} fadeDuration={0} style={{ width: 168, height: 168 }} /> : <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt>) : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={m.out?.wait ? '' : uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
+        {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.locked ? null : quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
+        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : m.locked ? <Closed why={m.locked} fg={fg} /> : big ? (STICKERS[m.payload.st ?? ''] ? <Image source={STICKERS[m.payload.st!][1]} accessibilityLabel={`Autocollant ${m.body}`} fadeDuration={0} style={{ width: 168, height: 168 }} /> : <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt>) : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={m.out?.wait ? '' : uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         {!!auto && auto !== m.body && <View style={{ marginTop: 6, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }}><Txt style={{ color: fg }}>{auto}</Txt><Txt style={{ color: c.main, fontSize: 12, marginTop: 2 }}>{`Traduit en ${lang}`}</Txt></View>}
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
