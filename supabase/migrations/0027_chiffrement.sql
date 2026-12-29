@@ -108,16 +108,17 @@ begin
     from public.conversations v cross join lateral (select v.e2e_at is not null or vx.e2e_ready(v.id) as ok) r cross join lateral (select vx.e2e_current(v.id) as id) k
     where v.id = any (p) and v.type in ('direct', 'group') and vx.is_member(v.id)), '[]'::jsonb));
 end $$;
-/* Nouvelle clé, avec sa boîte pour chaque appareil. Rend la clé à utiliser : celle d'un autre membre s'il vient de la faire. */
-create function public.e2e_key(c uuid, p_key uuid, p_boxes jsonb, p_start boolean default false) returns uuid language plpgsql security definer set search_path = '' as $$
+/* Nouvelle clé, avec sa boîte pour chaque appareil. Rend la clé à utiliser : celle d'un autre membre s'il vient de la faire. « p_not » : celle en service, que ce téléphone n'a pas ou ne veut plus. */
+create function public.e2e_key(c uuid, p_key uuid, p_boxes jsonb, p_start boolean default false, p_not uuid default null) returns uuid language plpgsql security definer set search_path = '' as $$
 declare me uuid := vx.require_active(); d uuid := vx.e2e_mine(); v public.conversations; k uuid;
 begin
   if d is null or not vx.is_member(c, me) then raise exception 'permission refusée' using errcode = '42501'; end if;
   select * into v from public.conversations where id = c for update;
   if v.type not in ('direct', 'group') then raise exception 'chiffrement impossible' using errcode = '22023'; end if;
   if v.e2e_at is null and not (p_start and vx.e2e_ready(c)) then raise exception 'chiffrement pas encore possible' using errcode = 'VX003'; end if;
-  k := vx.e2e_current(c); if k is not null and exists (select 1 from public.e2e_boxes where key_id = k and device_id = d) then return k; end if;
+  k := vx.e2e_current(c); if k is not null and k is distinct from p_not and exists (select 1 from public.e2e_boxes where key_id = k and device_id = d) then return k; end if;
   if (select count(*) from public.e2e_keys where conversation_id = c and created_at > now() - interval '1 hour') >= 120 then raise exception 'trop de demandes aujourd''hui' using errcode = '54000'; end if;
+  update public.e2e_keys set stale_at = now() where conversation_id = c and stale_at is null; -- une seule clé en service à la fois
   insert into public.e2e_keys (id, conversation_id, device_id) values (p_key, c, d);
   insert into public.e2e_boxes (key_id, device_id, by_device, box) select p_key, t.id, d, p_boxes ->> t.id::text from vx.e2e_targets(c) t where p_boxes ? t.id::text;
   if exists (select 1 from vx.e2e_missing(c, p_key)) then raise exception 'clé à renouveler' using errcode = 'VX001'; end if;
@@ -147,11 +148,12 @@ begin
   perform vx.require_active(); if cardinality(p) > 200 then raise exception 'envoi invalide' using errcode = '22023'; end if;
   return coalesce((select jsonb_agg(vx.e2e_show(d)) from public.e2e_devices d where d.id = any (p)), '[]'::jsonb);
 end $$;
-/* Page « Chiffrement » d'une discussion : appareils de chacun, et personnes qui doivent encore mettre Vynex à jour */
+/* Page « Chiffrement » d'une discussion : appareils de chacun, autres appareils qui ont la clé en service, et personnes qui doivent encore mettre Vynex à jour */
 create function public.e2e_people(c uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
 begin
   perform vx.require_active(); if not vx.is_member(c) then raise exception 'permission refusée' using errcode = '42501'; end if;
   return (select jsonb_build_object('on', v.e2e_at, 'ready', v.e2e_at is not null or vx.e2e_ready(c), 'devices', coalesce((select jsonb_agg(vx.e2e_show(t)) from vx.e2e_targets(c) t), '[]'::jsonb),
+    'held', coalesce((select jsonb_agg(vx.e2e_show(d)) from public.e2e_devices d where d.id in (select b.device_id from public.e2e_boxes b where b.key_id = vx.e2e_current(c)) and d.id not in (select t.id from vx.e2e_targets(c) t)), '[]'::jsonb),
     'late', coalesce((select jsonb_agg(m.user_id) from public.conversation_members m where m.conversation_id = c and not exists (select 1 from vx.e2e_targets(c) t where t.user_id = m.user_id)), '[]'::jsonb)) from public.conversations v where v.id = c);
 end $$;
 
@@ -234,8 +236,9 @@ begin
   update public.messages set sealed_thumb = p_thumb where id = m and sender_id = me and sealed is not null and deleted_at is null and sealed_thumb is null;
 end $$;
 create function public.move_live_sealed(m uuid, p_sealed text) returns boolean language plpgsql security definer set search_path = '' as $$
+declare me uuid := vx.require_active(); c uuid := (select conversation_id from public.messages where id = m and sender_id = me and sealed is not null and deleted_at is null);
 begin
-  perform vx.require_active();
+  if c is null then return false; end if; perform vx.e2e_check(c, me, p_sealed);
   update public.live_locations l set sealed = p_sealed, updated_at = now() from public.messages x where l.message_id = m and x.id = m and x.deleted_at is null and x.sealed is not null and l.user_id = auth.uid() and l.ends_at > now() and vx.can_post(x.conversation_id, auth.uid());
   return found;
 end $$;
@@ -307,6 +310,6 @@ begin
   return new;
 end $$;
 
-revoke execute on function public.e2e_register(uuid, text, text, text), public.e2e_state(uuid[]), public.e2e_key(uuid, uuid, jsonb, boolean), public.e2e_share(uuid, jsonb), public.e2e_boxes_of(uuid[]), public.e2e_devices_of(uuid[]), public.e2e_people(uuid),
+revoke execute on function public.e2e_register(uuid, text, text, text), public.e2e_state(uuid[]), public.e2e_key(uuid, uuid, jsonb, boolean, uuid), public.e2e_share(uuid, jsonb), public.e2e_boxes_of(uuid[]), public.e2e_devices_of(uuid[]), public.e2e_people(uuid),
   public.edit_sealed(uuid, text), public.sealed_poster(uuid, text), public.move_live_sealed(uuid, text), public.inbox_sealed() from public, anon;
 revoke execute on function public.alert_reply_sealed(text, uuid, text) from public, anon, authenticated; grant execute on function public.alert_reply_sealed(text, uuid, text) to service_role;

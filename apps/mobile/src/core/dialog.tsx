@@ -23,6 +23,7 @@ export function why(e: unknown): string {
   const x = e as { code?: string; message?: string }, raw = x?.message ?? '', m = dit(raw);
   if (['42501', '22023', '23505', 'P0002', '54000'].includes(x?.code ?? '') && !/row-level|permission denied|violates|duplicate/i.test(raw)) return m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?؟।]$/.test(m) ? '' : '.');
   if (m !== raw || (globalThis.__l && globalThis.__o(raw))) return m; // texte de l'app ou du serveur, déjà dans la langue de la personne
+  if (/Chiffrement indisponible|clés indisponibles/.test(raw)) return 'Chiffrement indisponible sur ce téléphone pour le moment. Réessayez plus tard.';
   if (/network|fetch|timeout|abort/i.test(raw)) return 'Connexion impossible. Vérifiez votre réseau.';
   if (/^[A-ZÉÀT].*[.]$/.test(raw) && !/error|failed|invalid/i.test(raw)) return raw;
   return 'Action impossible pour le moment. Réessayez.';

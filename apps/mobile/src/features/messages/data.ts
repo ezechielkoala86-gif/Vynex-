@@ -15,7 +15,7 @@ export type Payload = { call?: string; video?: boolean; path?: string; mime?: st
 export type Msg = {
   id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null; thumb?: string | null; tally?: Record<string, number> | null;
   /** Chiffré de bout en bout. « locked » : pourquoi ce téléphone n'arrive pas à l'ouvrir. */
-  sealed?: string | null; sealed_thumb?: string | null; e2e?: boolean; locked?: string;
+  sealed?: string | null; sealed_thumb?: string | null; e2e?: boolean; locked?: string; folded?: number;
   message_reactions: { user_id: string; emoji: string }[]; message_receipts: { user_id: string; delivered_at: string; read_at: string | null }[]; poll_votes: { user_id: string; choice: number }[];
 };
 export type Row = {
@@ -24,7 +24,7 @@ export type Row = {
 };
 export type Conv = {
   id: string; type: 'direct' | 'group' | 'channel'; title: string | null; description: string; avatar_path: string | null; only_admins_send: boolean; only_admins_add: boolean; ttl_seconds: number | null; created_by: string | null;
-  members: { user_id: string; role: 'owner' | 'admin' | 'member' }[]; channel: { id: string; community_id: string; kind: string; name: string; canal?: boolean } | null; cleared_at: string | null; e2e_at?: string | null;
+  members: { user_id: string; role: 'owner' | 'admin' | 'member'; joined_at?: string }[]; channel: { id: string; community_id: string; kind: string; name: string; canal?: boolean } | null; cleared_at: string | null; e2e_at?: string | null;
 };
 const LABEL: Record<Kind, string> = { text: '', image: 'Photo', video: 'Vidéo', voice: 'Message vocal', file: 'Document', gif: 'GIF', sticker: 'Autocollant', contact: 'Contact', location: 'Position', poll: 'Sondage', system: '' };
 /** Appel manqué, écrit par la base dans la discussion. Celui qui appelait lit « sans réponse ». */
@@ -56,9 +56,9 @@ const guess = (me: string, id: string, r?: RowLite): Conv | undefined => {
   return { id, type: other ? 'direct' : 'group', title: r?.title ?? null, description: '', avatar_path: r?.avatar_path ?? null, only_admins_send: false, only_admins_add: false, ttl_seconds: r?.ttl_seconds ?? null, created_by: null, members: [{ user_id: me, role: 'member' }, ...(other ? [{ user_id: other, role: 'member' as const }] : [])], channel: null, cleared_at: r?.cleared_at ?? null };
 };
 export const useConv = (id: string, me: string, row?: RowLite) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
-const convQuery = (id: string, me: string) => queryOptions({
+export const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
-    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
+    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role, joined_at), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
     if (v.error) throw v.error;
     if (!v.data) return null;
     const { conversation_members: members, channels, ...d } = v.data as any, ch = Array.isArray(channels) ? channels[0] : channels;

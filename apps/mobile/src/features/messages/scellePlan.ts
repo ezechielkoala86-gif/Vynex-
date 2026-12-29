@@ -15,3 +15,11 @@ export const pairCode = (a: string, b: string) => [a, b].sort().join('').match(/
 export const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' };
 /** Fin du nom d'un fichier, d'après ce qu'il est. Celui d'une discussion chiffrée s'appelle « .bin » sur le serveur. */
 export const extOf = (mime?: string | null, name?: string | null) => EXT[mime ?? ''] ?? /\.([a-z0-9]{1,5})$/i.exec(name ?? '')?.[1]?.toLowerCase() ?? 'bin';
+type Verrou = { id: string; created_at: string; locked?: string; folded?: number };
+const shutHere = (m: Verrou) => m.locked === 'cle' || m.locked === 'appareil';
+/** Messages fermés d'avant la connexion de ce téléphone : une seule ligne pour toute une suite, au lieu d'un mur de cadenas. Ceux d'avant mon arrivée dans le groupe ne me concernent pas : ils n'apparaissent pas. */
+export function fold<T extends Verrou>(l: T[], joined?: string): T[] {
+  if (!l.some(shutHere)) return l; const out: T[] = [];
+  for (const m of l) { if (!shutHere(m)) { out.push(m); continue; } if (joined && m.created_at < joined) continue; const last = out[out.length - 1]; if (last && shutHere(last)) out[out.length - 1] = { ...last, folded: (last.folded ?? 1) + 1 }; else out.push(m); }
+  return out;
+}

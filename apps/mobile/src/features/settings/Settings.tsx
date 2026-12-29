@@ -13,6 +13,7 @@ import { getPermissionsAsync } from 'expo-notifications';
 import { setStringAsync } from 'expo-clipboard';
 import { alertes, configureAlertes } from '../../core/alertes';
 import { api } from '../../core/api';
+import { coffre } from '../../core/coffre';
 import { client, ok, quick, reload, rpc } from '../../core/db';
 import { newPhone, PhoneField } from '../../core/PhoneField';
 import { forgetPics } from '../../core/pic';
@@ -34,7 +35,7 @@ import { retryNatural } from '../ai/natural';
 import { LiveVoices, VoiceList } from '../ai/VoiceList';
 import { phoneVoices, quiet, sample, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
-import { openAll } from '../messages/scelle';
+import { myId, openAll } from '../messages/scelle';
 import { SealSettings } from '../messages/Secret';
 import { authMessage, phoneE164, phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
@@ -70,7 +71,7 @@ async function exportAll(me: string) {
   const messages: unknown[] = []; for (let i = 0; i < 50_000; i += 1000) { const d = ok(await supabase.from('messages').select('*').eq('sender_id', me).order('created_at').range(i, i + 999)); messages.push(...await openAll(me, d as never)); if (d.length < 1000) break; }
   const f = new File(Paths.cache, 'mes-donnees-vynex.json'); if (f.exists) f.delete(); f.create(); f.write(JSON.stringify({ ...out, messages }, null, 2)); await Sharing.shareAsync(f.uri, { mimeType: 'application/json' });
 }
-function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut), mot = 'SUPPRIMER'; return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== mot} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: CONFIRMER }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
+function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut), mot = 'SUPPRIMER'; return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== mot} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: CONFIRMER }, 60_000), 'Compte supprimé')) { await myId().then((me) => coffre?.forget(me)).catch(() => {}); close(); await out(); } setBusy(false); }} /></>; }
 function Account() {
   const u = useAuth((s) => s.session?.user), { me } = useCalls(), [busy, setBusy] = useState(false), n = useNav();
   return <><Head>Informations personnelles</Head><Card><Item icon={UserRound} label="Nom, identifiant et photo" on={() => n.navigate('EditProfile')} /></Card>

@@ -427,7 +427,7 @@ internal object Alerts {
     val box = Coffres.of(c)
     val me = from.optString("me")
     val kid = from.optString("kid")
-    if (box == null || kid.isEmpty() || !box.has(me, kid)) null else box.seal(me, conv, kid, id, "m", JSONObject().put("k", "text").put("b", text).put("p", JSONObject()).toString())
+    if (box == null || kid.isEmpty() || !box.serving(me, conv, kid)) null else box.seal(me, conv, kid, id, "m", JSONObject().put("k", "text").put("b", text).put("p", JSONObject()).toString())
   } catch (e: Exception) {
     null
   }

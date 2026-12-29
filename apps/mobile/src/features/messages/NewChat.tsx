@@ -65,7 +65,7 @@ export function Forward({ navigation: n, route: { params: { ids, from } } }: S<'
       if (m.payload.fk && isSealed(to)) { await forwardShut(me, to, m); continue; }
       if (m.payload.fk || isSealed(to)) { await reopen(me, to, m); continue; }
       const id = randomUUID(), path = `${to}/${me}/${id}.${m.payload.path.split('.').pop()}`, { error } = await supabase.storage.from('attachments').copy(m.payload.path, path); if (error) throw error;
-      try { await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); } catch (e) { const x = e as { code?: string; message?: string }; if (!turnedOn(x.code, x.message)) throw e; await stateOf([to]); void supabase.storage.from('attachments').remove([path]); await reopen(me, to, m); continue; }
+      try { await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); } catch (e) { const x = e as { code?: string; message?: string }; if (!turnedOn(x.code, x.message)) throw e; await stateOf(me, [to]); void supabase.storage.from('attachments').remove([path]); await reopen(me, to, m); continue; }
       if (m.thumb) await rpc('add_poster', { m: id, p_thumb: m.thumb }).catch(() => {}); void tell('message', id);
     }
     await reload('inbox', 'msgs');

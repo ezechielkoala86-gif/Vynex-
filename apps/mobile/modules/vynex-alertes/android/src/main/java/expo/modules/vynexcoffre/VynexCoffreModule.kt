@@ -24,8 +24,9 @@ class VynexCoffreModule : Module() {
     AsyncFunction("identity") { me: String -> box().identity(me).let { mapOf("id" to it.id, "box" to it.box, "sign" to it.sign, "proof" to it.proof) } }
     AsyncFunction("trust") { me: String, l: List<Map<String, String>> -> box().trust(me, l.map { of(it) }).map { mapOf("id" to it.id, "user" to it.user, "box" to it.box, "sign" to it.sign) } }
     AsyncFunction("changes") { me: String -> box().changes(me) }
-    AsyncFunction("code") { user: String, l: List<Map<String, String>> -> box().code(user, l.map { of(it) }) }
+    AsyncFunction("code") { me: String, conv: String, user: String, l: List<Map<String, String>> -> box().code(me, conv, user, l.map { of(it) }) }
     AsyncFunction("has") { me: String, kids: List<String> -> box().let { b -> kids.filter { b.has(me, it) } } }
+    AsyncFunction("serving") { me: String, conv: String, kid: String? -> box().serving(me, conv, kid) }
     AsyncFunction("newKey") { me: String, conv: String -> box().newKey(me, conv) }
     AsyncFunction("wrap") { me: String, conv: String, kid: String, to: List<Map<String, String>> -> box().wrap(me, conv, kid, to.map { of(it) }) }
     AsyncFunction("take") { me: String, l: List<Map<String, String>> -> box().let { b -> l.count { b.take(me, it["conv"] ?: "", it["kid"] ?: "", it["from"] ?: "", it["box"] ?: "") } } }

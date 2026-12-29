@@ -35,7 +35,8 @@ internal class Coffre(private val livre: Livre) {
     val a = Serrure.pair()
     val s = Serrure.pair()
     val l = arrayOf(uuid(), b64(a.priv), b64(a.pub), b64(s.priv), b64(s.pub))
-    livre.put(mapOf("moi.$me" to l.joinToString("|")))
+    // « vu » pour soi-même : un autre appareil qui s'ajoute à mon compte est signalé, comme chez les autres
+    livre.put(mapOf("moi.$me" to l.joinToString("|"), "vu.$me.$me" to "1"))
     return l
   }
 
@@ -59,8 +60,9 @@ internal class Coffre(private val livre: Livre) {
   fun trust(me: String, l: List<Appareil>): List<Appareil> {
     val fresh = ArrayList<Appareil>()
     val add = HashMap<String, String?>()
+    val own = mine(me)[0]
     for (a in l) {
-      if (livre.get("sur.$me.${a.id}") != null || a.id.contains('|') || a.user.contains('|')) continue
+      if (a.id == own || livre.get("sur.$me.${a.id}") != null || a.id.contains('|') || a.user.contains('|')) continue
       if (livre.get("vu.$me.${a.user}") != null) fresh.add(a)
       add["sur.$me.${a.id}"] = "${a.user}|${a.box}|${a.sign}"
       add["vu.$me.${a.user}"] = "1"
@@ -85,9 +87,14 @@ internal class Coffre(private val livre: Livre) {
     return if (user == null || v[0] == user) v else null
   }
 
-  /** Trente chiffres qui résument les appareils d'une personne. Deux téléphones qui voient les mêmes clés trouvent le même code. */
-  fun code(user: String, l: List<Appareil>): String {
-    val h = Serrure.hash(("vynex-code-1|$user|" + l.sortedBy { it.id }.joinToString("|") { "${it.id}|${it.box}|${it.sign}" }).toByteArray())
+  /**
+   * Trente chiffres qui résument les appareils d'une personne. Deux téléphones qui voient les mêmes clés trouvent le même code.
+   * Calculés avec les clés retenues ici, pas celles que le serveur vient de citer, et avec tout appareil à qui ce téléphone a confié la clé en service : si le serveur en cache un, les codes ne sont plus les mêmes.
+   */
+  fun code(me: String, conv: String, user: String, l: List<Appareil>): String {
+    val given = livre.get("sert.$me.$conv")?.let { livre.get("pour.$me.$it") }?.split(",") ?: emptyList()
+    val ids = (l.filter { it.user == user }.map { it.id } + given.filter { known(me, it, user) != null }).distinct().sorted()
+    val h = Serrure.hash(("vynex-code-1|$user|" + ids.joinToString("|") { i -> known(me, i, user).let { "$i|${it?.get(1) ?: "?"}|${it?.get(2) ?: "?"}" } }).toByteArray())
     return (0 until 6).joinToString("") { g ->
       var n = 0L
       for (i in 0 until 5) n = (n shl 8) or (h[g * 5 + i].toLong() and 0xff)
@@ -106,6 +113,18 @@ internal class Coffre(private val livre: Livre) {
     return id
   }
 
+  /**
+   * La clé que le serveur dit en service pour cette discussion. Rend vrai si ce téléphone peut s'en servir pour écrire.
+   * Une clé remplacée ne resservira jamais, même si le serveur la proposait de nouveau : un appareil retiré depuis pourrait l'avoir gardée.
+   */
+  @Synchronized
+  fun serving(me: String, conv: String, kid: String?): Boolean {
+    val old = livre.get("sert.$me.$conv")
+    if (kid != null && livre.get("fini.$me.$kid") != null) return false
+    if (old != kid) livre.put(mapOf("sert.$me.$conv" to kid) + (if (old != null) mapOf("fini.$me.$old" to "1") else emptyMap()))
+    return kid != null && has(me, kid)
+  }
+
   private fun about(conv: String, kid: String, from: String, to: String) = "vynex-cle-1|$conv|$kid|$from|$to".toByteArray()
 
   /** Une boîte par appareil : seul celui-ci peut l'ouvrir, et il peut vérifier de qui elle vient. */
@@ -113,12 +132,15 @@ internal class Coffre(private val livre: Livre) {
     val k = livre.get("cle.$me.$kid")?.split("|") ?: throw IllegalStateException("clé absente")
     if (k[0] != conv) throw IllegalStateException("clé d'une autre discussion")
     val m = mine(me)
-    return to.associate { a ->
+    val boxes = to.associate { a ->
       val pin = known(me, a.id, a.user) ?: throw IllegalStateException("appareil inconnu")
       val info = about(conv, kid, m[0], a.id)
       val box = Serrure.wrap(un(pin[1]), info, ByteArray(0), un(k[1]))
       a.id to b64(box + Serrure.sign(un(m[3]), info + zero + box))
     }
+    // À qui cette clé a été confiée : le code de sécurité en tient compte
+    if (boxes.isNotEmpty()) livre.put(mapOf("pour.$me.$kid" to ((livre.get("pour.$me.$kid")?.split(",") ?: emptyList()) + boxes.keys).distinct().joinToString(",")))
+    return boxes
   }
 
   /** Reçoit une clé. « from » : l'appareil qui l'envoie, dont la signature est vérifiée. */
@@ -231,7 +253,7 @@ internal class Coffre(private val livre: Livre) {
   }
 
   /** Compte supprimé : plus aucune clé. */
-  fun forget(me: String) = livre.put((livre.keys("moi.$me") + livre.keys("cle.$me.") + livre.keys("sur.$me.") + livre.keys("vu.$me.") + livre.keys("change.$me.") + livre.keys("copie.$me.") + livre.keys("secours.$me")).associateWith { null })
+  fun forget(me: String) = livre.put((livre.keys("moi.$me") + livre.keys("cle.$me.") + livre.keys("sur.$me.") + livre.keys("vu.$me.") + livre.keys("change.$me.") + livre.keys("sert.$me.") + livre.keys("fini.$me.") + livre.keys("pour.$me.") + livre.keys("copie.$me.") + livre.keys("secours.$me")).associateWith { null })
 
   companion object {
     /** Valeur officielle (RFC 9180) et aller-retour complet : un téléphone qui échoue ici n'active jamais le chiffrement. */

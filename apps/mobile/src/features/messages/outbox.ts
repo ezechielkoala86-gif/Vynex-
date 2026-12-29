@@ -114,7 +114,7 @@ async function texts(n = 0): Promise<void> {
     }
     if (!level()) for (const id of sent) void tell('message', id); // la base prévient déjà : simple précaution quand la connexion le permet
     // Un appareil ou un membre a changé, ou la discussion vient de passer en chiffré : une clé à jour, et ça repart aussitôt
-    for (const c of renew) try { await stateOf([c]); if (isSealed(c)) await keyFor(me, c, true); } catch (e) { if (offline(e)) throw e; for (const o of waiting(me)) if (o.conv === c) useOutbox.getState().patch(o.id, { failed: why(e) }); }
+    for (const c of renew) try { await stateOf(me, [c]); if (isSealed(c)) await keyFor(me, c, true); } catch (e) { if (offline(e)) throw e; for (const o of waiting(me)) if (o.conv === c) useOutbox.getState().patch(o.id, { failed: why(e) }); }
     if (wait) { tries = 2; retry_(); } else more = waiting(me).length > 0 && flying[flying.length - 1] === t;
   } catch (e) {
     if (useless.has(t)) return; // un autre essai a pris la suite
@@ -232,7 +232,7 @@ async function lane(k: 'gros' | 'petit'): Promise<void> {
       catch (e) {
         if (!find(o.id)) { void gone(o.shut?.uri); void supabase.storage.from('attachments').list(`${o.conv}/${o.me}/${o.id}.m`).then(({ data }) => { if (data?.length) void supabase.storage.from('attachments').remove(data.map((x) => `${o.conv}/${o.me}/${o.id}.m/${x.name}`)); }); continue; } // supprimé pendant l'envoi
         // Passée en chiffré pendant l'envoi : le fichier déjà parti en clair est effacé, puis il repart fermé
-        const x = e as { code?: string; message?: string }; if (turnedOn(x.code, x.message) && again_(o.id)) { await stateOf([o.conv]).catch(() => {}); void supabase.storage.from('attachments').remove([`${o.conv}/${o.me}/${o.id}.${extOf(o.file!.mime, o.file!.name)}`]); useOutbox.getState().patch(o.id, { part: undefined }); if (isSealed(o.conv)) continue; }
+        const x = e as { code?: string; message?: string }; if (turnedOn(x.code, x.message) && again_(o.id)) { await stateOf(o.me, [o.conv]).catch(() => {}); void supabase.storage.from('attachments').remove([`${o.conv}/${o.me}/${o.id}.${extOf(o.file!.mime, o.file!.name)}`]); useOutbox.getState().patch(o.id, { part: undefined }); if (isSealed(o.conv)) continue; }
         if (offline(e)) { useOutbox.getState().patch(o.id, { cut: true }); fresh(); clearTimeout(timer); timer = setTimeout(() => void flush(), pause(++cuts)); break; }
         useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) });
       } finally { uploading--; }

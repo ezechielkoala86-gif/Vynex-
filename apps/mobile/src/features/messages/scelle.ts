@@ -2,10 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { coffre } from '../../core/coffre';
-import type { Appareil, Part } from '../../core/coffre.types';
+import type { Appareil, Lu, Part } from '../../core/coffre.types';
 import { client, rpc } from '../../core/db';
+import { passing } from '../../core/reseauPlan';
 import { savedSession, supabase, token } from '../../core/supabase';
-import type { Kind, Msg, Payload, Row } from './data';
+import { convQuery, type Conv, type Kind, type Msg, type Payload, type Row } from './data';
 import { FERME, content, readContent, sameSeal, type Contenu } from './scellePlan';
 
 /**
@@ -35,7 +36,7 @@ const sessionOf = async () => { try { return (JSON.parse(atob((await token()).sp
 let joining: Promise<string | null> | undefined;
 /** Fait connaître les clés publiques de ce téléphone, une fois par connexion. Rend son numéro, ou rien s'il ne sait pas chiffrer. */
 export const myDevice = (me: string): Promise<string | null> => (joining ??= (async () => {
-  if (!coffre || !(await coffre.works())) return null;
+  if (!coffre || !(await coffre.works())) { joining = undefined; return null; }
   await sealLoaded(); const i = await coffre.identity(me), s = await sessionOf(); if (!s) throw new TypeError('Network request failed');
   const mark = `${me}|${i.id}|${s}`; if (useSceau.getState().appareil !== mark) { await rpc('e2e_register', { p_id: i.id, p_box: i.box, p_sign: i.sign, p_proof: i.proof }); useSceau.setState({ appareil: mark }); }
   const late = await coffre.changes(me).catch(() => []); if (late.length) changed(late);
@@ -53,40 +54,50 @@ const changed = (users: string[]) => { const l = users.filter(Boolean), at = Dat
 type Boxes = { boxes: { kid: string; conv: string; from: string; box: string }[]; devices: Appareil[] };
 /** Va chercher mes boîtes pour ces clés, et les range dans le coffre. */
 async function fetchKeys(me: string, kids: string[]): Promise<void> {
-  if (!kids.length) return; await myDevice(me); const r = await rpc<Boxes>('e2e_boxes_of', { p: kids.slice(0, 200) });
+  if (!kids.length || !(await myDevice(me))) return; const r = await rpc<Boxes>('e2e_boxes_of', { p: kids.slice(0, 200) });
   await trust(me, r.devices); if (r.boxes.length && (await coffre!.take(me, r.boxes)) > 0) saveSoon(me);
 }
 
 /* ── Clé d'une discussion ── */
 type State = { auto: boolean; list: { id: string; on: string | null; ready: boolean; key: string | null; need: Appareil[] }[] };
-export const stateOf = async (ids: string[]) => { const r = await rpc<State>('e2e_state', { p: ids }); for (const x of r.list) note(x.id, { on: x.on, key: x.key }); return r; };
+export const stateOf = async (me: string, ids: string[]) => { const r = await rpc<State>('e2e_state', { p: ids }); for (const x of r.list) { note(x.id, { on: x.on, key: x.key }); if (x.on) await coffre?.serving(me, x.id, x.key); } return r; };
+/** Une clé n'est confiée qu'aux personnes que l'app montre dans la discussion. Le serveur ne peut pas y glisser quelqu'un sans que ça se voie. */
+async function shownOnly(me: string, conv: string, l: Appareil[]) {
+  const good = (v?: Conv | null) => { const ids = v?.members.map((m) => m.user_id) ?? [], all = v?.type === 'direct' ? [me, ids.find((u) => u !== me)] : ids; return l.every((a) => all.includes(a.user)); };
+  if (good(client.getQueryData<Conv | null>(['conv', conv])) || good(await client.fetchQuery({ ...convQuery(conv, me), staleTime: 0 }))) return;
+  throw Object.assign(new Error('Envoi arrêté : un appareil qui n\'est à aucun membre demande la clé de cette discussion.'), { code: 'P0001' });
+}
 const working = new Map<string, Promise<string>>();
 /** Clé en service, prête à fermer. « fresh » : le serveur vient de dire que celle qu'on a ne convient plus. */
 export function keyFor(me: string, conv: string, fresh = false, start = false): Promise<string> {
   const busy = working.get(conv); if (busy) return busy;
   const p = (async () => {
     await sealLoaded(); const kept = useSceau.getState().etats[conv]?.key; if (!fresh && kept && (await coffre!.has(me, [kept])).length) return kept;
-    await myDevice(me); const x = (await stateOf([conv])).list[0]; if (!x) throw Object.assign(new Error('Discussion indisponible.'), { code: '42501' });
-    const have = async (k: string) => (await coffre!.has(me, [k])).length > 0;
+    if (!(await myDevice(me))) throw Object.assign(new Error('Chiffrement indisponible sur ce téléphone pour le moment. Réessayez plus tard.'), { code: 'P0001' });
+    const x = (await stateOf(me, [conv])).list[0], use = (k: string) => coffre!.serving(me, conv, k); if (!x) throw Object.assign(new Error('Discussion indisponible.'), { code: '42501' });
     if (x.key) {
-      if (!(await have(x.key))) await fetchKeys(me, [x.key]);
-      if (await have(x.key)) { if (x.need.length) { await trust(me, x.need); await rpc('e2e_share', { p_key: x.key, p_boxes: await coffre!.wrap(me, conv, x.key, x.need) }); } return x.key; }
+      if (!(await use(x.key))) await fetchKeys(me, [x.key]);
+      if (await use(x.key)) { if (x.need.length) { await shownOnly(me, conv, x.need); await trust(me, x.need); await rpc('e2e_share', { p_key: x.key, p_boxes: await coffre!.wrap(me, conv, x.key, x.need) }); } return x.key; }
     }
-    // Personne n'a encore fait de clé, ou celle en service n'est pas pour ce téléphone : on en fait une, fermée pour chaque appareil
-    const to = x.key ? (await rpc<People>('e2e_people', { c: conv })).devices : x.need; await trust(me, to);
-    const mine = await coffre!.newKey(me, conv), used = await rpc<string>('e2e_key', { c: conv, p_key: mine, p_boxes: await coffre!.wrap(me, conv, mine, to), p_start: start });
-    if (used !== mine) { await fetchKeys(me, [used]); if (!(await have(used))) throw new TypeError('Network request failed'); } // un autre membre a été plus rapide
+    // Personne n'a encore fait de clé, celle en service n'est pas pour ce téléphone, ou il l'a déjà mise de côté : on en fait une, fermée pour chaque appareil
+    const to = x.key ? (await rpc<People>('e2e_people', { c: conv })).devices : x.need; await shownOnly(me, conv, to); await trust(me, to);
+    const mine = await coffre!.newKey(me, conv), used = await rpc<string>('e2e_key', { c: conv, p_key: mine, p_boxes: await coffre!.wrap(me, conv, mine, to), p_start: start, ...(x.key && { p_not: x.key }) });
+    if (!(await use(used))) await fetchKeys(me, [used]); // un autre membre a été plus rapide
+    if (!(await use(used))) throw new TypeError('Network request failed');
     note(conv, { on: x.on ?? new Date().toISOString(), key: used }); saveSoon(me); return used;
   })().finally(() => working.delete(conv));
   working.set(conv, p); return p;
 }
-export type People = { on: string | null; ready: boolean; devices: Appareil[]; late: string[] };
+/** « devices » : à qui la clé est confiée. « held » : autres appareils qui ont encore celle en service. */
+export type People = { on: string | null; ready: boolean; devices: Appareil[]; held: Appareil[]; late: string[] };
+/** Codes de sécurité de deux personnes, d'après ce que ce téléphone a vraiment retenu et confié. L'état est relu d'abord : une clé remplacée ne compte plus. */
+export async function codesOf(me: string, conv: string, user: string, d: People): Promise<[string, string]> { const l = [...d.devices, ...d.held]; await stateOf(me, [conv]); await trust(me, l); return [await coffre!.code(me, conv, me, l), await coffre!.code(me, conv, user, l)]; }
 
 /** Discussions de l'accueil dont tous les membres savent chiffrer : elles passent en chiffré d'elles-mêmes, si c'est ouvert à tous. */
 let looked = 0;
 export async function sealReady(me: string): Promise<void> {
   if (Date.now() - looked < 600_000) return; looked = Date.now(); const ids = (client.getQueryData<Row[]>(['inbox']) ?? []).filter((r) => !r.e2e_at && !isSealed(r.id)).slice(0, 50).map((r) => r.id); if (!ids.length) return;
-  const s = await stateOf(ids); if (!s.auto) return;
+  const s = await stateOf(me, ids); if (!s.auto) return;
   for (const x of s.list) if (!x.on && x.ready) await keyFor(me, x.id, true, true).then(() => client.invalidateQueries({ queryKey: ['conv', x.id] })).catch(() => {});
 }
 
@@ -110,11 +121,14 @@ export async function openAll<T extends Partial<Msg> & Ferme>(me: string, l: T[]
   if (todo.length && coffre) {
     type Item = { conv: string; id: string; user: string; part: Part; sealed: string };
     const asks = todo.flatMap((m): Item[] => [{ conv: m.conversation_id, id: m.id, user: m.sender_id!, part: 'm', sealed: m.sealed! }, ...(m.sealed_thumb ? [{ conv: m.conversation_id, id: m.id, user: m.sender_id!, part: 't' as Part, sealed: m.sealed_thumb }] : [])]);
-    let got = await coffre.open(me, asks);
+    // Coffre indisponible un moment : les messages restent fermés et le disent, la discussion s'affiche quand même
+    const vault = coffre, look = (l: Item[]) => vault.open(me, l).catch(() => l.map((): Lu => ({ bad: 'cle' }))); let got = await look(asks);
     // Appareils jamais vus, puis clés jamais reçues : demandés au serveur en une fois, et on réessaie
-    for (const [why, at, get] of [['appareil', 2, async (ids: string[]) => trust(me, await rpc<Appareil[]>('e2e_devices_of', { p: ids.slice(0, 200) }))], ['cle', 1, (ids: string[]) => fetchKeys(me, ids)], ['appareil', 2, async (ids: string[]) => trust(me, await rpc<Appareil[]>('e2e_devices_of', { p: ids.slice(0, 200) }))]] as [string, number, (ids: string[]) => Promise<void>][]) {
-      const miss = [...new Set(got.flatMap((r, i) => (r.bad === why ? [asks[i].sealed.split('.')[at]] : [])))]; if (!miss.length) continue;
-      await get(miss); const again = got.flatMap((r, i) => (r.bad === why ? [i] : [])), now = await coffre.open(me, again.map((i) => asks[i])); got = got.map((r, i) => (again.includes(i) ? now[again.indexOf(i)] : r));
+    const askDevices = async (ids: string[]) => trust(me, await rpc<Appareil[]>('e2e_devices_of', { p: ids.slice(0, 200) }));
+    for (const [why, at, get] of [['appareil', 2, askDevices], ['cle', 1, (ids: string[]) => fetchKeys(me, ids)], ['appareil', 2, askDevices]] as [string, number, (ids: string[]) => Promise<void>][]) {
+      const again = got.flatMap((r, i) => (r.bad === why ? [i] : [])); if (!again.length) continue;
+      try { await get([...new Set(again.map((i) => asks[i].sealed.split('.')[at]))]); } catch (e) { const code = (e as { code?: string }).code; if (!code || passing(code)) throw e; continue; } // sans réseau, on garde ce qui était affiché ; un refus n'empêche pas de montrer le reste
+      const now = await look(again.map((i) => asks[i])); got = got.map((r, i) => (again.includes(i) ? now[again.indexOf(i)] : r));
     }
     asks.forEach((a, i) => { const m = todo.find((x) => x.id === a.id)!, r = got[i], old = opened.get(a.id), sceau = `${m.sealed!.slice(-24)}|${m.sealed_thumb?.slice(-24) ?? ''}`, base = old?.sceau === sceau ? old : { sceau }; opened.set(a.id, a.part === 't' ? { ...base, thumb: r.text } : { ...base, ...(r.text !== undefined ? { x: readContent(r.text) } : { bad: r.bad ?? 'faux' }) }); });
     if (opened.size > 3000) for (const k of [...opened.keys()].slice(0, 1000)) opened.delete(k);

@@ -11,8 +11,11 @@ export interface Coffre {
   trust(me: string, l: Appareil[]): Promise<Appareil[]>;
   /** Personnes dont un nouvel appareil a été vu par une alerte, app fermée. */
   changes(me: string): Promise<string[]>;
-  code(user: string, l: Appareil[]): Promise<string>;
+  /** Trente chiffres : les appareils d'une personne, tels que ce téléphone les connaît vraiment. */
+  code(me: string, conv: string, user: string, l: Appareil[]): Promise<string>;
   has(me: string, kids: string[]): Promise<string[]>;
+  /** La clé que le serveur dit en service. Vrai si ce téléphone peut s'en servir ; une clé remplacée ne resservira jamais. */
+  serving(me: string, conv: string, kid: string | null): Promise<boolean>;
   newKey(me: string, conv: string): Promise<string>;
   wrap(me: string, conv: string, kid: string, to: Appareil[]): Promise<Record<string, string>>;
   take(me: string, l: { conv: string; kid: string; from: string; box: string }[]): Promise<number>;

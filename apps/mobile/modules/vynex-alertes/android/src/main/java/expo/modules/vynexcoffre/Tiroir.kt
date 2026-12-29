@@ -7,6 +7,7 @@ import android.security.keystore.KeyProperties
 import android.util.Log
 import java.security.KeyStore
 import java.util.concurrent.ConcurrentHashMap
+import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -24,9 +25,10 @@ internal class Tiroir(c: Context) : Livre {
   private val seen = ConcurrentHashMap<String, String>()
   private val key: ByteArray = unlock()
 
-  private fun chip(): SecretKey {
+  private fun chip(make: Boolean): SecretKey {
     val s = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
     (s.getKey(NAME, null) as? SecretKey)?.let { return it }
+    if (!make) throw IllegalStateException("clé absente de la partie protégée")
     val g = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
     g.init(KeyGenParameterSpec.Builder(NAME, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT).setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256).build())
     return g.generateKey()
@@ -34,7 +36,7 @@ internal class Tiroir(c: Context) : Livre {
 
   private fun shut(k: ByteArray): String {
     val c = Cipher.getInstance("AES/GCM/NoPadding")
-    c.init(Cipher.ENCRYPT_MODE, chip())
+    c.init(Cipher.ENCRYPT_MODE, chip(true))
     return "k:" + Base64.encode(c.iv + c.doFinal(k))
   }
 
@@ -42,25 +44,28 @@ internal class Tiroir(c: Context) : Livre {
     val b = Base64.decode(s.substring(2))
     if (s.startsWith("p:")) return b
     val c = Cipher.getInstance("AES/GCM/NoPadding")
-    c.init(Cipher.DECRYPT_MODE, chip(), GCMParameterSpec(128, b.copyOfRange(0, 12)))
+    c.init(Cipher.DECRYPT_MODE, chip(false), GCMParameterSpec(128, b.copyOfRange(0, 12)))
     return c.doFinal(b.copyOfRange(12, b.size))
   }
 
   private fun unlock(): ByteArray {
     val s = prefs.getString("maitre", null)
     if (s != null) {
+      var lost = false
       for (go in 0 until 3) try {
         val k = read(s)
-        if (prefs.contains("rates")) prefs.edit().remove("rates").commit()
+        if (prefs.contains("rates")) prefs.edit().remove("rates").remove("depuis").commit()
         return k
       } catch (e: Exception) {
         Log.w("VynexCoffre", "Partie protégée indisponible", e)
+        lost = e is AEADBadTagException // ce n'est plus la même clé : rien ne pourra rouvrir ce fichier
         Thread.sleep(60)
       }
-      // Souvent passager : on réessaie aux prochaines ouvertures. Après cinq échecs, la clé est perdue pour de bon : ce téléphone repart comme un nouveau
+      // Le reste est souvent passager, parfois jusqu'au redémarrage du téléphone : on n'efface rien avant cinq échecs étalés sur plus d'un jour. Ensuite, ce téléphone repart comme un nouveau
       val n = prefs.getInt("rates", 0) + 1
-      if (n < 5) {
-        prefs.edit().putInt("rates", n).commit()
+      val since = prefs.getLong("depuis", System.currentTimeMillis())
+      if (!lost && (n < 5 || System.currentTimeMillis() - since < 86_400_000)) {
+        prefs.edit().putInt("rates", n).putLong("depuis", since).commit()
         throw IllegalStateException("clés indisponibles")
       }
       prefs.edit().clear().commit()
@@ -96,18 +101,18 @@ internal class Tiroir(c: Context) : Livre {
 /** Le coffre de ce téléphone, partagé par l'app et ses alertes. Vide si les essais échouent : le chiffrement n'est alors jamais activé ici. */
 internal object Coffres {
   @Volatile private var one: Coffre? = null
-  @Volatile private var bad = false
+  private var bad = false
+  private var next = 0L
 
   @Synchronized
   fun of(c: Context): Coffre? {
     one?.let { return it }
-    if (bad) return null
+    if (bad || System.currentTimeMillis() < next) return null
     return try {
-      if (!Coffre.works()) throw IllegalStateException("essais ratés")
-      Coffre(Tiroir(c.applicationContext)).also { one = it }
+      if (Coffre.works()) Coffre(Tiroir(c.applicationContext)).also { one = it } else { bad = true; null }
     } catch (e: Throwable) {
       Log.w("VynexCoffre", "Chiffrement indisponible", e)
-      bad = true
+      next = System.currentTimeMillis() + 60_000 // on réessaiera, mais pas à chaque message
       null
     }
   }

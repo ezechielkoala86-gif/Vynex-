@@ -7,7 +7,7 @@ const keys = (start: string) => Object.keys(localStorage).filter((k) => k.starts
 let making: Promise<string[]> | undefined;
 const mine = (me: string): Promise<string[]> => {
   const v = get(`moi.${me}`); if (v) return Promise.resolve(v.split('|'));
-  return (making ??= (async () => { const a = await pair(), s = await pair(), l = [crypto.randomUUID(), b64(a.priv), b64(a.pub), b64(s.priv), b64(s.pub)]; put(`moi.${me}`, l.join('|')); making = undefined; return l; })());
+  return (making ??= (async () => { const a = await pair(), s = await pair(), l = [crypto.randomUUID(), b64(a.priv), b64(a.pub), b64(s.priv), b64(s.pub)]; put(`moi.${me}`, l.join('|')); put(`vu.${me}.${me}`, '1'); making = undefined; return l; })());
 };
 const known = async (me: string, id: string, user: string | null) => { const own = await mine(me); if (id === own[0]) return user === null || user === me ? [me, own[2], own[4]] : null; const v = get(`sur.${me}.${id}`)?.split('|'); return v && (user === null || v[0] === user) ? v : null; };
 const about = (conv: string, kid: string, from: string, to: string) => octets(`vynex-cle-1|${conv}|${kid}|${from}|${to}`), place = (conv: string, id: string, user: string, dev: string, kid: string, part: string) => octets(`vynex-message-1|${conv}|${id}|${user}|${dev}|${kid}|${part}`);
@@ -19,12 +19,16 @@ const without = (start: string) => keys(start).forEach((k) => put(k, null)), fil
 export const coffre: Coffre | null = globalThis.crypto?.subtle ? {
   works: async () => true,
   identity: async (me) => { const m = await mine(me); return { id: m[0], box: m[2], sign: m[4], proof: b64(await sign({ priv: unb64(m[3]), pub: unb64(m[4]) }, octets(`vynex-appareil-1|${me}|${m[0]}|${m[2]}`))) }; },
-  trust: async (me, l) => { const fresh: Appareil[] = [], seen = new Set(l.filter((a) => get(`vu.${me}.${a.user}`)).map((a) => a.user)); for (const a of l) { if (get(`sur.${me}.${a.id}`)) continue; if (seen.has(a.user)) fresh.push(a); put(`sur.${me}.${a.id}`, `${a.user}|${a.box}|${a.sign}`); put(`vu.${me}.${a.user}`, '1'); } return fresh; },
+  trust: async (me, l) => { const fresh: Appareil[] = [], seen = new Set(l.filter((a) => get(`vu.${me}.${a.user}`)).map((a) => a.user)); const own = (await mine(me))[0]; for (const a of l) { if (a.id === own || get(`sur.${me}.${a.id}`)) continue; if (seen.has(a.user)) fresh.push(a); put(`sur.${me}.${a.id}`, `${a.user}|${a.box}|${a.sign}`); put(`vu.${me}.${a.user}`, '1'); } return fresh; },
   changes: async () => [],
-  code: async (user, l) => { const h = await hash(octets(`vynex-code-1|${user}|` + [...l].sort((a, b) => (a.id < b.id ? -1 : 1)).map((a) => `${a.id}|${a.box}|${a.sign}`).join('|'))); return Array.from({ length: 6 }, (_, g) => { let n = 0; for (let i = 0; i < 5; i++) n = n * 256 + h[g * 5 + i]; return String(n % 100_000).padStart(5, '0'); }).join(''); },
+  code: async (me, conv, user, l) => {
+    const kid = get(`sert.${me}.${conv}`), ids = new Set(l.filter((a) => a.user === user).map((a) => a.id)); for (const x of (kid && get(`pour.${me}.${kid}`)?.split(',')) || []) if (await known(me, x, user)) ids.add(x);
+    const h = await hash(octets(`vynex-code-1|${user}|` + (await Promise.all([...ids].sort().map(async (i) => { const k = await known(me, i, user); return `${i}|${k?.[1] ?? '?'}|${k?.[2] ?? '?'}`; }))).join('|')));
+    return Array.from({ length: 6 }, (_, g) => { let n = 0; for (let i = 0; i < 5; i++) n = n * 256 + h[g * 5 + i]; return String(n % 100_000).padStart(5, '0'); }).join(''); },
   has: async (me, kids) => kids.filter((k) => get(`cle.${me}.${k}`)),
+  serving: async (me, conv, kid) => { const old = get(`sert.${me}.${conv}`); if (kid && get(`fini.${me}.${kid}`)) return false; if (old !== kid) { put(`sert.${me}.${conv}`, kid); if (old) put(`fini.${me}.${old}`, '1'); } return !!kid && !!get(`cle.${me}.${kid}`); },
   newKey: async (me, conv) => { const id = crypto.randomUUID(); put(`cle.${me}.${id}`, `${conv}|${b64(random(32))}`); return id; },
-  wrap: async (me, conv, kid, to) => { const k = keyOf(me, conv, kid), m = await mine(me), o: Record<string, string> = {}; for (const a of to) { const pin = await known(me, a.id, a.user); if (!pin) throw new Error('appareil inconnu'); const info = about(conv, kid, m[0], a.id), box = await wrap(unb64(pin[1]), info, NONE, k); o[a.id] = b64(join(box, await sign({ priv: unb64(m[3]), pub: unb64(m[4]) }, join(info, zero, box)))); } return o; },
+  wrap: async (me, conv, kid, to) => { const k = keyOf(me, conv, kid), m = await mine(me), o: Record<string, string> = {}; for (const a of to) { const pin = await known(me, a.id, a.user); if (!pin) throw new Error('appareil inconnu'); const info = about(conv, kid, m[0], a.id), box = await wrap(unb64(pin[1]), info, NONE, k); o[a.id] = b64(join(box, await sign({ priv: unb64(m[3]), pub: unb64(m[4]) }, join(info, zero, box)))); } if (to.length) put(`pour.${me}.${kid}`, [...new Set([...(get(`pour.${me}.${kid}`)?.split(',') ?? []), ...Object.keys(o)])].join(',')); return o; },
   take: async (me, l) => { let n = 0; for (const { conv, kid, from, box } of l) try {
     if (get(`cle.${me}.${kid}`)) { n++; continue; } const who = await known(me, from, null); if (!who) continue; const m = await mine(me), b = unb64(box), body = b.slice(0, -64), info = about(conv, kid, from, m[0]);
     if (!(await verify(unb64(who[2]), join(info, zero, body), b.slice(-64)))) continue; put(`cle.${me}.${kid}`, `${conv}|${b64(await unwrap({ priv: unb64(m[1]), pub: unb64(m[2]) }, info, NONE, body))}`); n++;
@@ -45,5 +49,5 @@ export const coffre: Coffre | null = globalThis.crypto?.subtle ? {
   copies: async (me, most) => { const s = get(`secours.${me}`); if (!s) return {}; const o: Record<string, string> = {}, k = unb64(s); for (const id of keys(`cle.${me}.`).map((x) => x.slice(`cle.${me}.`.length)).filter((x) => !get(`copie.${me}.${x}`)).slice(0, most)) o[id] = b64(await seal(k, octets(`vynex-secours-1|${me}|${id}`), octets(get(`cle.${me}.${id}`)!))); return o; },
   copied: async (me, kids) => kids.forEach((k) => put(`copie.${me}.${k}`, '1')),
   restore: async (me, code, sig, l) => { const k = await safe(me, code); if ((await check(k)) !== sig) return -1; let n = 0; for (const [id, box] of Object.entries(l)) try { const v = text.decode(await open(k, octets(`vynex-secours-1|${me}|${id}`), unb64(box))); if (v.split('|').length !== 2) continue; if (!get(`cle.${me}.${id}`)) { put(`cle.${me}.${id}`, v); n++; } put(`copie.${me}.${id}`, '1'); } catch { /* copie abîmée */ } put(`secours.${me}`, b64(k)); return n; },
-  forget: async (me) => { for (const s of [`moi.${me}`, `cle.${me}.`, `sur.${me}.`, `vu.${me}.`, `copie.${me}.`, `secours.${me}`]) without(s); },
+  forget: async (me) => { for (const s of [`moi.${me}`, `cle.${me}.`, `sur.${me}.`, `vu.${me}.`, `sert.${me}.`, `fini.${me}.`, `pour.${me}.`, `copie.${me}.`, `secours.${me}`]) without(s); },
 } : null;

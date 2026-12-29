@@ -17,7 +17,8 @@ import type { Msg } from './data';
 import { whereAmI } from './media';
 import { isSealed, openPart, sealLoaded, shut, shutMsg, stateOf, turnedOn, withKey } from './scelle';
 
-type Share = { id: string; me: string; ends: number; conv?: string; kid?: string };
+/** « conv » : discussion chiffrée, chaque point y part fermé. */
+type Share = { id: string; me: string; ends: number; conv?: string };
 /** Mes partages en cours, gardés pour reprendre si l'app a été fermée puis rouverte avant la fin. */
 const useShares = create<{ list: Share[] }>()(persist(() => ({ list: [] as Share[] }), { name: 'vynex.direct', storage: createJSONStorage(() => AsyncStorage) }));
 const forget = (id: string) => useShares.setState((s) => ({ list: s.list.filter((x) => x.id !== id) }));
@@ -26,11 +27,11 @@ export function shareLive(conv: string) {
   const start = (minutes: number) => void attempt(async () => {
     const p = await whereAmI(); if (!p) return;
     const { data } = await supabase.auth.getSession(), me = data.session!.user.id, id = randomUUID();
-    const ends = Date.now() + minutes * 60_000; await sealLoaded(); let kid: string | undefined;
+    const ends = Date.now() + minutes * 60_000; await sealLoaded(); let shutUp = false;
     // Discussion chiffrée : la carte et chaque point partent fermés, le serveur ne sait pas où je suis
-    const closed = () => withKey(me, conv, async (k) => { kid = k; const [a] = await rpc<{ at?: string; code?: string; err?: string }[]>('send_batch', { p: [{ id, conv, live: minutes, sealed: await shutMsg(me, conv, k, id, { k: 'location', b: '', p: { lat: p.lat, lng: p.lng, live: new Date(ends).toISOString() } }), spot: await shut(me, conv, k, id, 'l', JSON.stringify(p)) }] }); if (!a?.at) throw Object.assign(new Error(a?.err ?? ''), { code: a?.code }); });
-    if (isSealed(conv)) await closed(); else try { await rpc('send_live', { p_id: id, p_conversation: conv, p_lat: p.lat, p_lng: p.lng, p_minutes: minutes }); } catch (e) { const x = e as { code?: string; message?: string }; if (!turnedOn(x.code, x.message)) throw e; await stateOf([conv]); await closed(); }
-    useShares.setState((s) => ({ list: [...s.list, { id, me, ends, ...(kid && { conv, kid }) }] }));
+    const closed = () => withKey(me, conv, async (k) => { shutUp = true; const [a] = await rpc<{ at?: string; code?: string; err?: string }[]>('send_batch', { p: [{ id, conv, live: minutes, sealed: await shutMsg(me, conv, k, id, { k: 'location', b: '', p: { lat: p.lat, lng: p.lng, live: new Date(ends).toISOString() } }), spot: await shut(me, conv, k, id, 'l', JSON.stringify(p)) }] }); if (!a?.at) throw Object.assign(new Error(a?.err ?? ''), { code: a?.code }); });
+    if (isSealed(conv)) await closed(); else try { await rpc('send_live', { p_id: id, p_conversation: conv, p_lat: p.lat, p_lng: p.lng, p_minutes: minutes }); } catch (e) { const x = e as { code?: string; message?: string }; if (!turnedOn(x.code, x.message)) throw e; await stateOf(me, [conv]); await closed(); }
+    useShares.setState((s) => ({ list: [...s.list, { id, me, ends, ...(shutUp && { conv }) }] }));
     void tell('message', id); await reload('msgs', 'inbox');
   });
   sheet({ title: 'Position en direct', text: 'Votre position est mise à jour tant que Vynex reste ouvert à l\'écran. En arrière-plan, elle s\'arrête sur le dernier point.', actions: [[15, '15 minutes'], [60, '1 heure'], [480, '8 heures']].map(([m, l]) => ({ label: l as string, on: () => start(m as number) })) });
@@ -46,7 +47,7 @@ export function useLiveShare(me: string) {
         if (s.ends <= Date.now()) { forget(s.id); continue; }
         if (!last) continue;
         const lat = Number(last.coords.latitude.toFixed(5)), lng = Number(last.coords.longitude.toFixed(5));
-        const { data, error } = s.kid && s.conv ? await supabase.rpc('move_live_sealed', { m: s.id, p_sealed: await shut(me, s.conv, s.kid, s.id, 'l', JSON.stringify({ lat, lng })) }) : await supabase.rpc('move_live', { m: s.id, p_lat: lat, p_lng: lng });
+        const { data, error } = s.conv ? await withKey(me, s.conv, (k) => shut(me, s.conv!, k, s.id, 'l', JSON.stringify({ lat, lng })).then((p_sealed) => rpc<boolean>('move_live_sealed', { m: s.id, p_sealed }))).then((x) => ({ data: x, error: null }), (e: Error) => ({ data: null, error: e })) : await supabase.rpc('move_live', { m: s.id, p_lat: lat, p_lng: lng });
         if (!error && data === false) forget(s.id);
       }
     };
