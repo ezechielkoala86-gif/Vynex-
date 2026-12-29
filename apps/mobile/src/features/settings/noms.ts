@@ -1,0 +1,2 @@
+/** Boutons cités par l'assistance, dans la langue de l'app. Même ordre que NOMS, dans supabase/functions/serveur/guide.ts. */
+export const NOMS = ['Groupes', 'Canaux', 'IA', 'Appels', 'Réglages', 'Mon compte', 'Numéro de téléphone', 'Modifier le profil', 'Renvoyer le code', 'Créer un canal', 'Découvrir', 'Abonnés', 'Infos du groupe', 'Communautés', 'Confidentialité', 'Sécurité', 'Apparence', 'Langue', 'Stockage et données', 'Intégrations', 'Abonnement', 'Garder le texte', 'Voix', 'Tester les alertes', 'Ne pas déranger', 'Signaler un problème'];

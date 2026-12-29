@@ -25,6 +25,7 @@ import { subs, useChan, type Chan } from '../channels/data';
 import { tallyOf } from '../channels/plan';
 import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
+import { proofOf } from './media';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useMessages, useRow, quickMsg, type Conv, type Msg } from './data';
 import { asMsg, retry, useOutbox, useUp, type Out } from './outbox';
@@ -93,7 +94,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         ...(!mine && m.kind === 'text' && usePrefs.getState().ai && usePrefs.getState().translate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!), false) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
-        ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id) }] : []),
+        ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id, m.kind === 'image' && m.payload.path && !m.payload.once ? () => proofOf('attachments', m.payload.path!) : undefined) }] : []),
         ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => attempt(() => quickMsg(m, { deleted_at: new Date().toISOString() }, () => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id })))) }] : []),
       ],
     });

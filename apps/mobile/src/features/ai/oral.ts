@@ -1,8 +1,9 @@
 import { AudioSession } from '@livekit/react-native';
 import { mediaDevices, RTCPeerConnection, type MediaStreamTrack } from '@livekit/react-native-webrtc';
-import { PermissionsAndroid, Platform } from 'react-native';
+import { AppState, PermissionsAndroid, Platform } from 'react-native';
 import { api } from '../../core/api';
-import { level } from '../../core/reseau';
+import { langue } from '../../core/langue';
+import { level, onBack } from '../../core/reseau';
 import { usePrefs } from '../../core/theme';
 import { hush } from '../messages/voice';
 import { aiAllowed } from './api';
@@ -24,7 +25,8 @@ type Opts = {
   mic?: boolean; voice?: string;
 };
 type On = { state: (s: State) => void; lost: (why: Lost, e?: unknown) => void; bad?: (why: 'quota' | 'panne', code: string) => void; note?: (code: string) => void; loud?: (on: boolean) => void; weak?: (on: boolean) => void };
-export type Talk = { stop: () => void; tap: () => void; mute: (on: boolean) => void; aloud: (on: boolean) => Promise<void>; ready: () => number };
+/** « brief » : cette liaison s'est ouverte par le chemin court. S'il échoue, la suivante prend le chemin ordinaire. */
+export type Talk = { stop: () => void; tap: () => void; mute: (on: boolean) => void; aloud: (on: boolean) => Promise<void>; ready: () => number; brief: boolean };
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
 const LONG = 30 * 60_000, SLEEP = 60_000, HOLE = 7000, TAIL = 350;
@@ -48,11 +50,28 @@ const soundOff = () => { clearTimeout(closing); if (up) closing = setTimeout(() 
 export const giveSound = () => { clearTimeout(closing); closing = undefined; if (up) { up = false; void AudioSession.stopAudioSession(); } };
 const worn = async () => (await AudioSession.getAudioOutputs()).find((x) => x === 'bluetooth' || x === 'headset');
 
+/* ── La liaison, préparée d'avance : au toucher, il ne reste qu'à demander la discussion. ── */
+/** Numéro du canal de texte, convenu d'avance avec OpenAI : il est prêt dès que la liaison l'est, trois allers-retours plus tôt. */
+const CANAL = 4;
+type Wire = { pc: RTCPeerConnection; both: ReturnType<RTCPeerConnection['addTransceiver']>; line: ReturnType<RTCPeerConnection['createDataChannel']>; offer: Promise<{ type: string; sdp: string }>; brief: boolean };
+let brief = true, spare: Wire | undefined, unused: Timer;
+/** Faux dès qu'une ouverture par le chemin court a échoué. */
+export const briefly = () => brief;
+function wire(): Wire {
+  const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle', ...(brief && { enableSctpSnap: true }) } as never), both = pc.addTransceiver('audio', { direction: 'sendrecv' }), line = pc.createDataChannel('oai-events', brief ? { negotiated: true, id: CANAL } : {}), offer = pc.createOffer({}) as Wire['offer'];
+  offer.catch(() => {}); return { pc, both, line, offer, brief };
+}
+const unspare = () => { clearTimeout(unused); const w = spare; spare = undefined; if (w) { try { w.line.close(); } catch { /* jamais ouverte */ } try { w.pc.close(); } catch { /* idem */ } } };
+/** Page de l'IA ouverte : le téléphone prépare une liaison. Rien n'est envoyé, le micro reste fermé. Elle est rendue si personne ne s'en sert. */
+export function prepare() { if (spare || AppState.currentState !== 'active') return; try { spare = wire(); unused = setTimeout(unspare, 180_000); } catch { /* elle se préparera au toucher */ } }
+AppState.addEventListener('change', (x) => { if (x === 'background') unspare(); });
+onBack((neuf) => { if (neuf) unspare(); });
+
 export function talk(o: Opts, on: On): Talk {
   const prefs = usePrefs.getState(), born = Date.now(), open = o.mic !== false;
   let s = begin(open && !prefs.cutIn, o.before), over = false, muted = false, deaf = false, ready = 0, mic: MediaStreamTrack | undefined;
   let sleep: Timer, hole: Timer, tail: Timer, opening: Timer, route: Timer;
-  const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' }), both = pc.addTransceiver('audio', { direction: 'sendrecv' }), line = pc.createDataChannel('oai-events');
+  const w = spare ?? wire(), { pc, both, line } = w; clearTimeout(unused); spare = undefined;
   const send = (x: object) => { const now = () => { try { line.send(JSON.stringify(x)); } catch { /* la liaison vient de tomber */ } }; if (line.readyState === 'open') now(); else if (line.readyState === 'connecting') line.addEventListener('open', now); };
   const ears = () => { if (mic) mic.enabled = !muted && !deaf; };
   const stop = () => {
@@ -60,6 +79,8 @@ export function talk(o: Opts, on: On): Talk {
     try { mic?.stop(); } catch { /* déjà fermé */ } try { line.close(); } catch { /* idem */ } try { pc.close(); } catch { /* idem */ } soundOff();
   };
   const lost = (why: Lost, e?: unknown) => { if (over) return; stop(); on.lost(why, e); };
+  /** La liaison est là, mais le canal convenu ne répond pas : les prochaines s'ouvriront par le chemin ordinaire. */
+  const longWay = () => { if (over || ready) return; brief = false; lost('coupure', new Error('canal convenu sans réponse')); };
   const long = setTimeout(() => lost('longue'), LONG);
   const act = (list: Do[]) => {
     for (const x of list) {
@@ -85,24 +106,28 @@ export function talk(o: Opts, on: On): Talk {
   pc.addEventListener('connectionstatechange', () => {
     clearTimeout(hole); on.weak?.(pc.connectionState === 'disconnected'); if (pc.connectionState === 'failed' || pc.connectionState === 'closed') return lost('coupure', new Error(`liaison ${pc.connectionState}`));
     if (pc.connectionState === 'disconnected') hole = setTimeout(() => lost('coupure'), HOLE); // le réseau revient souvent tout seul
+    if (pc.connectionState === 'connected' && w.brief && !ready) hole = setTimeout(longWay, level() ? 4000 : 2500);
   });
   const go = async () => {
     aiAllowed();
     if (open && !(await allowed())) return lost('micro');
-    if (over) return; hush(); quiet(); await soundOn(); if (over) return soundOff();
-    // Le micro s'ouvre pendant que la liaison se prépare : personne n'attend l'autre. Écho et bruit sont retirés par défaut, comme pendant un appel
+    if (over) return; hush(); quiet();
+    // Le son, le micro et la demande au serveur partent ensemble : personne n'attend l'autre
+    const sound = soundOn().then(() => { if (over && !up) void AudioSession.stopAudioSession(); }); sound.catch(() => {});
+    // Écho et bruit sont retirés par défaut, comme pendant un appel
     const mine = open ? mediaDevices.getUserMedia({ audio: true }).then(async (st: any) => { mic = st.getAudioTracks()[0] as MediaStreamTrack; if (over) return mic.stop(); ears(); await both.sender.replaceTrack(mic); }) : Promise.resolve();
     mine.catch(() => {}); // l'erreur est lue plus bas
     if (open) route = setTimeout(() => void worn().then((x) => { if (!over) on.loud?.(!x); }).catch(() => {}), 700); // le temps qu'Android trouve les écouteurs
-    await pc.setLocalDescription(await pc.createOffer({}) as never);
-    const r = await api<{ sdp?: string; repli?: boolean }>('POST', '/ai/direct', { sdp: pc.localDescription?.sdp, voix: (o.voice ?? prefs.lvoice) || undefined, vitesse: prefs.rate, sens: prefs.sens, anglais: globalThis.__en, texte: open && prefs.keepText, ...(o.before?.length && { avant: o.before.filter((x) => x.text).slice(-12).map((x) => ({ role: x.role, content: x.text })) }) }, 12_000);
-    if (over) return; if (!r.sdp) return lost('repli');
+    const offer = await w.offer, local = pc.setLocalDescription(offer as never); local.catch(() => {}); if (over) return;
+    const r = await api<{ sdp?: string; repli?: boolean; canal?: boolean }>('POST', '/ai/direct', { sdp: offer.sdp, ...(w.brief && { canal: CANAL }), voix: (o.voice ?? prefs.lvoice) || undefined, vitesse: prefs.rate, sens: prefs.sens, langue, anglais: langue === 'en', texte: open && prefs.keepText, ...(o.before?.length && { avant: o.before.filter((x) => x.text).slice(-12).map((x) => ({ role: x.role, content: x.text })) }) }, 12_000);
+    if (over) return; if (r.canal === false) return longWay(); if (!r.sdp) return lost('repli');
+    await Promise.all([sound, local]); if (over) return;
     opening = setTimeout(() => lost('coupure', new Error(`liaison sans réponse, ${pc.connectionState}, ${pc.iceConnectionState}`)), level() ? 10_000 : 7000);
     await pc.setRemoteDescription({ type: 'answer', sdp: r.sdp }); await mine.catch((e) => { throw Object.assign(new Error(String(e?.message ?? e)), { mic: true }); });
   };
   go().catch((e) => lost(e?.mic ? 'micro' : 'refus', e));
   return {
-    stop, ready: () => ready,
+    stop, ready: () => ready, brief: w.brief,
     tap: () => { if (over) return; const r = tapped(s); act(r.act); r.send.forEach(send); show(r.s); },
     mute: (x) => { muted = x; ears(); if (s.step === 'listen') show(s); },
     aloud: async (x) => { await AudioSession.selectAudioOutput(x ? 'speaker' : (await worn()) ?? 'earpiece'); },

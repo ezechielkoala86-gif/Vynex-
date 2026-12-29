@@ -1,7 +1,7 @@
 import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { AppState, Linking, Vibration } from 'react-native';
-import { join } from '../features/communities/Communities';
+import { openInvite } from '../features/groups/invite';
 import { chanOf, type Chan } from '../features/channels/data';
 import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Conv, type Msg, type Row } from '../features/messages/data';
@@ -97,7 +97,7 @@ export function Live({ me }: { me: string }) {
 
   /* Liens vynex:// et notifications touchées */
   useEffect(() => {
-    const url = (u?: string | null) => { const m = /vynex:\/\/(u|c)\/([a-z0-9_.]{3,64})/i.exec(u ?? ''); if (!m) return; if (m[1] === 'c') void join(m[2]); else void searchProfiles(m[2]).then((l) => { const x = l.find((p) => p.username === m[2].toLowerCase()); if (x) nav.navigate('Person', { id: x.id }); }).catch(() => {}); };
+    const url = (u?: string | null) => { const m = /vynex:\/\/(u|c|g)\/([a-z0-9_.]{3,64})/i.exec(u ?? ''); if (!m) return; if (m[1].toLowerCase() !== 'u') void openInvite(m[2]); else void searchProfiles(m[2]).then((l) => { const x = l.find((p) => p.username === m[2].toLowerCase()); if (x) nav.navigate('Person', { id: x.id }); }).catch(() => {}); };
     void Linking.getInitialURL().then(url); const a = Linking.addEventListener('url', (e) => url(e.url));
     const b = Notifications.addNotificationResponseReceivedListener((r) => { const d = r.notification.request.content.data as { conv?: string; story?: string; person?: string }; if (d?.conv) nav.navigate('Chat', { id: d.conv }); else if (d?.person) nav.navigate('Person', { id: d.person }); else if (d?.story) nav.navigate('StoryView', { user: d.story }); });
     return () => { a.remove(); b.remove(); };

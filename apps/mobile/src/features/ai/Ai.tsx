@@ -1,20 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { setStringAsync } from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
-import { AudioLines, Copy, FileText, History, Mic, Plus, RefreshCw, Send, Sparkles, Square, SquarePen, Trash2, Volume2, X, type IconType } from '../../core/icones';
-import { useEffect, useRef, useState } from 'react';
+import { AudioLines, Copy, FileText, Flag, History, Mic, Plus, RefreshCw, Send, Sparkles, Square, SquarePen, Trash2, Volume2, X, type IconType } from '../../core/icones';
+import { useFocusEffect } from '@react-navigation/native';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { client, ok } from '../../core/db';
 import { attempt, sheet, toast, why } from '../../core/dialog';
-import { nav, useNav } from '../../core/nav';
+import { nav, useNav, useTab } from '../../core/nav';
 import { ago } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Button, Card, Empty, Field, Ico, Item, Line, Txt } from '../../core/ui';
+import { reportAi } from '../people/actions';
 import { LANGS, PROMPTS, streamAi, transcribeAudio, useModels, useServices, type AiMsg } from './api';
 import { pickFile, pickImages, shown, snap, withText, type Piece } from './files';
 import { askChange, MadeImage } from './Made';
 import { Markdown } from './Markdown';
+import { prepare } from './oral';
 import { quiet, say, useDictation } from './speech';
 
 const IDEAS = ['Crée une image d\'un marché coloré à Ouagadougou au coucher du soleil', 'Écris un message pour souhaiter un bon anniversaire', 'Donne-moi 5 idées de publications pour ma boutique'];
@@ -33,6 +36,8 @@ export function Ai() {
   const mic = useDictation(() => void dictate()), off = s.data && !s.data.ia, now = models?.models.find((x) => x.id === model) ?? models?.models[0];
   const past = useQuery({ queryKey: ['ai-chats'], queryFn: async () => ok(await supabase.from('ai_conversations').select('id, title, messages, updated_at').order('updated_at', { ascending: false }).limit(60)) as Conv[] });
   useEffect(() => () => { ctl.current?.abort(); quiet(); }, []);
+  // Page affichée : la liaison du mode vocal se prépare sur le téléphone, sans rien envoyer
+  const here = useTab((x) => x.tab === 'ai') && linked && !!models?.direct?.on; useFocusEffect(useCallback(() => { if (!here) return; const x = setTimeout(prepare, 700); return () => clearTimeout(x); }, [here]));
   const ask = async (next: AiMsg[]) => {
     const k = ++run.current; quiet(); setReading(-1); setBad(''); setBusy(true); setDrawing(false); setM(next); stick.current = true; ctl.current = new AbortController();
     try {
@@ -58,7 +63,7 @@ export function Ai() {
           ListEmptyComponent={<View style={{ flex: 1, justifyContent: 'center', gap: 16, paddingVertical: 10 }}><View style={{ alignItems: 'center', gap: 10 }}><Sparkles size={44} color={c.main} strokeWidth={1.6} /><Txt bold style={{ fontSize: 21, lineHeight: 28, textAlign: 'center' }}>Que voulez-vous faire ?</Txt></View><Button label="Parler avec Vynex AI" icon={<AudioLines size={21} color={c.onMain} />} onPress={() => n.navigate('AiVoice')} /><Card>{IDEAS.map((x, i) => <View key={x}>{i > 0 && <Line inset={14} />}<Item label={x} on={() => go(x)} /></View>)}</Card></View>}
           ListFooterComponent={<>{busy && drawing ? <View style={{ width: 300, maxWidth: '100%', aspectRatio: 1, borderRadius: 16, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 12 }}><ActivityIndicator color={c.main} size="large" /><Txt dim>Création de l'image…</Txt><Txt dim style={{ fontSize: 13 }}>Cela peut prendre une minute.</Txt></View> : busy && m.at(-1)?.role === 'user' && <ActivityIndicator color={c.main} style={{ alignSelf: 'flex-start', margin: 6 }} accessibilityLabel="Vynex AI réfléchit" />}{!!bad && <View style={{ gap: 4 }}><Txt style={{ color: c.danger }}>{bad}</Txt><View style={{ alignItems: 'flex-start' }}><Act icon={RefreshCw} label="Réessayer" on={again} /></View></View>}</>}
           renderItem={({ item: x, index: i }) => { if (x.role === 'user') { const v = shown(x.content), names = [...v.names, ...(x.images ? [] : x.joined ?? []), ...(x.images ? (x.files ?? []).map((f) => f.name) : [])]; return <View style={{ alignSelf: 'flex-end', maxWidth: '86%', alignItems: 'flex-end', gap: 6 }}>{x.images?.map((u, k) => <Image key={k} source={{ uri: u }} accessibilityLabel="Image jointe" style={{ width: 170, height: 130, borderRadius: 14 }} />)}{names.map((f, k) => <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: 12, borderWidth: 1, borderColor: c.line, paddingHorizontal: 11, paddingVertical: 7 }}><FileText size={16} color={c.main} /><Txt n={1} style={{ fontSize: 14 }}>{f}</Txt></View>)}{!!v.text && <View style={{ backgroundColor: c.bub, borderRadius: 18, borderBottomRightRadius: 5, paddingHorizontal: 13, paddingVertical: 9 }}><Txt style={{ color: '#FFFFFF' }}>{v.text}</Txt></View>}</View>; }
-            const end = i === m.length - 1, live = end && busy; return <View>{!!x.content && <Markdown text={x.content} />}{!!x.created && <MadeImage created={x.created} alt={x.alt ?? ''} change={end && !busy ? () => { askChange(); field.current?.focus(); } : undefined} />}{!live && !!x.content && <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}><Act icon={Copy} label="Copier" on={() => { void setStringAsync(x.content); toast('Copié'); }} /><Act icon={reading === i ? Square : Volume2} label={reading === i ? 'Arrêter' : 'Écouter'} on={() => read(i, x.content)} />{end && <Act icon={RefreshCw} label="Régénérer" on={again} />}</View>}</View>; }} />
+            const end = i === m.length - 1, live = end && busy; return <View>{!!x.content && <Markdown text={x.content} />}{!!x.created && <MadeImage created={x.created} alt={x.alt ?? ''} change={end && !busy ? () => { askChange(); field.current?.focus(); } : undefined} />}{!live && !!x.content && <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}><Act icon={Copy} label="Copier" on={() => { void setStringAsync(x.content); toast('Copié'); }} /><Act icon={reading === i ? Square : Volume2} label={reading === i ? 'Arrêter' : 'Écouter'} on={() => read(i, x.content)} />{end && <Act icon={RefreshCw} label="Régénérer" on={again} />}<Act icon={Flag} label="Signaler" on={() => reportAi(x.content)} /></View>}</View>; }} />
         <View style={{ paddingHorizontal: 6, paddingTop: 7, paddingBottom: 6, borderTopWidth: 1, borderColor: c.line }}>
           {!!pieces.length && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 8, paddingBottom: 8 }}>{pieces.map((p, i) => <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, height: 48, borderRadius: 12, backgroundColor: c.field, paddingLeft: p.preview ? 4 : 11, maxWidth: 210 }}>{p.preview ? <Image source={{ uri: p.preview }} style={{ width: 40, height: 40, borderRadius: 9 }} /> : <><FileText size={18} color={c.main} /><Txt n={1} style={{ fontSize: 14, flexShrink: 1 }}>{p.name}</Txt></>}<Ico icon={X} label={`Retirer ${p.name}`} size={38} color={c.dim} on={() => setPieces(pieces.filter((_, k) => k !== i))} /></View>)}</ScrollView>}
           <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>

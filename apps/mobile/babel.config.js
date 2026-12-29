@@ -3,6 +3,6 @@ const { dirname } = require('path');
 const expo = require.resolve('babel-preset-expo', { paths: [dirname(require.resolve('expo/package.json'))] });
 
 module.exports = (api) => {
-  api.cache.using(() => require('fs').statSync(require.resolve('./outils/en.json')).mtimeMs);
+  api.cache.using(() => require('fs').statSync(require.resolve('./outils/langues/en.json')).mtimeMs);
   return { presets: [expo], plugins: ['./outils/langue.js'] };
 };

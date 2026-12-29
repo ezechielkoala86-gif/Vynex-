@@ -8,7 +8,10 @@ import android.net.Uri
 /** Android l'appelle au tout début, avant que l'app n'ouvre sa première liaison. Ne contient et ne partage aucune donnée. */
 class Debut : ContentProvider() {
   override fun onCreate(): Boolean {
-    context?.let { Reseau.prepare(it) }
+    context?.let {
+      Langue.direction(it)
+      Reseau.prepare(it)
+    }
     return true
   }
 

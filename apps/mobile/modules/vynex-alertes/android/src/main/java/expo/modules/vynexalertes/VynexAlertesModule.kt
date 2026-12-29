@@ -118,11 +118,27 @@ class VynexAlertesModule : Module() {
     }
 
     // Langue de l'app : lue au démarrage, avant le premier écran. Les alertes et leurs réglages la suivent
-    Function("lang") { Alerts.prefs(context).getString("lang", "fr") }
+    Function("lang") { Langue.current(context) }
 
     Function("setLang") { l: String ->
       Alerts.prefs(context).edit().putString("lang", l).commit()
-      Alerts.channels(context)
+      Langue.direction(context)
+    }
+
+    // Textes des alertes dans cette langue
+    Function("setTexts") { json: String ->
+      if (Alerts.prefs(context).getString("textes", null) != json) {
+        Alerts.prefs(context).edit().putString("textes", json).commit()
+        Alerts.channels(context)
+      }
+    }
+
+    // Autre sens de lecture : Android reconstruit tout l'écran, l'app se relance entièrement
+    Function("restart") {
+      context.packageManager.getLaunchIntentForPackage(context.packageName)?.component?.let {
+        context.startActivity(Intent.makeRestartActivityTask(it))
+        Runtime.getRuntime().exit(0)
+      }
     }
 
     // Bouton d'alerte qui a ouvert l'app. Rendu une seule fois.

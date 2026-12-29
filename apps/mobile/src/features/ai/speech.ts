@@ -2,6 +2,7 @@ import { useAudioRecorder, RecordingPresets, requestRecordingPermissionsAsync, s
 import * as Speech from 'expo-speech';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from '../../core/dialog';
+import { voix as langVoix } from '../../core/langue';
 import { usePrefs } from '../../core/theme';
 import { hush } from '../messages/voice';
 import { toBase64 } from './files';
@@ -55,8 +56,8 @@ export function sample(id: string) {
 let gen = 0, queued = 0, line: Promise<unknown> = Promise.resolve(), back: Promise<unknown> = line, loading: Promise<string | null> = Promise.resolve(null);
 function phone(x: string, done?: () => void, bad?: () => void, stopped?: () => void) {
   const { voice, rate } = usePrefs.getState();
-  Speech.speak(x, { language: globalThis.__en ? 'en-US' : 'fr-FR', ...(voice && { voice }), rate, onDone: done, onStopped: stopped, onError: () => { bad?.(); done?.(); } });
+  Speech.speak(x, { language: langVoix, ...(voice && { voice }), rate, onDone: done, onStopped: stopped, onError: () => { bad?.(); done?.(); } });
 }
 export const quiet = () => { gen++; queued = 0; line = back = Promise.resolve(); loading = Promise.resolve(null); stopClip(); void Speech.stop(); };
 /** Voix du téléphone dans la langue de l'app. */
-export async function phoneVoices() { const mine = globalThis.__en ? /^en/i : /^fr/i; return (await Promise.race([Speech.getAvailableVoicesAsync(), new Promise<Speech.Voice[]>((r) => setTimeout(() => r([]), 6000))])).filter((v) => mine.test(v.language)).sort((a, b) => Number(b.quality === 'Enhanced') - Number(a.quality === 'Enhanced') || a.identifier.localeCompare(b.identifier)); }
+export async function phoneVoices() { const mine = new RegExp('^' + langVoix.slice(0, 2), 'i'); return (await Promise.race([Speech.getAvailableVoicesAsync(), new Promise<Speech.Voice[]>((r) => setTimeout(() => r([]), 6000))])).filter((v) => mine.test(v.language)).sort((a, b) => Number(b.quality === 'Enhanced') - Number(a.quality === 'Enhanced') || a.identifier.localeCompare(b.identifier)); }

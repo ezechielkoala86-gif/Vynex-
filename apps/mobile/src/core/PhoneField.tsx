@@ -27,7 +27,7 @@ export function PhoneField({ label, value, on, error, onSubmit, auto }: { label:
   );
 }
 // La liste est rangée en français : en anglais, on la range de nouveau
-const ALL = globalThis.__en ? [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1])) : COUNTRIES;
+const ALL = globalThis.__l ? [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1])) : COUNTRIES;
 function Countries({ picked, on, close }: { picked: string; on: (iso: string) => void; close: () => void }) {
   const c = useTheme(), [q, setQ] = useState('');
   const list = useMemo(() => { const x = flat(q.trim()), d = x.replace(/^(\+|00)/, ''), all = [...ALL.filter((y) => y[0] === picked), ...ALL.filter((y) => y[0] !== picked)]; return !x ? all : /^\d+$/.test(d) ? all.filter((y) => y[2].startsWith(d)).sort((a, b) => a[2].length - b[2].length) : all.filter((y) => flat(y[1]).includes(x) || y[0].toLowerCase() === x); }, [q, picked]);

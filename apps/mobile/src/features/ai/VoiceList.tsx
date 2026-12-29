@@ -3,7 +3,7 @@ import { toast, why } from '../../core/dialog';
 import { usePrefs } from '../../core/theme';
 import { Card, Item } from '../../core/ui';
 import { useModels } from './api';
-import { talk, type Talk } from './oral';
+import { briefly, talk, type Talk } from './oral';
 
 /** Voix naturelles qui lisent les réponses écrites. Toucher une voix la choisit et fait entendre un exemple. */
 export function VoiceList({ onPick }: { onPick: (id: string) => void }) {
@@ -19,7 +19,7 @@ export function LiveVoices({ onPick }: { onPick?: () => void }) {
     quit(); setWait(voice); let spoke = false;
     const me = talk({ mic: false, voice, hello: 'Bonjour, je suis Vynex AI. Comment puis-je vous aider ?' }, {
       state: (s) => { if (demo.current !== me) return; if (s.step === 'speak') { spoke = true; setWait(''); } else if (spoke && s.step === 'listen') setTimeout(() => { if (demo.current === me) quit(); }, 500); }, // la fin de la phrase arrive encore
-      lost: (_, e) => { if (demo.current !== me) return; quit(); toast(e ? why(e) : 'Exemple indisponible pour le moment.'); }, bad: () => { if (demo.current === me) { quit(); toast('Exemple indisponible pour le moment.'); } },
+      lost: (what, e) => { if (demo.current !== me) return; if (what === 'coupure' && me.brief && !briefly()) return hear(voice); quit(); toast(e ? why(e) : 'Exemple indisponible pour le moment.'); }, bad: () => { if (demo.current === me) { quit(); toast('Exemple indisponible pour le moment.'); } },
     });
     demo.current = me;
   };

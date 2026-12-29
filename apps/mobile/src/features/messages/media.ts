@@ -26,6 +26,11 @@ export async function shrink(uri: string, w: number, h: number, mime = 'image/jp
   const thumb = clear ? undefined : await ImageManipulator.manipulate(r.uri).resize(w >= h ? { width: 40 } : { height: 40 }).renderAsync().then((x) => x.saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true })).then((x) => x.base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '')).catch(() => undefined);
   return { ...(thumb && { thumb }), uri: r.uri, mime: clear ? 'image/webp' : 'image/jpeg', size: await sizeOf(r.uri), name: clear ? 'photo.webp' : 'photo.jpg', w: r.width, h: r.height };
 }
+/** Photo réduite d'un contenu signalé, assez grande pour que l'équipe puisse juger. */
+export async function proofOf(bucket: 'attachments' | 'stories', path: string): Promise<string | undefined> {
+  const r = await (await ImageManipulator.manipulate(await link(bucket, path)).resize({ width: 480 }).renderAsync()).saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true });
+  return r.base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '');
+}
 export type Picked = { kind: 'image' | 'video'; file: LocalFile };
 async function convert(list: ImagePicker.ImagePickerAsset[], story = false): Promise<Picked[]> {
   const out: Picked[] = [];

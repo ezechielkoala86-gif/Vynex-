@@ -9,6 +9,7 @@
     "ios": "expo run:ios",
     "verif": "tsc --noEmit",
     "test": "node --test test/*.test.ts",
+    "langues": "node outils/tables.js",
     "postinstall": "node outils/webrtc.js"
   },
   "dependencies": {

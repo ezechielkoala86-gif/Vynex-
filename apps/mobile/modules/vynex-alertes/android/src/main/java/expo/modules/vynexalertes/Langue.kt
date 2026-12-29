@@ -1,68 +1,51 @@
 package expo.modules.vynexalertes
 
 import android.content.Context
+import com.facebook.react.modules.i18nmanager.I18nUtil
+import java.util.Locale
+import org.json.JSONObject
 
-/** Textes des alertes en anglais, quand la personne a choisi cette langue dans Vynex. Un texte inconnu reste en français. */
+/** Langue des alertes : celle choisie dans Vynex. L'app confie ses textes à chaque ouverture ; un texte inconnu reste en français. */
 internal object Langue {
-  private val EN = mapOf(
-    "Nouveau message" to "New message",
-    "Nouvelle publication" to "New post",
-    "Photo" to "Photo",
-    "Vidéo" to "Video",
-    "Message vocal" to "Voice message",
-    "Position" to "Location",
-    "Sondage" to "Poll",
-    "Autocollant" to "Sticker",
-    "Vous" to "You",
-    "Votre réponse" to "Your reply",
-    "Répondre" to "Reply",
-    "Refuser" to "Decline",
-    "Accepter" to "Accept",
-    "Rappeler" to "Call back",
-    "Raccrocher" to "Hang up",
-    "Appel vidéo entrant" to "Incoming video call",
-    "Appel audio entrant" to "Incoming audio call",
-    "Appel vidéo manqué" to "Missed video call",
-    "Appel audio manqué" to "Missed audio call",
-    "Appel vidéo en cours" to "Video call in progress",
-    "Appel audio en cours" to "Audio call in progress",
-    "Appels" to "Calls",
-    "Appels audio" to "Audio calls",
-    "Appels vidéo" to "Video calls",
-    "Appels manqués" to "Missed calls",
-    "Appel en cours" to "Call in progress",
-    "Appels, sonnerie du téléphone" to "Calls, phone ringtone",
-    "Messages, son du téléphone" to "Messages, phone sound",
-    "Messages, vibration seule" to "Messages, vibration only",
-    "Messages sans son" to "Messages without sound",
-    "Goutte" to "Drop",
-    "Cristal" to "Crystal",
-    "Éclat" to "Spark",
-    "Carillon" to "Chimes",
-    "Classique" to "Classic",
-    "Douce" to "Soft",
-    "veut devenir votre ami" to "wants to be your friend",
-    "a accepté votre demande" to "accepted your request",
-    "Nouvelle connexion à votre compte" to "New login to your account",
-    "Si ce n'est pas vous, ouvrez Vynex et déconnectez cet appareil." to "If this wasn't you, open Vynex and log out that device.",
-    "Sécurité de votre compte" to "Your account security",
-    "La double authentification est activée." to "Two-step verification is on.",
-    "La double authentification a été désactivée." to "Two-step verification was turned off.",
-    "Votre numéro de téléphone a été changé." to "Your phone number was changed.",
-    "Un réglage de sécurité a changé." to "A security setting changed.",
-    "Les alertes marchent sur ce téléphone." to "Alerts work on this phone.",
-  )
+  /** Langues écrites de droite à gauche. */
+  private val INVERSE = setOf("ar")
+  @Volatile private var kept: Pair<String, JSONObject>? = null
 
-  /** Textes qui contiennent un nom. */
-  private val NOMS = listOf(
-    "vous a ajouté au groupe « " to "added you to the group “",
-    "vous a nommé administrateur du canal « " to "made you an administrator of the channel “",
-  )
+  /** Choix de la personne. Tout premier démarrage : la langue du téléphone. Un compte déjà ouvert avant ce choix garde le français. */
+  @Synchronized
+  fun current(c: Context): String {
+    val p = Alerts.prefs(c)
+    p.getString("lang", null)?.let { return it }
+    val l = if (p.getString("url", null) != null) "fr" else Locale.getDefault().language.let { if (it == "in") "id" else it }.ifEmpty { "fr" }
+    p.edit().putString("lang", l).commit()
+    return l
+  }
+
+  /** Sens de l'écran : de droite à gauche seulement si la langue de Vynex s'écrit ainsi, quelle que soit celle du téléphone. */
+  fun direction(c: Context) {
+    val inverse = current(c) in INVERSE
+    I18nUtil.instance.allowRTL(c, inverse)
+    I18nUtil.instance.forceRTL(c, inverse)
+  }
+
+  private fun texts(c: Context): JSONObject {
+    val s = Alerts.prefs(c).getString("textes", null) ?: "{}"
+    kept?.let { if (it.first == s) return it.second }
+    return (try { JSONObject(s) } catch (e: Exception) { JSONObject() }).also { kept = s to it }
+  }
 
   fun tr(c: Context, s: String): String {
-    if (Alerts.prefs(c).getString("lang", "fr") != "en") return s
-    EN[s]?.let { return it }
-    for ((fr, en) in NOMS) if (s.startsWith(fr) && s.endsWith(" »")) return en + s.removePrefix(fr).removeSuffix(" »") + "”"
+    val t = texts(c)
+    if (t.length() == 0) return s
+    if (t.has(s)) return t.getString(s)
+    // Textes qui contiennent un nom : « vous a ajouté au groupe « {0} » »
+    for (k in t.keys()) {
+      val i = k.indexOf("{0}")
+      if (i < 0) continue
+      val a = k.substring(0, i)
+      val b = k.substring(i + 3)
+      if (s.length >= a.length + b.length && s.startsWith(a) && s.endsWith(b)) return t.getString(k).replace("{0}", s.substring(a.length, s.length - b.length))
+    }
     return s
   }
 }

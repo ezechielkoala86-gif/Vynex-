@@ -1,10 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetch as streamFetch } from 'expo/fetch';
 import { dit } from '../../core/erreurs';
+import { langue } from '../../core/langue';
 import { api, BASE } from '../../core/api';
 import { heard, loaded } from '../../core/reseau';
 import { token } from '../../core/supabase';
 import { usePrefs } from '../../core/theme';
+import { NOMS } from '../settings/noms';
 
 export type AiFile = { name: string; data: string };
 export type AiMsg = { role: 'user' | 'assistant'; content: string; images?: string[]; files?: AiFile[]; joined?: string[]; created?: string; alt?: string };
@@ -24,7 +26,7 @@ export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: stri
 }
 async function stream(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   const clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>, t: string;
-  try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, save: o.save !== false, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice && !o.help, ...(o.help && { save: false, aide: true, anglais: globalThis.__en }) }) }); }
+  try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, save: o.save !== false, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice && !o.help, ...(o.help && { save: false, aide: true, langue, anglais: langue === 'en', noms: NOMS }) }) }); }
   catch (e) { if (o.stop.aborted) return { text: '' }; throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
   if (!r.ok || !r.body) { const j = await r.json().catch(() => null) as { message?: string } | null; throw new Error(j?.message ?? 'Vynex AI ne répond pas pour le moment.'); }
   const read = r.body.getReader(), utf = new TextDecoder(); let rest = new Uint8Array(0), text = '', end: { conversation?: string } | null = null, made: { created: string; alt: string } | undefined;

@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { Bug, FileDown, LifeBuoy, Lightbulb, Phone, Smartphone, Trash2, UserRound } from '../../core/icones';
+import { Bug, FileDown, FileText, LifeBuoy, Lightbulb, Lock as Padlock, Phone, ShieldCheck, Smartphone, Trash2, UserRound, type IconType } from '../../core/icones';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
@@ -18,7 +18,9 @@ import { newPhone, PhoneField } from '../../core/PhoneField';
 import { forgetPics } from '../../core/pic';
 import { forgetFiles } from '../messages/save';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
-import { LANGUES, langue, setLangue, type Langue } from '../../core/langue';
+import { CONFIRMER } from '../../core/erreurs';
+import { LangList } from '../../core/LangList';
+import { langue, setLangue, type Langue } from '../../core/langue';
 import { useNav, type S } from '../../core/nav';
 import { ago } from '../../core/profiles';
 import { pushOn, registerPush } from '../../core/push';
@@ -66,7 +68,7 @@ async function exportAll(me: string) {
   const messages: unknown[] = []; for (let i = 0; i < 50_000; i += 1000) { const d = ok(await supabase.from('messages').select('*').eq('sender_id', me).order('created_at').range(i, i + 999)); messages.push(...d); if (d.length < 1000) break; }
   const f = new File(Paths.cache, 'mes-donnees-vynex.json'); if (f.exists) f.delete(); f.create(); f.write(JSON.stringify({ ...out, messages }, null, 2)); await Sharing.shareAsync(f.uri, { mimeType: 'application/json' });
 }
-function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut), mot = langue === 'en' ? 'DELETE' : 'SUPPRIMER'; return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== mot} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: 'SUPPRIMER' }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
+function Delete({ close }: { close: () => void }) { const [w, setW] = useState(''), [busy, setBusy] = useState(false), out = useAuth((s) => s.signOut), mot = 'SUPPRIMER'; return <><Field label="Écrivez SUPPRIMER pour confirmer" value={w} onChangeText={setW} autoCapitalize="characters" /><Button label="Supprimer pour toujours" kind="danger" busy={busy} disabled={w.trim().toUpperCase() !== mot} onPress={async () => { setBusy(true); if (await attempt(() => api('DELETE', '/account', { confirm: CONFIRMER }, 60_000), 'Compte supprimé')) { close(); await out(); } setBusy(false); }} /></>; }
 function Account() {
   const u = useAuth((s) => s.session?.user), { me } = useCalls(), [busy, setBusy] = useState(false), n = useNav();
   return <><Head>Informations personnelles</Head><Card><Item icon={UserRound} label="Nom, identifiant et photo" on={() => n.navigate('EditProfile')} /></Card>
@@ -154,7 +156,7 @@ function Look() {
 function Lang() {
   const { call } = useCalls();
   const pick = (l: Langue) => (l === langue ? undefined : call.phase !== 'idle' && call.phase !== 'ended' ? toast("Terminez d'abord l'appel en cours.") : void attempt(() => setLangue(l)));
-  return <><Card>{LANGUES.map(([k, name], i) => <View key={k}>{i > 0 && <Line inset={16} />}<Item label={name} picked={langue === k} on={() => pick(k)} /></View>)}</Card><Txt dim style={{ fontSize: 14, padding: 8 }}>Vynex se relance pour changer de langue. Vos messages ne sont pas traduits.</Txt></>;
+  return <><LangList on={pick} /><Txt dim style={{ fontSize: 14, padding: 8 }}>Vynex se relance pour changer de langue. Vos messages ne sont pas traduits.</Txt></>;
 }
 /* ── Voix ── */
 function VoicePage() {
@@ -195,7 +197,8 @@ const FAQ: [string, string][] = [
   ['Je change de carte SIM, que faire ?', 'Avant de perdre l\'ancien numéro, allez dans Réglages, Mon compte, puis Numéro de téléphone. Un code sera envoyé au nouveau.'],
   ['Puis-je récupérer un message supprimé ?', 'Non. « Supprimer pour tous » est définitif.'],
   ['Mes stories restent combien de temps ?', '24 heures, puis plus personne ne peut les voir.']];
-function Help() { const n = useNav(); return <><Card><Item icon={LifeBuoy} label="Poser une question" sub="Un assistant répond tout de suite, par IA" on={() => n.navigate('Support')} /></Card><Head>Questions fréquentes</Head><Card>{FAQ.map(([a, b], i) => <View key={a}>{i > 0 && <Line inset={14} />}<Item label={a} on={() => sheet({ title: a, text: b })} /></View>)}</Card><Head>Nous écrire</Head><Card><Item icon={Bug} label="Signaler un problème" on={() => report('bug')} /><Line inset={64} /><Item icon={Lightbulb} label="Proposer une idée" on={() => report('suggestion')} /></Card></>; }
+const RULES: [IconType, string, 'confidentialite' | 'conditions' | 'enfants'][] = [[Padlock, 'Politique de confidentialité', 'confidentialite'], [FileText, 'Conditions d\'utilisation', 'conditions'], [ShieldCheck, 'Sécurité des enfants', 'enfants']];
+function Help() { const n = useNav(); return <><Card><Item icon={LifeBuoy} label="Poser une question" sub="Un assistant répond tout de suite, par IA" on={() => n.navigate('Support')} /></Card><Head>Questions fréquentes</Head><Card>{FAQ.map(([a, b], i) => <View key={a}>{i > 0 && <Line inset={14} />}<Item label={a} on={() => sheet({ title: a, text: b })} /></View>)}</Card><Head>Nous écrire</Head><Card><Item icon={Bug} label="Signaler un problème" on={() => report('bug')} /><Line inset={64} /><Item icon={Lightbulb} label="Proposer une idée" on={() => report('suggestion')} /></Card><Head>Règles</Head><Card>{RULES.map(([I, label, page], i) => <View key={page}>{i > 0 && <Line inset={64} />}<Item icon={I} label={label} on={() => n.navigate('Legal', { page })} /></View>)}</Card></>; }
 function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" sub={l(s?.appels)} /><Item label="Vynex AI" sub={l(s?.ia)} /><Item label="Alertes app fermée" sub={l(s?.notifs)} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }
 export const privacyQ = (me: string) => queryOptions({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> });
 export const blockedQ = () => queryOptions({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });

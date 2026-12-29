@@ -1,26 +1,29 @@
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import { KeyRound, Megaphone, MessagesSquare, Pencil, Sparkles, type IconType } from '../../core/icones';
+import { KeyRound, Languages, Megaphone, MessagesSquare, Pencil, Sparkles, type IconType } from '../../core/icones';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import { attempt, confirm, toast } from '../../core/dialog';
+import { attempt, confirm, sheet, toast } from '../../core/dialog';
+import { LangList } from '../../core/LangList';
 import { LANGUES, langue, setLangue } from '../../core/langue';
 import { configured, supabase } from '../../core/supabase';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Button, Field, Logo, Page, Txt } from '../../core/ui';
+import { Legal } from '../legal/Legal';
+import type { Cle } from '../legal/textes';
 import { useAuth } from './store';
 import { newPhone, PhoneField, type PhoneValue } from '../../core/PhoneField';
 import { authMessage, phoneE164, phonePretty } from './validation';
 
 /** Un numéro et un code reçu par SMS : c'est la seule façon d'entrer dans Vynex. */
-type Routes = { Welcome: undefined; Phone: undefined; Code: { phone: string } };
+type Routes = { Welcome: undefined; Phone: undefined; Code: { phone: string }; Legal: { page: Cle } };
 type P<K extends keyof Routes> = NativeStackScreenProps<Routes, K>;
 const Stack = createNativeStackNavigator<Routes>();
 export const AuthNavigator = () => (
   <Stack.Navigator screenOptions={{ headerShown: false, animationDuration: 200 }}>
-    <Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="Phone" component={PhoneScreen} /><Stack.Screen name="Code" component={Code} />
+    <Stack.Screen name="Welcome" component={Welcome} /><Stack.Screen name="Phone" component={PhoneScreen} /><Stack.Screen name="Code" component={Code} /><Stack.Screen name="Legal" component={Legal} />
   </Stack.Navigator>
 );
 function useAction() {
@@ -35,19 +38,23 @@ export const Steps = ({ at }: { at: 1 | 2 | 3 }) => { const c = useTheme(); retu
 export const Top = ({ title, text, children }: { title: string; text: ReactNode; children?: ReactNode }) => <View style={{ alignItems: 'center', gap: 6, marginBottom: 12 }}>{children ?? <Logo size={58} />}<Txt bold style={{ fontSize: 24, lineHeight: 31, marginTop: 10, textAlign: 'center' }}>{title}</Txt><Txt dim style={{ textAlign: 'center' }}>{text}</Txt></View>;
 
 const PLUS: [IconType, string, string][] = [[MessagesSquare, 'Messages et appels', 'Texte, vocal, audio et vidéo, même en connexion lente'], [Megaphone, 'Groupes et canaux', 'Vos proches, vos équipes et vos abonnés'], [Sparkles, 'Vynex AI', 'Un assistant pour écrire, traduire et créer']];
+const NAME = LANGUES.find(([k]) => k === langue)![1];
+const chooseLangue = () => sheet({ title: 'Langue', body: (close) => <LangList on={(k) => { close(); void attempt(() => setLangue(k)); }} /> });
 /** Premier écran : toujours bleu nuit, quel que soit le thème choisi. */
 function Welcome({ navigation: n }: P<'Welcome'>) {
   return (
     <LinearGradient colors={['#16357F', '#0A1533', '#060B1C']} locations={[0, 0.48, 1]} style={{ flex: 1 }}><StatusBar style="light" />
       <SafeAreaView style={{ flex: 1, paddingHorizontal: 24, width: '100%', maxWidth: 520, alignSelf: 'center' }}>
-        <View accessibilityRole="radiogroup" style={{ flexDirection: 'row', alignSelf: 'flex-end', marginTop: 8, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.08)' }}>{LANGUES.map(([k, name]) => <Pressable key={k} accessibilityRole="radio" accessibilityLabel={name} accessibilityState={{ checked: langue === k }} hitSlop={6} onPress={() => void attempt(() => setLangue(k))} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: 20, justifyContent: 'center', backgroundColor: langue === k ? 'rgba(74,144,255,0.42)' : 'transparent' }}><Txt bold style={{ color: '#fff', fontSize: 14 }}>{name}</Txt></Pressable>)}</View>
+        <Pressable accessibilityRole="button" accessibilityLabel={`Langue : ${NAME}`} hitSlop={6} onPress={chooseLangue} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, alignSelf: 'flex-end', marginTop: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.1)', opacity: pressed ? 0.6 : 1 })}><Languages size={18} color="#8FC0FF" /><Txt bold style={{ color: '#fff', fontSize: 14 }}>{NAME}</Txt></Pressable>
         <View style={{ flex: 1.1, alignItems: 'center', justifyContent: 'center', gap: 10, minHeight: 170 }}>
           <View style={{ width: 132, height: 132, borderRadius: 40, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(255,255,255,0.06)', borderWidth: StyleSheet.hairlineWidth, borderColor: 'rgba(255,255,255,0.22)' }}><Logo size={82} /></View>
           <Txt bold style={{ color: '#fff', fontSize: 34, lineHeight: 42, letterSpacing: 5, marginTop: 8, marginLeft: 5 }}>VYNEX</Txt>
         </View>
         <View style={{ gap: 18, paddingBottom: 26 }}>{PLUS.map(([I, a, b]) => <View key={a} style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}><View style={{ width: 44, height: 44, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(74,144,255,0.18)' }}><I size={22} color="#8FC0FF" strokeWidth={1.8} /></View><View style={{ flex: 1 }}><Txt bold style={{ color: '#fff' }}>{a}</Txt><Txt style={{ color: '#B4C5E8', fontSize: 14 }}>{b}</Txt></View></View>)}</View>
         {!configured && <Err t="Configuration manquante : le fichier .env n'est pas rempli." />}
-        <View style={{ gap: 12, paddingBottom: 20 }}><Pressable accessibilityRole="button" disabled={!configured} onPress={() => n.navigate('Phone')} style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F6BFF', opacity: pressed ? 0.85 : 1 })}><Txt bold style={{ color: '#fff', fontSize: 17 }}>Commencer</Txt></Pressable><Txt style={{ color: '#B4C5E8', fontSize: 14, textAlign: 'center' }}>Votre numéro suffit. Ni e-mail, ni mot de passe.</Txt></View>
+        <View style={{ gap: 12, paddingBottom: 20 }}><Pressable accessibilityRole="button" disabled={!configured} onPress={() => n.navigate('Phone')} style={({ pressed }) => ({ minHeight: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: '#1F6BFF', opacity: pressed ? 0.85 : 1 })}><Txt bold style={{ color: '#fff', fontSize: 17 }}>Accepter et continuer</Txt></Pressable>
+          <Txt style={{ color: '#B4C5E8', fontSize: 14, textAlign: 'center' }}>En continuant, vous acceptez les règles de Vynex.</Txt>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 18 }}>{([['Conditions d\'utilisation', 'conditions'], ['Confidentialité', 'confidentialite']] as [string, Cle][]).map(([l, page]) => <Pressable key={page} accessibilityRole="link" hitSlop={4} onPress={() => n.navigate('Legal', { page })} style={{ minHeight: 40, justifyContent: 'center' }}><Txt bold style={{ color: '#8FC0FF', fontSize: 14 }}>{l}</Txt></Pressable>)}</View></View>
       </SafeAreaView>
     </LinearGradient>
   );

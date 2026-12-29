@@ -16,7 +16,7 @@ import { useCalls } from '../calls/CallProvider';
 import { useModels } from './api';
 import { Blob, type Mood } from './Blob';
 import { natural } from './natural';
-import { asking, giveSound, talk, type Talk } from './oral';
+import { asking, briefly, giveSound, talk, type Talk } from './oral';
 import { kept, type Line, type State, type Step } from './oralPlan';
 import { Relay, type Spare } from './Relay';
 import { trouble } from './trouble';
@@ -36,7 +36,7 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
   /** Fin d'une discussion en direct : le texte est gardé si la personne l'a choisi, et le journal technique reçoit les temps, jamais les mots. */
   const close = () => {
     const me = live.current, s = last.current; live.current = null; last.current = null; if (!me) return; const ready = me.ready(); me.stop();
-    if (s && ready) void noteVoice(JSON.stringify({ vocal: 'direct', pret: ready, attentes: s.gaps, coupures: s.cuts, echo: s.echo, jetons: s.used, duree: Math.round((Date.now() - born.current) / 1000) }));
+    if (s && ready) void noteVoice(JSON.stringify({ vocal: 'direct', pret: ready, court: me.brief, attentes: s.gaps, coupures: s.cuts, echo: s.echo, jetons: s.used, duree: Math.round((Date.now() - born.current) / 1000) }));
     const text = kept(lines.current); if (!usePrefs.getState().keepText || text.length <= saved.current) return; saved.current = text.length;
     void api('POST', '/ai/garder', { conversation: id.current, messages: text }).then(() => reload('ai-chats')).catch(() => { saved.current = 0; });
   };
@@ -62,6 +62,7 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
         if (what === 'longue') return rest('', 'Trente minutes de discussion : petite pause.');
         if (what === 'micro') return rest(e ? 'Le micro est occupé par une autre application. Fermez-la, puis touchez la boule.' : 'Le micro n\'est pas autorisé. Ouvrez les réglages du téléphone, puis autorisez-le pour Vynex.');
         if (what === 'refus') return rest(why(e));
+        if (never && me.brief && what === 'coupure' && !briefly()) return start(hello); // le chemin court n'est pas passé : le chemin ordinaire, tout de suite
         // Jamais ouverte : ce réseau la bloque. Coupée en route : deux nouveaux essais, puis l'ancien mode vocal, qui supporte mieux une connexion faible
         if (what === 'repli' || never) { blocked = Date.now() + (what === 'repli' ? 60_000 : 600_000); return helper('bloqué'); }
         if (closed.current) return rest('La connexion a été coupée. Touchez la boule pour reprendre.'); // micro coupé par la personne : on ne le rouvre pas dans son dos
