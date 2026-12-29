@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gentleman Orvane</title>
+<meta name="claude:search" content="Un homme en 3D dessiné entièrement par le code, un personnage imaginaire en costume. On le fait tourner, on change son costume, sa cravate, sa peau, ses cheveux et ses yeux, on le fait marcher et saluer. Une sorte d'avatar ou de créateur de personnage.">
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --nuit:#0b0c10; --panneau:rgba(20,22,29,.84); --ivoire:#ece7dc;
+    --brume:#9a978f; --laiton:#c2a35b;
+    --titre:"Italiana",Georgia,serif; --texte:"Jost",system-ui,sans-serif;
+    /* scène plein écran, nom en haut, réglages en bas */
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--nuit);color:var(--ivoire);font:300 14px/1.5 var(--texte);overflow:hidden}
+  #scene{position:fixed;inset:0;touch-action:none}
+  #scene canvas{display:block}
+  header{position:fixed;left:24px;top:18px;right:24px;pointer-events:none}
+  h1{font:400 clamp(28px,5vw,46px)/1 var(--titre);letter-spacing:.04em}
+  header p{color:var(--brume);margin-top:4px}
+  .barre{position:fixed;left:10px;right:10px;bottom:12px;display:flex;flex-direction:column;align-items:center;gap:7px}
+  .rangee{display:flex;flex-wrap:wrap;justify-content:center;gap:7px}
+  .groupe{display:flex;align-items:center;gap:6px;max-width:calc(100vw - 20px);overflow-x:auto;background:var(--panneau);border:1px solid rgba(236,231,220,.12);border-radius:40px;padding:6px 10px;scrollbar-width:none}
+  button{flex:none;font:400 13px var(--texte);color:var(--ivoire);background:none;border:1px solid transparent;border-radius:30px;padding:5px 11px;cursor:pointer;white-space:nowrap}
+  button:hover{border-color:rgba(194,163,91,.5)}
+  button:focus-visible{outline:2px solid var(--laiton);outline-offset:-2px}
+  button[aria-pressed="true"]{border-color:var(--laiton);color:var(--laiton)}
+  .pastille{width:28px;height:28px;padding:0;border-radius:50%;border:3px solid var(--nuit);outline:1px solid rgba(255,255,255,.3);outline-offset:-1px}
+  .pastille[aria-pressed="true"]{border-color:var(--nuit);outline:2px solid var(--laiton)}
+  .barre,header{transition:opacity .6s,visibility .6s}
+  #retour{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);display:none;background:var(--panneau)}
+  .admire .barre{opacity:0;visibility:hidden}
+  .admire header{opacity:.55}
+  .admire #retour{display:block}
+  #erreur{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px}
+  @media (min-width:900px){
+    .barre{left:auto;right:20px;bottom:auto;top:50%;transform:translateY(-50%);width:290px;gap:10px}
+    .rangee{flex-direction:column;align-items:center;gap:10px}
+    .groupe{flex-wrap:wrap;justify-content:center;border-radius:20px;max-width:100%}
+  }
+  @media (max-width:520px){ button{padding:4px 8px} .barre{gap:5px;bottom:8px} #onglets{flex-wrap:wrap;justify-content:center;border-radius:20px} }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<header>
+  <h1>Gentleman Orvane</h1>
+  <p id="detail">Costume Bleu Nuit</p>
+</header>
+<div class="barre">
+  <div class="groupe" id="onglets"></div>
+  <div class="groupe" id="options"></div>
+  <div class="rangee">
+    <div class="groupe" id="vues"></div>
+    <div class="groupe">
+      <button id="tourner" aria-pressed="true">Tourner</button>
+      <button id="admirer">Admirer</button>
+      <button id="marcher" aria-pressed="false">Marcher</button>
+      <button id="saluer">Saluer</button>
+    </div>
+  </div>
+</div>
+<button id="retour">Revenir aux réglages</button>
+<div id="erreur"><p>La scène 3D n'a pas pu se charger. Vérifiez la connexion et que WebGL est activé, puis rechargez la page.</p></div>
+
+<script>
+  addEventListener('error', () => { document.getElementById('erreur').style.display = 'grid'; }, true);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const TAU = Math.PI * 2;
+const borne = (v, a, b) => Math.min(b, Math.max(a, v));
+const doux = t => { t = borne(t, 0, 1); return t * t * (3 - 2 * t); };
+const rangs = (a, b, n) => Array.from({ length: n }, (_, i) => a + (b - a) * i / (n - 1));
+
+/* ---------- Scène ---------- */
+const rendu = new THREE.WebGLRenderer({ antialias: true });
+rendu.setPixelRatio(Math.min(devicePixelRatio, 2));
+rendu.toneMapping = THREE.ACESFilmicToneMapping;
+rendu.shadowMap.enabled = true;
+rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+$('scene').appendChild(rendu.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0c10);
+scene.fog = new THREE.Fog(0x0b0c10, 10, 26);
+scene.environment = new THREE.PMREMGenerator(rendu).fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(30, 1, 0.05, 60);
+const orbite = new OrbitControls(camera, rendu.domElement);
+orbite.enableDamping = true;
+orbite.enablePan = false;
+orbite.minDistance = .5;
+orbite.maxDistance = 12;
+orbite.maxPolarAngle = Math.PI * .56;
+orbite.autoRotate = true;
+orbite.autoRotateSpeed = 1.6;
+
+const cle = new THREE.DirectionalLight(0xfff0dd, 1.9);
+cle.position.set(1.4, 2.6, 2.8);
+cle.castShadow = true;
+cle.shadow.mapSize.set(2048, 2048);
+Object.assign(cle.shadow.camera, { left: -1.3, right: 1.3, top: 1.4, bottom: -1.4, near: .5, far: 8 });
+cle.shadow.bias = -.0002;
+cle.shadow.normalBias = .012;
+cle.target.position.set(0, .95, 0);
+const douce = new THREE.DirectionalLight(0xdbe4ff, .55);
+douce.position.set(-2.5, 1.8, 1.5);
+const contre = new THREE.DirectionalLight(0x9db8ff, 2.2);
+contre.position.set(-1.5, 2.6, -2.6);
+const contre2 = new THREE.DirectionalLight(0xffd9a8, 1.1);
+contre2.position.set(2.4, 1.6, -2);
+scene.add(cle, cle.target, douce, contre, contre2, new THREE.HemisphereLight(0xfff2e6, 0x9a7a68, .6));
+const dessous = new THREE.DirectionalLight(0xffe6d4, .45);   // débouche les ombres du menton et du nez
+dessous.position.set(0, .2, 2.5);
+scene.add(dessous);
+
+/* ---------- Matériaux ---------- */
+function bruit(taille, contraste) {
+  const c = document.createElement('canvas'); c.width = c.height = taille;
+  const g = c.getContext('2d'), img = g.createImageData(taille, taille);
+  let graine = 11;
+  for (let i = 0; i < img.data.length; i += 4) {
+    graine = (graine * 16807) % 2147483647;
+    const v = 128 + (graine / 2147483647 - .5) * contraste;
+    img.data.set([v, v, v, 255], i);
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}
+const trame = bruit(128, 200);
+trame.repeat.set(9, 9);
+
+const mat = (o) => new THREE.MeshStandardMaterial({ envMapIntensity: .45, ...o });
+const tissu = (o) => new THREE.MeshPhysicalMaterial({ roughness: .75, sheen: .5, sheenRoughness: .45,
+  bumpMap: trame, bumpScale: .5, envMapIntensity: .4, side: THREE.DoubleSide, ...o });
+const costume  = tissu({});
+const revers   = tissu({ roughness: .48 });
+const couture  = mat({ roughness: .8 });
+const pantalon = costume;
+const chemise  = mat({ color: 0xf1efe9, roughness: .8, bumpMap: trame, bumpScale: .2, side: THREE.DoubleSide });
+const cravate  = tissu({ roughness: .4 });
+const cuir     = new THREE.MeshPhysicalMaterial({ color: 0x0d0b0a, roughness: .36, clearcoat: .6, clearcoatRoughness: .3, envMapIntensity: .3 });
+const semelle  = mat({ color: 0x050505, roughness: .7 });
+const boutonMat = mat({ color: 0x15130f, roughness: .25, metalness: .4 });
+const laiton   = mat({ color: 0xc2a35b, metalness: 1, roughness: .3, envMapIntensity: 1 });
+const peauVisage = mat({ vertexColors: true, roughness: .56 });
+const peau     = mat({ roughness: .56 });
+const paupiere = mat({ roughness: .5, side: THREE.DoubleSide });
+const boucheMat = mat({ roughness: 1, envMapIntensity: .1 });
+const cils     = mat({ color: 0x0b0807, roughness: .7 });
+const cheveux  = mat({ vertexColors: true, roughness: .52, envMapIntensity: .55 });
+const barbeMat = mat({ vertexColors: true, roughness: .7 });
+const blancOeil = mat({ color: 0xd9d4cd, roughness: .22 });
+const irisMat  = mat({ roughness: .12 });
+
+/* ---------- Outils de modelage (même principe que la voiture) ---------- */
+// courbe monotone passant par les points [x, y]
+function profil(pts) {
+  const n = pts.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((pts[i+1][1] - pts[i][1]) / (pts[i+1][0] - pts[i][0]));
+  m.push(d[0]);
+  for (let i = 1; i < n - 1; i++) m.push(d[i-1] * d[i] <= 0 ? 0 : 2 / (1 / d[i-1] + 1 / d[i]));
+  m.push(d[n-2]);
+  return x => {
+    let i = 0;
+    while (i < n - 2 && x > pts[i+1][0]) i++;
+    const h = pts[i+1][0] - pts[i][0], t = borne((x - pts[i][0]) / h, 0, 1), t2 = t * t, t3 = t2 * t;
+    return (2*t3 - 3*t2 + 1) * pts[i][1] + (t3 - 2*t2 + t) * h * m[i]
+         + (-2*t3 + 3*t2) * pts[i+1][1] + (t3 - t2) * h * m[i+1];
+  };
+}
+// une « forme » = des tranches [y, centre x, centre z, demi-largeur, avant, arrière]
+function forme(tranches) {
+  const colonnes = [1, 2, 3, 4, 5].map(c => profil(tranches.map(t => [t[0], t[c]])));
+  return y => colonnes.map(f => f(y));
+}
+// point sur une tranche : angle 0 = devant ; p < 1 rend la section plus carrée
+function point(f, y, a, p = 1, ecart = 0) {
+  const [cx, cz, l, av, ar] = f(y), s = Math.sin(a), c = Math.cos(a);
+  return V(cx + Math.sign(s) * Math.abs(s) ** p * (l + ecart), y,
+           cz + Math.sign(c) * Math.abs(c) ** p * ((c >= 0 ? av : ar) + ecart));
+}
+// relie des anneaux de points pour former une surface
+function nappe(anneaux, ferme) {
+  const k = anneaux[0].length, n = anneaux.length, pos = [], uv = [], idx = [];
+  anneaux.forEach((a, i) => a.forEach((p, j) => { pos.push(p.x, p.y, p.z); uv.push(j / k, i / n); }));
+  for (let i = 0; i < n - 1; i++)
+    for (let j = 0; j < (ferme ? k : k - 1); j++) {
+      const a = i*k + j, b = i*k + (j+1) % k;
+      idx.push(a, b, a + k, b, b + k, a + k);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+const volume = (f, y0, y1, { rangees = 60, cotes = 64, p = 1, ecart = 0 } = {}) =>
+  nappe(rangs(y0, y1, rangees).map(y => Array.from({ length: cotes }, (_, j) => point(f, y, j / cotes * TAU, p, ecart))), true);
+
+function maille(geo, matiere, parent, x = 0, y = 0, z = 0) {
+  const m = new THREE.Mesh(geo, matiere);
+  m.position.set(x, y, z);
+  m.castShadow = m.receiveShadow = true;
+  parent.add(m);
+  return m;
+}
+const tube = (points, rayon, matiere, parent) =>
+  maille(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), Math.max(20, points.length * 3), rayon, 8, false), matiere, parent);
+
+/* ---------- Squelette ---------- */
+const homme = new THREE.Group();
+scene.add(homme);
+const tousLesOs = [];
+function os(x, y, z, parent) {
+  const o = new THREE.Bone();
+  o.userData.monde = V(x, y, z);
+  o.position.copy(o.userData.monde).sub(parent ? parent.userData.monde : V(0, 0, 0));
+  (parent || homme).add(o);
+  o.userData.n = tousLesOs.push(o) - 1;
+  return o;
+}
+const bassin = os(0, .93, 0);
+const buste  = os(0, 1.05, 0, bassin);
+const tete   = os(0, 1.575, -.005, buste);
+const membres = [1, -1].map(c => {          // +1 : côté gauche de l'homme, -1 : côté droit
+  const epaule = os(.2 * c, 1.43, -.004, buste);
+  const coude  = os(.243 * c, 1.12, -.004, epaule);
+  const main   = os(.262 * c, .862, .012, coude);
+  const hanche = os(.088 * c, .92, 0, bassin);
+  const genou  = os(.094 * c, .5, 0, hanche);
+  const pied   = os(.096 * c, .09, 0, genou);
+  return { c, epaule, coude, main, hanche, genou, pied };
+});
+// place un objet (dessiné en coordonnées du monde) sur un os
+function accrocher(objet, o) {
+  objet.position.sub(o.userData.monde);
+  o.add(objet);
+  return objet;
+}
+const groupe = (o, x = 0, y = 0, z = 0) => {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  return accrocher(g, o);
+};
+// surface souple : chaque point suit un ou deux os, les coudes et genoux plient sans cassure
+const souples = [];
+function souple(geo, matiere, poids) {
+  const pos = geo.attributes.position, indices = [], valeurs = [];
+  for (let i = 0; i < pos.count; i++) {
+    const [a, b, w] = poids(pos.getY(i));
+    indices.push(a.userData.n, b.userData.n, 0, 0);
+    valeurs.push(1 - w, w, 0, 0);
+  }
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(valeurs, 4));
+  const m = new THREE.SkinnedMesh(geo, matiere);
+  m.castShadow = m.receiveShadow = true;
+  m.frustumCulled = false;
+  homme.add(m);
+  souples.push(m);
+  return m;
+}
+
+/* ---------- Veste, chemise et cravate ---------- */
+const fBuste = forme([
+  [.84, 0, 0, .180, .126, .136], [.92, 0, 0, .174, .118, .128], [.98, 0, 0, .166, .112, .116],
+  [1.06, 0, 0, .156, .108, .102], [1.16, 0, 0, .164, .118, .108], [1.26, 0, 0, .182, .130, .122],
+  [1.34, 0, 0, .194, .132, .128], [1.41, 0, 0, .208, .118, .122], [1.455, 0, 0, .212, .094, .106],
+  [1.49, 0, 0, .168, .078, .089], [1.515, 0, 0, .095, .068, .074], [1.532, 0, -.004, .066, .058, .062]]);
+const P = .8;                                          // carrure un peu carrée
+const ouverture = profil([[.84, .014], [.96, .007], [1.06, 0], [1.12, 0], [1.2, .022],
+  [1.3, .044], [1.4, .060], [1.47, .064], [1.532, .040]]);
+const angleA = (x, y) => Math.asin(Math.min(1, (x / fBuste(y)[2]) ** (1 / P)));
+const devant = (x, y, ecart = 0) => point(fBuste, y, Math.sign(x) * angleA(Math.abs(x), y), P, ecart);
+
+const torse = groupe(buste);
+maille(nappe(rangs(.84, 1.532, 100).map(y => {
+  const a = angleA(ouverture(y), y);
+  return rangs(a, TAU - a, 110).map(t => point(fBuste, y, t, P));
+}), false), costume, torse);
+maille(nappe(rangs(1.06, 1.53, 60).map(y => {
+  const a = angleA(ouverture(y), y) + .14;
+  return rangs(-a, a, 30).map(t => point(fBuste, y, t, P, -.005));
+}), false), chemise, torse);
+
+const largeurRevers = profil([[1.09, .001], [1.2, .022], [1.3, .040], [1.372, .052], [1.392, .028],
+  [1.415, .047], [1.47, .032], [1.53, .010]]);
+for (const c of [1, -1]) {
+  const bords = rangs(1.09, 1.522, 70).map(y => {
+    const a1 = angleA(ouverture(y), y), a2 = angleA(ouverture(y) + largeurRevers(y), y);
+    return { y, a1, a2 };
+  });
+  maille(nappe(bords.map(({ y, a1, a2 }) => rangs(0, 1, 8).map(k => {
+    const t = c > 0 ? a1 + (a2 - a1) * k : -a2 + (a2 - a1) * k;
+    const haut = c > 0 ? k : 1 - k;
+    return point(fBuste, y, t, P, .004 + .005 * haut);
+  })), false), revers, torse);
+  tube(bords.map(({ y, a2 }) => point(fBuste, y, c * a2, P, .0092)), .0014, couture, torse);
+  tube(rangs(.842, 1.1, 24).map(y => point(fBuste, y, c * angleA(ouverture(y), y), P, .001)), .0022, couture, torse);
+  // rabats des poches
+  const poche = rangs(.075, .145, 8).map(x => devant(c * x, .962, .004));
+  tube(poche, .0048, revers, torse);
+}
+// pochette sur la poitrine gauche
+tube(rangs(.075, .135, 6).map(x => devant(x, 1.325, .002)), .0028, couture, torse);
+const bas = [devant(.084, 1.327, .004), devant(.126, 1.327, .004), devant(.117, 1.352, .007), devant(.104, 1.340, .006), devant(.094, 1.357, .007)];
+const pochette = new THREE.BufferGeometry().setFromPoints([bas[0], bas[1], bas[2], bas[0], bas[2], bas[3], bas[0], bas[3], bas[4]]);
+pochette.computeVertexNormals();
+maille(pochette, chemise, torse);
+for (const y of [1.085, 1.005]) {
+  const p = devant(.012, y, .004);
+  maille(new THREE.CylinderGeometry(.011, .011, .006, 20), boutonMat, torse, p.x, p.y, p.z).rotation.x = Math.PI / 2;
+}
+
+// col de chemise
+maille(nappe(rangs(1.515, 1.546, 6).map(y => rangs(.2, TAU - .2, 40).map(a =>
+  V(Math.sin(a) * .061, y, -.006 + Math.cos(a) * (Math.cos(a) > 0 ? .061 : .069)))), false), chemise, torse);
+for (const c of [1, -1]) {
+  const a = V(.018 * c, 1.545, .055), b = V(.053 * c, 1.528, .039),
+        d = devant(.040 * c, 1.475, .007), e = V(.004 * c, 1.512, .070);
+  const col = new THREE.BufferGeometry().setFromPoints(c > 0 ? [a, e, d, a, d, b] : [a, d, e, a, b, d]);
+  col.computeVertexNormals();
+  maille(col, chemise, torse);
+  tube([b, d, e], .0012, chemise, torse);
+}
+// cravate : nœud puis pan
+const cravateG = groupe(buste);
+const panLargeur = profil([[1.095, .001], [1.135, .029], [1.3, .022], [1.475, .012]]);
+maille(nappe(rangs(1.095, 1.478, 50).map(y => rangs(-1, 1, 7).map(k =>
+  V(k * panLargeur(y), y, fBuste(y)[3] - .0012 - .0025 * k * k))), false), cravate, cravateG);
+maille(nappe(rangs(1.466, 1.514, 10).map(y => rangs(-1, 1, 9).map(k => {
+  const l = .011 + .007 * (y - 1.466) / .048;
+  return V(k * l, y, fBuste(1.475)[3] + .004 - .007 * k * k + (y - 1.466) * -.05);
+})), false), cravate, cravateG);
+
+/* ---------- Bras et jambes ---------- */
+for (const m of membres) {
+  const c = m.c;
+  const fBras = forme([[.865, .262, .012, .036, .036, .036], [.9, .260, .010, .037, .038, .038],
+    [1.0, .252, .004, .043, .044, .044], [1.12, .243, -.004, .046, .047, .048], [1.24, .232, -.004, .051, .052, .054],
+    [1.34, .222, -.004, .055, .060, .062], [1.41, .208, -.004, .055, .063, .066], [1.45, .194, -.004, .043, .052, .056],
+    [1.478, .176, -.004, .020, .030, .032], [1.49, .165, -.004, .001, .001, .001]].map(t => [t[0], t[1] * c, ...t.slice(2)]));
+  souple(volume(fBras, .865, 1.49, { rangees: 90, cotes: 40 }), costume, y =>
+    y > 1.3 ? [buste, m.epaule, .25 + .75 * doux((1.49 - y) / .12)] : [m.epaule, m.coude, doux((1.175 - y) / .11)]);
+  for (const [dx, dz] of [[.036, -.004], [.036, -.018]])
+    maille(new THREE.SphereGeometry(.0055, 10, 8), boutonMat, groupe(m.coude), (.262 + dx) * c, .885 + (dz < -.01 ? .016 : 0), dz + .012);
+  maille(new THREE.CylinderGeometry(.031, .030, .034, 28, 1, true), chemise, groupe(m.coude), .262 * c, .859, .012);
+
+  const fJambe = forme([[.085, .096, .004, .047, .050, .048], [.15, .096, .002, .048, .052, .050],
+    [.3, .095, -.002, .051, .054, .057], [.42, .094, -.004, .054, .056, .060], [.5, .093, 0, .056, .061, .057],
+    [.6, .093, 0, .066, .071, .069], [.72, .090, 0, .079, .084, .085], [.84, .087, 0, .089, .096, .104],
+    [.92, .083, 0, .089, .098, .106], [.97, .080, 0, .070, .084, .090], [.99, .078, 0, .01, .01, .01]]
+    .map(t => [t[0], t[1] * c, ...t.slice(2)]));
+  const jambe = nappe(rangs(.085, .99, 100).map(y => Array.from({ length: 48 }, (_, j) => {
+    const a = j / 48 * TAU, p = point(fJambe, y, a, .95);
+    const angle = Math.atan2(Math.sin(a), Math.cos(a));
+    p.z += .0045 * Math.exp(-((angle / .16) ** 2)) * doux((.82 - y) / .1);      // pli du pantalon
+    return p;
+  })), true);
+  souple(jambe, pantalon, y =>
+    y > .72 ? [bassin, m.hanche, .2 + .8 * doux((.97 - y) / .13)] : [m.hanche, m.genou, doux((.56 - y) / .12)]);
+
+  // chaussure, modelée d'arrière en avant
+  const chaussure = groupe(m.pied, .096 * c, 0, 0);
+  const tranchesPied = [[-.075, .002, .03], [-.068, .032, .062], [-.045, .045, .086], [-.005, .049, .098],
+    [.035, .051, .078], [.085, .053, .056], [.135, .050, .044], [.17, .040, .035], [.19, .022, .024], [.197, .002, .012]];
+  const piedL = profil(tranchesPied.map(t => [t[0], t[1]])), piedH = profil(tranchesPied.map(t => [t[0], t[2]]));
+  const dessusPied = (base, haut, large) => nappe(rangs(-.075, .197, 50).map(z => Array.from({ length: 36 }, (_, j) => {
+    const a = j / 36 * TAU, s = Math.sin(a), co = Math.cos(a), p = co > 0 ? .85 : .25, h = haut(z);
+    return V(-Math.sign(s) * Math.abs(s) ** .8 * piedL(z) * large, base + h / 2 + Math.sign(co) * Math.abs(co) ** p * h / 2, z);
+  })), true);
+  maille(dessusPied(.012, piedH, 1), cuir, chaussure);
+  maille(dessusPied(0, () => .016, 1.07), semelle, chaussure);
+  for (let i = 0; i < 3; i++)
+    tube([V(-.018, .103 - i*.008, .005 + i*.015), V(0, .114 - i*.009, .006 + i*.015), V(.018, .103 - i*.008, .005 + i*.015)], .0018, semelle, chaussure);
+
+  // main : paume, quatre doigts et pouce
+  const main = groupe(m.main, .262 * c, .858, .012);
+  const fPaume = forme([[-.096, 0, 0, .003, .026, .026], [-.085, 0, 0, .011, .038, .038], [-.055, 0, 0, .0155, .041, .041],
+    [-.022, 0, 0, .018, .034, .034], [0, 0, 0, .019, .025, .025], [.015, 0, 0, .017, .022, .022]]);
+  maille(volume(fPaume, -.096, .015, { rangees: 30, cotes: 32, p: .8 }), peau, main);
+  const doigt = (points, rayon) => {
+    tube(points, rayon, peau, main);
+    maille(new THREE.SphereGeometry(rayon, 10, 8), peau, main).position.copy(points.at(-1));
+  };
+  [[.027, .066], [.009, .076], [-.009, .071], [-.026, .055]].forEach(([z, l]) =>
+    doigt([V(0, -.082, z), V(-.005 * c, -.082 - l * .55, z * 1.03), V(-.018 * c, -.082 - l, z * 1.06)], .0087));
+  doigt([V(-.004 * c, -.022, .026), V(-.014 * c, -.052, .048), V(-.021 * c, -.078, .052)], .0105);
+}
+// bassin, ceinture et boucle
+const hanches = groupe(buste);
+maille(volume(fBuste, .852, 1.055, { rangees: 24, cotes: 72, p: P, ecart: -.007 }), pantalon, hanches);
+maille(volume(fBuste, 1.01, 1.035, { rangees: 4, cotes: 72, p: P, ecart: -.0045 }), cuir, hanches);
+maille(new THREE.BoxGeometry(.034, .024, .006), laiton, hanches, 0, 1.022, fBuste(1.022)[3] - .008);
+maille(new THREE.SphereGeometry(1, 32, 20), pantalon, hanches, 0, .868, -.022).scale.set(.105, .050, .082);
+
+// cou
+maille(volume(forme([[1.48, 0, -.006, .078, .060, .074], [1.525, 0, -.006, .060, .056, .066],
+  [1.585, 0, -.008, .055, .054, .062], [1.65, 0, -.012, .052, .050, .054]]), 1.48, 1.65, { rangees: 24, cotes: 40 }), peau, torse);
+
+/* ---------- Tête ---------- */
+const crane = groupe(tete, 0, 1.674, 0);
+const fTete = forme([
+  [-.118, 0, 0, .000, .052, -.052], [-.112, 0, 0, .030, .070, -.030], [-.100, 0, 0, .047, .080, -.004],
+  [-.085, 0, 0, .057, .082, .014], [-.070, 0, 0, .063, .081, .032], [-.055, 0, 0, .067, .083, .052],
+  [-.035, 0, 0, .070, .085, .074], [-.015, 0, 0, .072, .083, .089], [.005, 0, 0, .073, .081, .094],
+  [.025, 0, 0, .076, .086, .098], [.045, 0, 0, .077, .087, .097], [.065, 0, 0, .074, .082, .091],
+  [.085, 0, 0, .065, .070, .079], [.102, 0, 0, .050, .053, .061], [.114, 0, 0, .032, .033, .041],
+  [.1195, 0, 0, .016, .017, .021], [.121, 0, 0, 0, 0, 0]]);
+const nezSaillie = profil([[-.054, 0], [-.045, .006], [-.034, .018], [-.025, .0185], [-.008, .0105], [.012, .0035], [.024, 0]]);
+const nezLargeur = profil([[-.048, .012], [-.033, .0115], [-.010, .0075], [.010, .0065], [.024, .008]]);
+const bosse = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - (((y - cy) / sy) ** 2));
+// le visage est sculpté dans la surface : nez, orbites, lèvres, pommettes, menton
+function relief(x, y) {
+  const ax = Math.abs(x);
+  let d = 0;
+  if (y > -.048 && y < .024) d += nezSaillie(y) * Math.exp(-((x / nezLargeur(y)) ** 2));
+  d += .006  * bosse(ax, y, .0115, -.0345, .0065, .0058);      // ailes du nez
+  d -= .0078 * bosse(ax, y, .031, .006, .016, .0120);          // orbites
+  d += .004  * bosse(ax, y, .030, .025, .028, .0085);          // arcade
+  d += .0032 * bosse(ax, y, .050, -.015, .017, .017);          // pommettes
+  const bouche = Math.exp(-((x / .022) ** 4));                 // s'arrête aux commissures
+  d += .0040 * bouche * Math.exp(-(((y + .0537) / .0050) ** 2));   // lèvre du haut
+  d += .0040 * bouche * Math.exp(-(((y + .0662) / .0054) ** 2));   // lèvre du bas
+  d -= .0018 * bouche * Math.exp(-(((y + .0598) / .0026) ** 2));   // fente
+  d -= .0018 * bosse(x, y, 0, -.0770, .018, .0065);
+  d += .0050 * bosse(x, y, 0, -.095, .022, .013);              // menton
+  return d;
+}
+function pointTete(a, y) {
+  const p = point(fTete, y, a, .88), c = Math.cos(a);
+  if (c > 0) p.z += relief(p.x, y) * doux(c * 2.2);
+  return p;
+}
+const zFace = (x, y) => pointTete(Math.sign(x) * Math.asin(Math.min(1, (Math.abs(x) / fTete(y)[2]) ** (1 / .88))), y).z;
+const COTES = 220, RANGEES = 200;
+const ysTete = rangs(-.118, .121, RANGEES);
+const angles = Array.from({ length: COTES }, (_, j) => {          // points resserrés sur le visage
+  const t = j / COTES * TAU, a = t > Math.PI ? t - TAU : t;
+  return a - .45 * Math.sin(a);
+});
+const geoTete = nappe(ysTete.map(y => angles.map(a => pointTete(a, y))), true);
+geoTete.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RANGEES * COTES * 3), 3));
+maille(geoTete, peauVisage, crane).receiveShadow = false;
+
+// couleurs du visage : teint, joues, lèvres, sourcils, ombre de barbe
+function peindreVisage(teint, poil) {
+  const base = new THREE.Color(teint), c = new THREE.Color();
+  const levre = base.clone().multiply(new THREE.Color(0xd8928f)), rose = base.clone().multiply(new THREE.Color(0xf2b9ad));
+  const clair = base.clone().multiplyScalar(1.4), ombre = base.clone().multiplyScalar(.5), sourcil = new THREE.Color(poil).multiplyScalar(.75);
+  const pos = geoTete.attributes.position, coul = geoTete.attributes.color;
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = ysTete[Math.floor(i / COTES)], ax = Math.abs(x);
+    const face = doux((Math.cos(angles[i % COTES]) - .25) * 3);
+    c.copy(base);
+    c.lerp(clair, .75 * face * bosse(ax, y, 0, -.0455, .014, .0042));                        // compense l'ombre sous le nez
+    c.lerp(rose, .28 * face * bosse(ax, y, .045, -.022, .022, .02) + .25 * face * bosse(x, y, 0, -.033, .012, .008));
+    c.lerp(ombre, .10 * face * doux((-.045 - y) / .02) * doux((y + .116) / .01));          // ombre de barbe
+    c.lerp(ombre, .07 * face * bosse(ax, y, .031, .010, .017, .008));                       // creux des yeux
+    c.lerp(ombre, .12 * face * bosse(ax, y, .008, -.0415, .003, .002));                   // narines
+    const l = Math.exp(-((x / .022) ** 4)) * Math.max(bosse(0, y, 0, -.0546, 1, .0048), bosse(0, y, 0, -.0652, 1, .0054));
+    c.lerp(levre, face * doux((l - .3) * 2.6));
+    if (ax > .009 && ax < .056) {
+      const centre = .0232 + .0048 * (1 - ((ax - .035) / .022) ** 2);
+      const epais = .0042 - .002 * doux((ax - .034) / .02);
+      const trait = doux((epais - Math.abs(y - centre) + .0006) / .0024) * doux((ax - .009) / .006) * doux((.056 - ax) / .008);
+      c.lerp(sourcil, trait * face * .9);
+    }
+    coul.setXYZ(i, c.r, c.g, c.b);
+  }
+  coul.needsUpdate = true;
+}
+
+// cheveux et barbe : une « coque » posée sur la tête, plus ou moins épaisse
+const coeur = V(0, 0, -.005);
+function coque(epaisseur) {
+  const g = geoTete.clone(), pos = geoTete.attributes.position, sortie = g.attributes.position;
+  const p = V(0, 0, 0), n = V(0, 0, 0);
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const [e, teinte] = epaisseur(angles[i % COTES], ysTete[Math.floor(i / COTES)], p.x, p.z);
+    n.copy(p).sub(coeur).normalize();
+    p.addScaledVector(n, e);
+    sortie.setXYZ(i, p.x, p.y, p.z);
+    g.attributes.color.setXYZ(i, teinte, teinte, teinte);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const lisiere = profil([[0, .066], [.45, .067], [.75, .062], [.95, .053], [1.13, .030], [1.24, .014], [1.38, .031],
+  [1.75, .025], [2.1, -.018], [2.5, -.048], [3.1416, -.056]]);
+const COUPES = {
+  'Court':  { haut: .0095, cote: .0042, houppe: .006, meche: .0007 },
+  'Volume': { haut: .019,  cote: .0058, houppe: .017, meche: .0018 },
+  'Rasé':   { haut: .0018, cote: .0015, houppe: 0,    meche: 0 },
+};
+const geoCoupes = {};
+const geoCoupe = nom => geoCoupes[nom] ??= coque((a, y, x, z) => {
+  const k = COUPES[nom], m = doux((y - lisiere(Math.abs(a))) / .017);
+  const onde = Math.sin(x * 620 + Math.sin(z * 75) * 2 + y * 190 * doux((Math.abs(x) - .04) / .03));
+  const e = k.cote + (k.haut - k.cote) * doux((y - .045) / .055)
+          + k.houppe * bosse(a, y, 0, .09, .95, .03) + k.meche * onde * m;
+  return [-.004 + m * (e + .004), k.meche ? 1 + .22 * onde + .12 * Math.sin(x * 230 - z * 90) : 1];
+});
+const coiffure = maille(geoCoupe('Court'), cheveux, crane);
+const jouesBarbe = profil([[0, -.073], [.022, -.073], [.040, -.062], [.056, -.047], [.070, -.008], [.082, .0]]);
+const barbe = maille(coque((a, y, x) => {
+  const onde = Math.sin(a * 90 + y * 520) * Math.sin(y * 610 - a * 40);
+  const moustache = Math.exp(-((x / .027) ** 4) - (((y + .0468 + .006 * (x / .026) ** 2) / .0048) ** 2));
+  const m = Math.max(doux((jouesBarbe(Math.abs(x)) - y) / .007), doux((moustache - .35) / .4))
+          * doux((1.45 - Math.abs(a)) / .12);
+  return [-.004 + m * (.0082 + .0012 * onde), 1 + .35 * onde];
+}), barbeMat, crane);
+
+// bouche
+tube(rangs(-.0215, .0215, 17).map(x => {
+  const y = -.0598 + .0028 * (x / .022) ** 2;
+  return V(x, y, zFace(x, y) - .0001);
+}), .00065, boucheMat, crane);
+
+// yeux avec paupières qui clignent
+const textureIris = document.createElement('canvas');
+textureIris.width = 4; textureIris.height = 128;
+const iris = new THREE.CanvasTexture(textureIris);
+iris.colorSpace = THREE.SRGBColorSpace;
+irisMat.map = iris;
+function peindreIris(couleur) {
+  const g = textureIris.getContext('2d'), d = g.createLinearGradient(0, 0, 0, 128);
+  d.addColorStop(0, '#030202'); d.addColorStop(.34, '#050303'); d.addColorStop(.44, couleur);
+  d.addColorStop(.8, couleur); d.addColorStop(1, '#140d0a');
+  g.fillStyle = d; g.fillRect(0, 0, 4, 128);
+  iris.needsUpdate = true;
+}
+const R = .0128, yeux = [], paupieres = [];
+for (const c of [1, -1]) {
+  const oeil = new THREE.Group();
+  oeil.position.set(.031 * c, .006, zFace(.031 * c, .006) - R + .0038);
+  oeil.scale.x = 1.12;
+  crane.add(oeil);
+  const globe = new THREE.Group();
+  oeil.add(globe);
+  maille(new THREE.SphereGeometry(R, 32, 24), blancOeil, globe);
+  maille(new THREE.SphereGeometry(R * 1.006, 32, 10, 0, TAU, 0, .47), irisMat, globe).rotation.x = Math.PI / 2;
+  const reflet = new THREE.Mesh(new THREE.CircleGeometry(.0009, 12), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  reflet.position.set(.0018, .0022, R * 1.02);
+  globe.add(reflet);
+  const haut = maille(new THREE.SphereGeometry(R * 1.08, 32, 16, 0, TAU, 0, 1.56), paupiere, oeil);
+  haut.rotation.x = -.36;
+  const bas_ = maille(new THREE.SphereGeometry(R * 1.075, 32, 16, 0, TAU, 1.571, 1.57), paupiere, oeil);
+  bas_.rotation.x = .32;
+  const bordCil = (rayon, alpha) => rangs(-1.25, 1.25, 16).map(f =>
+    V(rayon * Math.sin(alpha) * Math.sin(f), rayon * Math.cos(alpha), rayon * Math.sin(alpha) * Math.cos(f)));
+  tube(bordCil(R * 1.085, 1.56), .00085, cils, haut);
+  yeux.push(globe);
+  paupieres.push(haut);
+}
+
+// oreilles : une surface en relief (ourlet, creux et lobe)
+const reliefOreille = profil([[0, .002], [.3, .0015], [.55, .0062], [.72, .004], [.87, .0085], [1, .0004]]);
+for (const c of [1, -1]) {
+  const anneaux = rangs(0, 1, 16).map(r => Array.from({ length: 40 }, (_, j) => {
+    const f = j / 40 * TAU, co = Math.cos(f), si = Math.sin(f);
+    const z = r * co * (si > 0 ? .0175 : .0175 + .0065 * si), y = r * si * .030;
+    const x = reliefOreille(r) + .006 * doux(.5 - z / .03);          // le pavillon s'écarte vers l'arrière
+    return V(c * x, y, c > 0 ? z : -z);
+  }));
+  const g = nappe(anneaux, true);
+  if (c < 0) g.scale(1, 1, -1);
+  maille(g, peau, crane, .0715 * c, -.006, -.010).rotation.set(-.14, -.28 * c, 0);
+}
+peau.side = THREE.DoubleSide;
+
+// liaison des surfaces souples au squelette
+homme.updateMatrixWorld(true);
+const squelette = new THREE.Skeleton(tousLesOs);
+souples.forEach(m => m.bind(squelette));
+
+/* ---------- Showroom ---------- */
+function halo(couleur, centre) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), d = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  d.addColorStop(0, `rgba(${couleur},${centre})`);
+  d.addColorStop(.5, `rgba(${couleur},${centre * .5})`);
+  d.addColorStop(1, `rgba(${couleur},0)`);
+  g.fillStyle = d; g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+function auSol(l, p, options, y) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(l, p),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...options }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.y = y;
+  scene.add(m);
+  return m;
+}
+const sol = new THREE.Mesh(new THREE.CircleGeometry(30, 64), mat({ color: 0x0c0d11, roughness: 1, envMapIntensity: .15 }));
+sol.rotation.x = -Math.PI / 2;
+sol.position.y = -.002;
+sol.receiveShadow = true;
+scene.add(sol);
+auSol(3.6, 3.6, { map: halo('120,140,200', .16) }, .002);
+auSol(.8, .7, { map: halo('0,0,0', .85) }, .003);
+const anneau = new THREE.Mesh(new THREE.RingGeometry(.95, .962, 128),
+  new THREE.MeshBasicMaterial({ color: 0xc2a35b, transparent: true, opacity: .6 }));
+anneau.rotation.x = -Math.PI / 2;
+anneau.position.y = .004;
+scene.add(anneau);
+const traits = [];
+for (const x of [-.55, .55]) for (let i = 0; i < 6; i++) {
+  const t = auSol(.018, .25, { color: 0xece7dc, opacity: 0 }, .006);
+  t.position.set(x, .006, -2.7 + i * .9);
+  traits.push(t);
+}
+
+/* ---------- Personnalisation ---------- */
+const CHOIX = {
+  'Costume': [['Bleu Nuit', '#1b2a4e'], ['Noir', '#141418'], ['Anthracite', '#41454c'], ['Beige', '#a48c69'], ['Bordeaux', '#541a27'], ['Vert Bouteille', '#163a2d']],
+  'Cravate': [['Grenat', '#7d1624'], ['Or', '#b3904a'], ['Noire', '#0f0f12'], ['Ciel', '#6289ba'], ['Sans', null]],
+  'Peau':    [['Claire', '#e9bd9c'], ['Dorée', '#cf9870'], ['Ambre', '#a8704a'], ['Brune', '#7a4d32'], ['Ébène', '#4b2f22']],
+  'Cheveux': [['Noirs', '#120e0c'], ['Bruns', '#2e1c11'], ['Châtains', '#5c3a1f'], ['Blonds', '#b08748'], ['Gris', '#85837f']],
+  'Coupe':   [['Court', null], ['Volume', null], ['Rasé', null]],
+  'Barbe':   [['Sans barbe', null], ['Avec barbe', null]],
+  'Yeux':    [['Marron', '#4a2810'], ['Noisette', '#7b5623'], ['Verts', '#4a6b3a'], ['Bleus', '#3f6f9e']],
+};
+const choix = { Costume: 0, Cravate: 0, Peau: 2, Cheveux: 0, Coupe: 0, Barbe: 0, Yeux: 0 };
+const valeur = nom => CHOIX[nom][choix[nom]];
+
+function appliquer() {
+  const teintCostume = new THREE.Color(valeur('Costume')[1]);
+  for (const m of [costume, revers]) {
+    m.color.copy(teintCostume);
+    m.sheenColor.copy(teintCostume).lerp(new THREE.Color(0xffffff), .18);
+  }
+  couture.color.copy(teintCostume).multiplyScalar(.45);
+  const [, tc] = valeur('Cravate');
+  cravateG.visible = !!tc;
+  if (tc) { cravate.color.set(tc); cravate.sheenColor.set(tc).lerp(new THREE.Color(0xffffff), .25); }
+  const teint = valeur('Peau')[1], poil = valeur('Cheveux')[1], coupe = valeur('Coupe')[0];
+  peau.color.set(teint);
+  paupiere.color.set(teint).multiplyScalar(.9);
+  boucheMat.color.set(teint).multiplyScalar(.2);
+  peindreVisage(teint, poil);
+  coiffure.geometry = geoCoupe(coupe);
+  cheveux.color.set(poil);
+  if (coupe === 'Rasé') cheveux.color.lerp(peau.color, .3);
+  barbeMat.color.set(poil);
+  barbe.visible = choix.Barbe === 1;
+  peindreIris(valeur('Yeux')[1]);
+  $('detail').textContent = `Costume ${valeur('Costume')[0]}` + (tc ? `, cravate ${valeur('Cravate')[0].toLowerCase()}` : ', col ouvert');
+}
+
+let onglet = 'Costume';
+const bouton = (texte, presse) => {
+  const b = Object.assign(document.createElement('button'), { textContent: texte });
+  if (presse !== undefined) b.setAttribute('aria-pressed', presse);
+  return b;
+};
+function montrerOptions() {
+  $('options').replaceChildren(...CHOIX[onglet].map(([nom, couleur], i) => {
+    const b = bouton(couleur ? '' : nom, choix[onglet] === i);
+    if (couleur) {
+      b.className = 'pastille';
+      b.style.background = couleur;
+      b.title = nom;
+      b.setAttribute('aria-label', nom);
+    }
+    b.onclick = () => {
+      choix[onglet] = i;
+      appliquer();
+      [...$('options').children].forEach((a, k) => a.setAttribute('aria-pressed', k === i));
+    };
+    return b;
+  }));
+}
+for (const nom of Object.keys(CHOIX)) {
+  const b = bouton(nom, nom === onglet);
+  b.onclick = () => {
+    onglet = nom;
+    [...$('onglets').children].forEach(a => a.setAttribute('aria-pressed', a === b));
+    montrerOptions();
+  };
+  $('onglets').appendChild(b);
+}
+
+/* ---------- Caméra ---------- */
+const VUES = {
+  'Entier': { y: .92,  hauteur: 1.96, largeur: .8,  angle: .42, elevation: .07 },
+  'Visage': { y: 1.66, hauteur: .46,  largeur: .34, angle: .25, elevation: .03 },
+  'Profil': { y: .92,  hauteur: 1.96, largeur: .6,  angle: Math.PI / 2, elevation: .03 },
+  'Dos':    { y: .92,  hauteur: 1.96, largeur: .8,  angle: Math.PI, elevation: .1 },
+};
+let vue = 'Entier', but = null, admire = false, tempsAdmire = 0;
+
+// espace libre entre le titre et les réglages : l'homme y tient en entier
+function espace() {
+  const h = $('scene').clientHeight;
+  if (admire) return { h, haut: 30, libre: h - 130 };
+  if ($('scene').clientWidth >= 900) return { h, haut: 24, libre: h - 48 };
+  const haut = document.querySelector('header').getBoundingClientRect().bottom;
+  const libre = Math.max(130, document.querySelector('.barre').getBoundingClientRect().top - haut - 8);
+  return { h, haut, libre };
+}
+function distance(v) {
+  const { h, libre } = espace(), t = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+  return Math.max(v.hauteur * h / (2 * t * libre), v.largeur / (2 * t * camera.aspect));
+}
+function decaler() {
+  const l = $('scene').clientWidth, { h, haut, libre } = espace();
+  camera.setViewOffset(l, h, 0, h / 2 - (haut + libre / 2), l, h);
+}
+function allerA(nom) {
+  vue = nom;
+  const v = VUES[nom];
+  but = { y: v.y, rayon: distance(v), angle: v.angle, elevation: v.elevation };
+}
+function placer(y, rayon, angle, elevation) {
+  orbite.target.set(0, y, 0);
+  camera.position.set(Math.sin(angle) * Math.cos(elevation), Math.sin(elevation), Math.cos(angle) * Math.cos(elevation))
+    .multiplyScalar(rayon).add(orbite.target);
+}
+const actuel = () => {
+  const s = new THREE.Spherical().setFromVector3(camera.position.clone().sub(orbite.target));
+  return { y: orbite.target.y, rayon: s.radius, angle: s.theta, elevation: Math.PI / 2 - s.phi };
+};
+function cadrer() {
+  const l = $('scene').clientWidth, h = $('scene').clientHeight;
+  rendu.setSize(l, h);
+  camera.aspect = l / h;
+  decaler();
+  camera.updateProjectionMatrix();
+}
+
+function tourner(oui) {
+  orbite.autoRotate = oui;
+  $('tourner').setAttribute('aria-pressed', oui);
+  if (oui) but = null;
+}
+for (const nom of Object.keys(VUES)) {
+  const b = bouton(nom, nom === vue);
+  b.onclick = () => {
+    [...$('vues').children].forEach(a => a.setAttribute('aria-pressed', a === b));
+    tourner(false);
+    allerA(nom);
+  };
+  $('vues').appendChild(b);
+}
+orbite.addEventListener('start', () => { but = null; });
+$('tourner').onclick = () => tourner(!orbite.autoRotate);
+
+function admirer(oui) {
+  admire = oui;
+  tempsAdmire = 0;
+  document.body.classList.toggle('admire', oui);
+  cadrer();
+  if (oui) { tourner(true); $('retour').focus(); }
+  else allerA(vue);
+}
+$('admirer').onclick = () => admirer(true);
+$('retour').onclick = () => { admirer(false); $('admirer').focus(); };
+addEventListener('keydown', e => { if (e.key === 'Escape' && admire) admirer(false); });
+
+let marche = false, salut = -1;
+$('marcher').onclick = () => {
+  marche = !marche;
+  $('marcher').setAttribute('aria-pressed', marche);
+};
+$('saluer').onclick = () => { if (salut < 0) salut = 0; };
+
+/* ---------- Animation ---------- */
+let temps = 0, pas = 0, allure = 0, prochainClin = 2, clin = -1;
+function animer(dt) {
+  temps += dt;
+  allure += ((marche ? 1 : 0) - allure) * Math.min(1, dt * 3);
+  pas += dt * 5.2 * (allure > .02 ? 1 : 0);
+
+  bassin.position.y = .93 - .05 * Math.sin(pas) ** 2 * allure;
+  buste.rotation.set(.03 * allure, .08 * Math.sin(pas) * allure, 0);
+  buste.scale.z = 1 + .01 * Math.sin(temps * 1.7);                      // respiration
+  for (const m of membres) {
+    const p = pas + (m.c > 0 ? 0 : Math.PI), s = Math.sin(p);
+    m.hanche.rotation.x = -.42 * s * allure;
+    m.genou.rotation.x = (.06 + .85 * Math.max(0, Math.cos(p)) ** 2) * allure;
+    m.pied.rotation.x = -(m.hanche.rotation.x + m.genou.rotation.x) * .7;
+    m.epaule.rotation.set(.32 * s * allure, 0, .012 * m.c);
+    m.coude.rotation.set(-(.3 - .16 * s) * allure - .08, 0, 0);
+    m.main.rotation.set(0, 0, 0);
+  }
+  if (salut >= 0) {                                                     // coucou de la main droite
+    salut += dt;
+    const k = doux(salut / .5) * doux((3.2 - salut) / .5), droit = membres[1];
+    droit.epaule.rotation.x *= 1 - k;
+    droit.epaule.rotation.z += -.62 * k;
+    droit.coude.rotation.x *= 1 - k;
+    droit.coude.rotation.z = (-2.25 + .3 * Math.sin(salut * 9)) * k;
+    droit.main.rotation.y = -Math.PI / 2 * k;
+    if (salut > 3.2) salut = -1;
+  }
+
+  // il tourne un peu la tête et les yeux vers vous
+  const angle = Math.atan2(camera.position.x, camera.position.z);
+  const suit = Math.abs(angle) < 1.25 ? angle : 0;
+  tete.rotation.y += (borne(suit * .45, -.42, .42) - tete.rotation.y) * Math.min(1, dt * 3);
+  yeux.forEach(o => { o.rotation.y += (borne((suit - tete.rotation.y) * .35, -.28, .28) - o.rotation.y) * Math.min(1, dt * 8); });
+  prochainClin -= dt;
+  if (prochainClin < 0) { clin = 0; prochainClin = 2.2 + Math.random() * 3; }
+  let ferme = 0;
+  if (clin >= 0) { clin += dt; ferme = Math.sin(Math.min(1, clin / .18) * Math.PI); if (clin > .18) clin = -1; }
+  paupieres.forEach(p => { p.rotation.x = -.36 + .82 * ferme; });
+
+  traits.forEach(t => {
+    t.material.opacity = allure * .3;
+    t.position.z -= allure * dt * 1.15;
+    if (t.position.z < -2.7) t.position.z += 5.4;
+  });
+}
+
+const horloge = new THREE.Clock();
+function boucle() {
+  const dt = Math.min(horloge.getDelta(), .05);
+  animer(dt);
+  if (admire) {                          // de la tête aux pieds, tout doucement
+    tempsAdmire += dt;
+    const k = doux(.5 - .5 * Math.cos(tempsAdmire * .28)), a = actuel(), v = VUES.Entier, f = VUES.Visage, q = Math.min(1, dt * 1.5);
+    const rayon = THREE.MathUtils.lerp(distance(v), distance(f) * 1.25, k);
+    placer(a.y + (THREE.MathUtils.lerp(v.y, f.y, k) - a.y) * q, a.rayon + (rayon - a.rayon) * q,
+           a.angle, a.elevation + (.07 - a.elevation) * q);
+  } else if (but) {
+    const a = actuel(), q = 1 - Math.pow(.003, dt);
+    const d = Math.atan2(Math.sin(but.angle - a.angle), Math.cos(but.angle - a.angle));
+    placer(a.y + (but.y - a.y) * q, a.rayon + (but.rayon - a.rayon) * q, a.angle + d * q, a.elevation + (but.elevation - a.elevation) * q);
+    if (Math.abs(d) < .005 && Math.abs(but.rayon - a.rayon) < .005) but = null;
+  }
+  orbite.update(dt);
+  rendu.render(scene, camera);
+}
+
+// les réglages survivent à une mise à jour de la page
+window.claude?.hot?.snapshot(() => ({ choix }));
+function demarrer(donnees) {
+  Object.assign(choix, donnees?.choix);
+  appliquer();
+  montrerOptions();
+  cadrer();
+  const v = VUES.Entier;
+  placer(v.y, distance(v), v.angle, v.elevation);
+  addEventListener('resize', () => { cadrer(); if (!admire) allerA(vue); });
+  document.fonts.ready.then(() => { cadrer(); allerA(vue); });
+  rendu.setAnimationLoop(boucle);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(demarrer) : demarrer(window.claude?.hot?.data);
+</script>
+</body>
+</html>
