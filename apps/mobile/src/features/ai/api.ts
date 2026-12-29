@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetch as streamFetch } from 'expo/fetch';
 import { dit } from '../../core/erreurs';
-import { langue } from '../../core/langue';
+import { langue, nom } from '../../core/langue';
 import { api, BASE } from '../../core/api';
 import { heard, loaded } from '../../core/reseau';
 import { token } from '../../core/supabase';
@@ -43,7 +43,10 @@ async function stream(messages: AiMsg[], o: Opts): Promise<{ text: string; conve
   return { text, made, conversation: (end as { conversation?: string } | null)?.conversation };
 }
 const data = (t: string) => `<donnees>\n${t}\n</donnees>`;
-export const LANGS = ['Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais', 'Chinois', 'Allemand', 'Haoussa', 'Fulfuldé', 'Swahili'];
+/** Langues proposées pour traduire : celle de l'app en premier. */
+export const LANGS = [...new Set([nom, 'Français', 'Anglais', 'Mooré', 'Dioula', 'Espagnol', 'Arabe', 'Portugais', 'Chinois', 'Allemand', 'Haoussa', 'Fulfuldé', 'Swahili', 'Hindi', 'Indonésien'])];
+/** Pour traduire son propre message, sans ouvrir la liste. */
+export const VERS = (globalThis.__l ? ['Anglais', 'Français', 'Espagnol', 'Arabe', 'Portugais'] : ['Anglais', 'Français', 'Mooré', 'Dioula']).filter((x) => x !== nom || !globalThis.__l);
 export const PROMPTS = {
   fix: (t: string) => `Corrige les fautes sans changer le ton ni la langue. Donne seulement le texte corrigé.\n${data(t)}`,
   rewrite: (t: string) => `Reformule plus clairement, même langue et même intention. Donne seulement le texte.\n${data(t)}`,

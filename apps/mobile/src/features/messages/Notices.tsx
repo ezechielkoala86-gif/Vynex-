@@ -22,7 +22,7 @@ function look(x: Notice, who: string): { icon: IconType; label: string; sub?: st
     case 'friend_accepted': return { icon: UserCheck, label: `${who} a accepté votre demande`, go: person };
     case 'group_added': return { icon: UsersRound, label: `${who} vous a ajouté au groupe « ${t} »`, go: () => { if (d.conv) nav.navigate('Chat', { id: d.conv }); } };
     case 'channel_admin': return { icon: Megaphone, label: `${who} vous a nommé administrateur du canal « ${t} »`, go: () => { if (d.canal) nav.navigate('Channel', { id: d.canal }); } };
-    case 'missed_call': return { icon: d.video ? Video : PhoneMissed, label: `Appel ${d.video ? 'vidéo' : 'audio'} manqué de ${who}`, sub: d.group ? 'Appel de groupe' : undefined, go: person, red: true };
+    case 'missed_call': return { icon: d.video ? Video : PhoneMissed, label: d.video ? `Appel vidéo manqué de ${who}` : `Appel audio manqué de ${who}`, sub: d.group ? 'Appel de groupe' : undefined, go: person, red: true };
     case 'login': return { icon: Smartphone, label: 'Nouvelle connexion à votre compte', sub: d.device || 'Appareil non identifié', go: page('appareils') };
     case 'security': return { icon: ShieldAlert, label: SAFE[d.what ?? '']?.[0] ?? 'Sécurité du compte', sub: SAFE[d.what ?? '']?.[1], go: page('securite') };
     default: return { icon: Bell, label: 'Nouvelle notification' };

@@ -16,6 +16,7 @@ import { PersonRow } from '../people/Picker';
 import { loadHistory, type HistoryItem } from './api';
 import { useCalls } from './CallProvider';
 import { clock, names } from './ui';
+import { callText } from './mots';
 
 const Sep = () => <Line inset={81} />;
 /** Onglet Appels : l'historique, et de quoi rappeler en un toucher. */
@@ -40,6 +41,6 @@ function Seen() {
 }
 const Past = memo(function Past({ x, start }: { x: HistoryItem; start: (p: Profile[], video: boolean) => void }) {
   const c = useTheme(), n = useNav(), I = x.out ? PhoneOutgoing : x.missed ? PhoneMissed : PhoneIncoming, red = x.missed && !x.out;
-  return <PersonRow p={x.people.length ? { ...x.people[0], name: names(x.people) } : undefined} on={() => x.people[0] && n.navigate('Person', { id: x.people[0].id })} lead={<I size={15} color={red ? c.danger : c.dim} />} sub={(x.out ? `Appel ${x.video ? 'vidéo' : 'audio'} sortant` : `Appel ${x.video ? 'vidéo' : 'audio'} ${x.missed ? 'manqué' : 'reçu'}`) + (x.seconds ? `, ${clock(x.seconds)}` : x.out && x.missed ? ', sans réponse' : '') + `, ${ago(x.at)}`} right={<Ico icon={x.video ? Video : Phone} label="Rappeler" color={red ? c.danger : c.main} on={() => start(x.people, x.video)} />} />;
+  return <PersonRow p={x.people.length ? { ...x.people[0], name: names(x.people) } : undefined} on={() => x.people[0] && n.navigate('Person', { id: x.people[0].id })} lead={<I size={15} color={red ? c.danger : c.dim} />} sub={callText(x.video, x.out ? 'sortant' : x.missed ? 'manque' : 'recu') + (x.seconds ? `, ${clock(x.seconds)}` : x.out && x.missed ? ', sans réponse' : '') + `, ${ago(x.at)}`} right={<Ico icon={x.video ? Video : Phone} label="Rappeler" color={red ? c.danger : c.main} on={() => start(x.people, x.video)} />} />;
 });
 export const callsQ = (me: string) => queryOptions({ queryKey: ['calls'], structuralSharing: sameIds, queryFn: () => loadHistory(me) });

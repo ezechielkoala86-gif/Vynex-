@@ -32,6 +32,8 @@ const wanted = read(), info = (l: Langue): Infos => ALL[l];
 /** Une langue que Vynex ne parle pas encore : l'anglais. */
 export const langue: Langue = wanted in ALL ? (wanted as Langue) : 'en';
 const mine = info(langue), T: Table = mine.table?.() ?? { t: [], d: {} }, form = mine.form ?? ((n: number) => (n === 1 ? 0 : 1));
+/** Nom de la langue, dans cette langue. */
+export const nom = mine.nom;
 /** Langue pour lire à voix haute, et pour écrire les dates et les nombres. */
 export const voix = mine.voix;
 /** Jours et mois gardent leur majuscule au milieu d'une phrase. */

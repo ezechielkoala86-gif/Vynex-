@@ -7,6 +7,7 @@ import { sameIds, samePages } from '../../core/same';
 import { supabase } from '../../core/supabase';
 import { chanOf } from '../channels/data';
 import { catchUp, catchUpInbox, change } from './direct';
+import { callText } from '../calls/mots';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
 export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string; st?: string };
@@ -25,7 +26,7 @@ export type Conv = {
 const LABEL: Record<Kind, string> = { text: '', image: 'Photo', video: 'Vidéo', voice: 'Message vocal', file: 'Document', gif: 'GIF', sticker: 'Autocollant', contact: 'Contact', location: 'Position', poll: 'Sondage', system: '' };
 /** Appel manqué, écrit par la base dans la discussion. Celui qui appelait lit « sans réponse ». */
 const isMissed = (body: string | null) => /^Appel \S+ manqué$/.test(body ?? '');
-const missed = (body: string | null, mine: boolean) => { const kind = /vidéo/.test(body ?? '') ? 'vidéo' : 'audio'; return mine ? `Appel ${kind} sans réponse` : `Appel ${kind} manqué`; };
+const missed = (body: string | null, mine: boolean) => callText(/vidéo/.test(body ?? ''), mine ? 'attente' : 'manque');
 export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : kind === 'system' && isMissed(body) ? missed(body, false) : kind === 'sticker' ? `${body ?? ''} Autocollant`.trim() : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
 /** Dernière ligne d'une discussion, vue par celui qui a appelé ou par l'autre. */
 export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && !r.last_deleted && r.last_sender === me && isMissed(r.last_body) ? missed(r.last_body, true) : preview(r.last_kind, r.last_body, r.last_deleted));

@@ -7,7 +7,7 @@ import { api } from '../../core/api';
 import { confirm, sheet, toast, why } from '../../core/dialog';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Button, Card, Field, Txt } from '../../core/ui';
-import { ask1, LANGS, listOf, PROMPTS } from './api';
+import { ask1, LANGS, listOf, PROMPTS, VERS } from './api';
 
 function Result({ run, use, close }: { run: () => Promise<string>; use?: (t: string) => void; close: () => void }) {
   const [t, setT] = useState(''), [e, setE] = useState(''), c = useTheme();
@@ -48,7 +48,7 @@ export function DraftTools({ text, set }: { text: string; set: (t: string) => vo
     {!!busy && <ActivityIndicator accessibilityLabel={busy} />}
     {before?.to === text && <Chip label="↩ Mon texte" a11y="Revenir à mon texte" off={!!busy} on={() => { set(before.from); setBefore(null); }} />}
     <Chip icon={SpellCheck} label="Corriger" a11y="Corriger les fautes de mon message" off={!!busy} on={() => void run('Correction en cours', PROMPTS.fix(text.trim()))} />
-    {tr && <>{[...new Set([last, 'Anglais', 'Français', 'Mooré', 'Dioula'].filter(Boolean))].map((l) => <Chip key={l} icon={l === last ? Languages : undefined} label={l} a11y={`Traduire mon message en ${l}`} strong={l === last} off={!!busy} on={() => go(l)} />)}<Chip label="Autre langue…" a11y="Traduire mon message dans une autre langue" off={!!busy} on={() => translate(text.trim(), set)} /></>}
+    {tr && <>{[...new Set([last, ...VERS].filter(Boolean))].map((l) => <Chip key={l} icon={l === last ? Languages : undefined} label={l} a11y={`Traduire mon message en ${l}`} strong={l === last} off={!!busy} on={() => go(l)} />)}<Chip label="Autre langue…" a11y="Traduire mon message dans une autre langue" off={!!busy} on={() => translate(text.trim(), set)} /></>}
   </Row>;
 }
 const OK = 'vynex.suggestions';

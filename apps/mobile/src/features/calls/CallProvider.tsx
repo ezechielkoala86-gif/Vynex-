@@ -9,6 +9,7 @@ import { pushOn, tell } from '../../core/push';
 import { callSound } from '../../core/sons';
 import { usePrefs } from '../../core/theme';
 import * as api from './api';
+import { callText } from './mots';
 
 export type Phase = 'idle' | 'outgoing' | 'incoming' | 'connecting' | 'live' | 'ended';
 export type Call = {
@@ -130,7 +131,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     update({ phase: 'incoming', id, video: r.video, group: r.group, people: [{ id: r.from, name: r.name, avatar_url: r.photo ?? null } as Profile], mic: false, cam: false });
     void api.loadCall(id, me).then((c) => {
       if (!c || ref.current.id !== id || ref.current.phase === 'ended') return;
-      if (c.ended && !ref.current.startedAt) return finish(`Appel ${c.video ? 'vidéo' : 'audio'} manqué`, false, true);
+      if (c.ended && !ref.current.startedAt) return finish(callText(c.video, 'manque'), false, true);
       const first = c.caller ? [c.caller, ...c.people.filter((p) => p.id !== c.caller?.id)] : c.people; if (first.length) patch({ people: first, group: c.group });
     }).catch(() => {});
     return true;
@@ -200,7 +201,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     const { phase, id } = call;
     const t = setTimeout(() => {
       if (ref.current.phase !== phase) return;
-      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish(`Appel ${ref.current.video ? 'vidéo' : 'audio'} manqué`, false, true); }
+      if (phase === 'incoming') { if (id) void api.setStatus(id, 'missed'); finish(callText(ref.current.video, 'manque'), false, true); }
       else hangUp(phase === 'outgoing' ? 'Pas de réponse' : "La connexion n'a pas abouti");
     }, phase === 'connecting' ? 20_000 : RING_MS);
     return () => clearTimeout(t);
@@ -244,7 +245,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
         const c = ref.current;
         if (c.id !== id) return;
         if (p.new.is_group !== c.group) patch({ group: p.new.is_group });
-        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : c.phase === 'incoming' ? `Appel ${c.video ? 'vidéo' : 'audio'} manqué` : 'Pas de réponse', false, c.phase === 'incoming');
+        if (p.new.ended_at) finish(c.startedAt ? 'Appel terminé' : c.phase === 'incoming' ? callText(c.video, 'manque') : 'Pas de réponse', false, c.phase === 'incoming');
       }).subscribe(async (s) => {
         if (s !== 'SUBSCRIBED') return; // rattrape ce qui a changé avant l'abonnement
         const { data } = await supabase.from('call_participants').select('user_id, status').eq('call_id', id);

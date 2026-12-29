@@ -36,6 +36,7 @@ import { Once } from './once';
 import { Clip, ContactCard, Doc, openView, Photo, Place, Poll, Voice } from './parts';
 import { STICKERS } from './stickers';
 import { hush, readyVoices } from './voice';
+import { callText } from '../calls/mots';
 
 /** Discussion ouverte : pas de notification pour elle. */
 export const opened: { id: string | null } = { id: null };
@@ -204,7 +205,7 @@ async function markRead(id: string) {
 }
 /** Appel sans réponse, écrit par la base. Un appui rappelle. */
 function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: boolean) => void }) {
-  const c = useTheme(), video = !!m.payload.video, I = video ? Video : PhoneMissed, kind = video ? 'vidéo' : 'audio', t = mine ? `Appel ${kind} sans réponse` : `Appel ${kind} manqué`;
+  const c = useTheme(), video = !!m.payload.video, I = video ? Video : PhoneMissed, t = callText(video, mine ? 'attente' : 'manque');
   return <Pressable accessibilityRole="button" accessibilityLabel={`${t}, ${mine ? 'réessayer' : 'rappeler'}`} onPress={() => on(video)} style={({ pressed }) => ({ alignSelf: mine ? 'flex-end' : 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: c.bg2, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, opacity: pressed ? 0.6 : 1 })}>
     <View style={{ width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center', backgroundColor: c.bg }}><I size={19} color={mine ? c.dim : c.danger} /></View>
     <View><Txt bold style={{ fontSize: 15 }}>{t}</Txt><Txt dim style={{ fontSize: 13 }}>{`${hour(m.created_at)}, ${mine ? 'appuyez pour réessayer' : 'appuyez pour rappeler'}`}</Txt></View>
