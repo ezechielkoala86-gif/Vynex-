@@ -35,7 +35,7 @@ export const IcoCount = ({ n, ...p }: { n: number } & Parameters<typeof Ico>[0])
 /** Bouton principal d'une page, toujours sous le pouce. */
 export function Fab({ icon: I, label, on }: { icon: IconType; label: string; on: () => void }) {
   const c = useTheme();
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 20, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.93 : 1 }], elevation: 6, shadowColor: '#0B3FD1', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } })}><I size={25} color={c.onMain} strokeWidth={2} /></Pressable>;
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 20, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.93 : 1 }], elevation: 6, shadowColor: '#0000B4', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } })}><I size={25} color={c.onMain} strokeWidth={2} /></Pressable>;
 }
 /** Deux ou trois vues d'une même page. */
 export function Segment<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
@@ -126,7 +126,7 @@ function Knob({ label, value, on, off }: { label: string; value: boolean; on: (v
   const c = useTheme(), motion = usePrefs((s) => s.motion), x = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: motion ? 160 : 0, useNativeDriver: false }).start(); }, [value]);
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!off }} disabled={off} onPress={() => on(!value)} hitSlop={10}>
-    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#2B3C64' : '#C2CEE4', c.fill] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: rtl ? [-3, -23] : [3, 23] }) }] }} /></Animated.View>
+    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#2B2B64' : '#C2C5E4', c.fill] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: rtl ? [-3, -23] : [3, 23] }) }] }} /></Animated.View>
   </Pressable>;
 }
 export function Toggle({ label, sub, value, on, off }: { label: string; sub?: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {

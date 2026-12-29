@@ -283,12 +283,12 @@ function LiveTile({ t, fallback, mirror, rounded, label, size, top, pip }: { t: 
   const who = call.people.find((p) => p.id === id) ?? fallback ?? { id, name: t.participant.name || 'Invité' };
   const on = isTrackReference(t) && !t.publication.isMuted && !!t.publication.track, quiet = !t.participant.isMicrophoneEnabled;
   return (
-    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#101A35' }]}>
+    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#101035' }]}>
       {on ? <VideoTrack trackRef={t as TrackReference} style={StyleSheet.absoluteFill as object} objectFit={t.source === Track.Source.ScreenShare ? 'contain' : 'cover'} mirror={!!mirror} zOrder={top ? 1 : 0}
         iosPIP={pip ? { enabled: true, startAutomatically: true, preferredSize: { width: 9, height: 16 } } : undefined} /> : <Face p={who} size={size} />}
       {label && <View style={s.label}><T style={{ fontSize: 14 }} numberOfLines={1}>{(who.name || 'Invité') + (t.source === Track.Source.ScreenShare ? ', écran' : '')}</T></View>}
       {quiet && !t.participant.isLocal && <View style={[s.muted, !label && { bottom: '26%', right: '46%' }]}><MicOff size={14} color="#fff" /></View>}
-      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#4A90FF' }]} />}
+      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#8288FF' }]} />}
     </View>
   );
 }
@@ -325,9 +325,9 @@ const s = StyleSheet.create({
   foot: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   note: { position: 'absolute', alignSelf: 'center', bottom: 160, flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 },
-  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#101A35' },
+  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#101035' },
   label: { position: 'absolute', left: 10, bottom: 10, maxWidth: '72%', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   muted: { position: 'absolute', right: 8, bottom: 8, backgroundColor: '#e33c4c', borderRadius: 20, padding: 6 },
   miniTime: { position: 'absolute', top: 8, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 8 },
-  float: { position: 'absolute', left: 0, top: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', backgroundColor: '#101A35' },
+  float: { position: 'absolute', left: 0, top: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', backgroundColor: '#101035' },
 });

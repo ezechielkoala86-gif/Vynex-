@@ -66,7 +66,7 @@ export function CallOptions({ visible, onClose, noise, setNoise, eco, setEco, qu
 }
 
 const s = StyleSheet.create({
-  sheet: { backgroundColor: '#101A35', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, maxHeight: '78%', width: '100%', maxWidth: 560, alignSelf: 'center' },
+  sheet: { backgroundColor: '#101035', borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, maxHeight: '78%', width: '100%', maxWidth: 560, alignSelf: 'center' },
   h: { fontSize: 19, marginBottom: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 56, paddingVertical: 6 },
   dim: { color: 'rgba(255,255,255,0.65)', fontSize: 14 },

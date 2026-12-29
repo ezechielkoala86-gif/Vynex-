@@ -10,10 +10,10 @@ export class Safe extends Component<{ children: ReactNode }, { broken: boolean }
   render() {
     if (!this.state.broken) return this.props.children;
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: '#070D1F' }}>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 14, backgroundColor: '#07071F' }}>
         <Text style={{ color: '#fff', fontSize: 20, textAlign: 'center' }}>Un problème est survenu</Text>
-        <Text style={{ color: '#9FB0D3', textAlign: 'center' }}>Vos messages et votre compte sont conservés.</Text>
-        <Pressable accessibilityRole="button" onPress={() => this.setState({ broken: false })} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 14, backgroundColor: '#1F6BFF', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 16 }}>Réessayer</Text></Pressable>
+        <Text style={{ color: '#9FA4D3', textAlign: 'center' }}>Vos messages et votre compte sont conservés.</Text>
+        <Pressable accessibilityRole="button" onPress={() => this.setState({ broken: false })} style={{ minHeight: 48, paddingHorizontal: 28, borderRadius: 14, backgroundColor: '#0000FD', justifyContent: 'center' }}><Text style={{ color: '#fff', fontSize: 16 }}>Réessayer</Text></Pressable>
       </View>
     );
   }

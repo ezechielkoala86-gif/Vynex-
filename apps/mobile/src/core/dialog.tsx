@@ -33,7 +33,7 @@ export const attempt = async (f: () => unknown, done?: string) => { try { await 
 /** Petit message du bas. Répété dans les rares pages qui ouvrent leur propre fenêtre, sinon il s'affiche derrière et le bouton semble mort. */
 export function Toast() {
   const c = useTheme(), t = useDialog((x) => x.toast), b = useSafeAreaInsets().bottom;
-  return t ? <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#0A1633', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#0A1633' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View> : null;
+  return t ? <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#0A0A33', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#0A0A33' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View> : null;
 }
 function Panel({ s }: { s: Sheet }) {
   const c = useTheme(), b = useSafeAreaInsets().bottom;
