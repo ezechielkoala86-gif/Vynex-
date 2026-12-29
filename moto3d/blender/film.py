@@ -289,10 +289,12 @@ def monter(dossier, son, sortie):
                 d.text((50, h - 52), sous, font=_police(15, False), fill=(190, 205, 230, int(255 * alpha)))
         alpha = float(sc.lisse(17.2, 17.8, t))
         if alpha > 0:
+            for y in range(150):                       # voile sombre sous le titre
+                d.line((0, h - 150 + y, w, h - 150 + y), fill=(3, 4, 7, int(225 * alpha * min(1.0, y / 85))))
             d.text((w / 2, h - 78), "FAUVE V4", font=_police(52), anchor="mm",
                    fill=(255, 255, 255, int(255 * alpha)))
-            d.text((w / 2, h - 34), "1100  ·  MODÉLISÉE, ANIMÉE ET SONORISÉE DANS UN ORDINATEUR",
-                   font=_police(14, False), anchor="mm", fill=(215, 60, 50, int(255 * alpha)))
+            d.text((w / 2, h - 34), "1103 cm³  ·  MODÉLISÉE, ANIMÉE ET SONORISÉE PAR ORDINATEUR",
+                   font=_police(14, False), anchor="mm", fill=(228, 232, 240, int(255 * alpha)))
         im = Image.alpha_composite(im.convert("RGBA"), calque).convert("RGB")
         im.save(os.path.join(tmp, f"{f:04d}.jpg"), quality=94)
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-framerate", str(sc.IPS), "-i",

@@ -633,7 +633,7 @@ $('film-ouvrir').addEventListener('click', () => {
   $('video').play().catch(() => {});
 });
 $('film-fermer').addEventListener('click', fermerFilm);
-fetch('film.mp4', { method: 'HEAD' }).then((r) => { $('film-ouvrir').hidden = !r.ok; }).catch(() => {});
+$('video').addEventListener('error', () => { fermerFilm(); signaler('Film indisponible', 'La vidéo n’a pas pu être lue ici.'); });
 
 // ------------------------------------------------------------------ boucle
 let avant = performance.now(), lent = 0;
