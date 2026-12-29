@@ -18,6 +18,7 @@ import { registerPush, watchPush } from './src/core/push';
 import { usePrefs, useTheme } from './src/core/theme';
 import { Safe } from './src/core/Safe';
 import { noteStart, sendJournal } from './src/core/journal';
+import { watchNet } from './src/core/reseau';
 import { offerContacts } from './src/features/people/offer';
 import { Button, Logo, Page, Title, Txt } from './src/core/ui';
 import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
@@ -54,6 +55,7 @@ import { ProfileSetup } from './src/features/profile/ProfileSetup';
 
 const Stack = createNativeStackNavigator<Routes>();
 AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active'));
+watchNet();
 
 export default function App() {
   const [fonts, failed] = useFonts({ Inter_400Regular, Inter_600SemiBold }), c = useTheme(), start = useAuth((s) => s.start);

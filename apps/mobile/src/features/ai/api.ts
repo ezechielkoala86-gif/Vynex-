@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { fetch as streamFetch } from 'expo/fetch';
 import { api, BASE } from '../../core/api';
+import { heard, loaded } from '../../core/reseau';
 import { token } from '../../core/supabase';
 import { usePrefs } from '../../core/theme';
 
@@ -18,6 +19,9 @@ type Opts = { conversation?: string; model?: string; voice?: boolean; stop: Abor
 /** Réponse affichée au fur et à mesure : le serveur envoie une ligne JSON par morceau. */
 export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   allowed();
+  loaded(true); try { return await stream(messages, o); } finally { loaded(false); } // la réponse s'écrit peu à peu : cette liaison travaille, on ne la ferme pas
+}
+async function stream(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   const clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>, t: string;
   try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, save: true, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice }) }); }
   catch (e) { if (o.stop.aborted) return { text: '' }; throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
@@ -26,7 +30,7 @@ export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: stri
   const line = (b: Uint8Array) => { if (!b.length) return; const x = JSON.parse(utf.decode(b)) as { t?: string; done?: boolean; error?: string; conversation?: string; etat?: string; image?: { created: string; alt: string } }; if (x.t) { text += x.t; o.on(text); } else if (x.image) made = x.image; else if (x.etat) o.drawing?.(); else if (x.done) end = x; else if (x.error) throw new Error(x.error); };
   try {
     for (;;) {
-      const { value, done } = await read.read(); if (done) break;
+      const { value, done } = await read.read(); if (done) break; heard();
       const all = new Uint8Array(rest.length + value.length); all.set(rest); all.set(value, rest.length); let from = 0; // une lettre accentuée peut être coupée entre deux morceaux
       for (let i = all.indexOf(10); i >= 0; i = all.indexOf(10, from)) { line(all.subarray(from, i)); from = i + 1; }
       rest = all.slice(from);

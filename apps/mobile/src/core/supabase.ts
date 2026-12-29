@@ -3,16 +3,29 @@ import { createClient, type Session } from '@supabase/supabase-js';
 import * as SecureStore from 'expo-secure-store';
 import { AppState } from 'react-native';
 import { chunkedStore } from './chunkedStore';
+import { clear, doubt, fresh, heard, loaded, measured, onBack, rankOf, turn } from './reseau';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL, key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY, vault = chunkedStore(SecureStore), KEY = 'vynex.session';
 export const configured = !!url && !!key;
 const WAITING = 'Network request failed: session en cours de renouvellement';
-/** Un réseau qui ne répond plus ne doit jamais bloquer l'app : chaque demande a une limite de temps. */
-const patient: typeof fetch = (input, init) => {
-  const a = new AbortController(), s = init?.signal, slow = /\/storage\/v1\/object\/(?!sign|list)/.test(String((input as Request).url ?? input)), stop = () => a.abort();
+/** Rend le tour quand la réponse est lue en entier : sur une connexion lente, c'est la lecture qui prend du temps. */
+function whenRead(r: Response, end: () => void): Response {
+  if (r.status === 204 || r.status === 304) { end(); return r; }
+  for (const k of ['text', 'json', 'arrayBuffer', 'blob'] as const) { const read = r[k].bind(r) as () => Promise<never>; try { r[k] = (() => read().finally(end)) as never; } catch { end(); } }
+  return r;
+}
+/** Un réseau qui ne répond plus ne doit jamais bloquer l'app : chaque demande a une limite de temps. Celles qui peuvent attendre laissent passer les messages. */
+const patient: typeof fetch = async (input, init) => {
+  const u = String((input as Request).url ?? input), s = init?.signal, slow = /\/storage\/v1\/object\/(?!sign|list)/.test(u), rank = rankOf(u), end = rank ? await turn(rank, s) : () => {};
+  const a = new AbortController(), stop = () => a.abort(), at = Date.now();
   if (s?.aborted) stop(); else s?.addEventListener('abort', stop);
-  const t = setTimeout(stop, slow ? 180_000 : 30_000);
-  return fetch(input, { ...init, signal: a.signal }).finally(() => { clearTimeout(t); s?.removeEventListener('abort', stop); });
+  let late = false; const t = setTimeout(() => { late = true; stop(); }, slow ? 180_000 : 30_000);
+  const ask = slow ? undefined : setTimeout(() => doubt(at), 15_000); if (slow) loaded(true);
+  try {
+    const r = await fetch(input, { ...init, signal: a.signal }); if (!slow && /\/rest\/v1\//.test(u)) measured(Date.now() - at); else heard();
+    if (init?.method === 'HEAD') { end(); return r; }
+    return rank ? whenRead(r, end) : r;
+  } catch (e) { end(); if (late) { measured(6000, true); fresh(); } throw e; } finally { clearTimeout(t); clearTimeout(ask); if (slow) loaded(false); s?.removeEventListener('abort', stop); }
 };
 /** Renouvellement de session pendant une coupure : on réessaie toutes les 2 secondes, sinon Supabase espace ses essais et l'app reste muette longtemps après le retour du réseau. */
 const steady: typeof fetch = async (input, init) => {
@@ -24,6 +37,13 @@ const steady: typeof fetch = async (input, init) => {
 export const supabase = createClient(url || 'https://a-configurer.supabase.co', key || 'a-configurer', {
   global: { fetch: steady },
   auth: { storage: vault, storageKey: KEY, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce' },
+  realtime: { timeout: 40_000 }, // dix secondes d'origine : trop court en 2G, la liaison directe recommençait sans fin
+});
+// Le réseau revient : la liaison directe repart tout de suite, sans attendre son prochain essai
+onBack(async () => {
+  const r = supabase.realtime; if (AppState.currentState !== 'active') return; await clear(6000); if (!r.isConnected()) return r.connect(); // un message qui attend passe d'abord
+  // Elle se croit peut-être encore reliée : sans réponse à ce signe de vie en huit secondes, elle se rouvre
+  void r.sendHeartbeat(); setTimeout(() => { if (r.isConnected() && r.pendingHeartbeatRef) void r.sendHeartbeat(); }, 8000);
 });
 /** Session gardée dans le téléphone, lue sans passer par internet. */
 export async function savedSession(): Promise<Session | null> { try { const s = JSON.parse((await vault.getItem(KEY)) ?? 'null') as Session | null; return s?.user?.id && s.refresh_token ? s : null; } catch { return null; } }

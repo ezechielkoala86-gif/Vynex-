@@ -328,3 +328,25 @@ test('vue unique : ouverte une fois, puis illisible ; position en direct ; liste
   await no(as(y, 'insert into broadcast_lists (owner_id, name, members) values ($1, $2, array[$3]::uuid[])', [x, 'Faux', y]));
   await as(y, 'delete from broadcast_lists'); assert.equal((await as(x, 'select * from broadcast_lists')).length, 1);
 });
+test('envoi groupé : dans l’ordre, sans doublon, un refus n’arrête pas les autres ; la base prévient elle-même', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)");
+  const [x, y, z] = [41, 42, 43].map((i) => `00000000-0000-0000-0000-0000000000${i}`);
+  for (const [i, u] of [x, y, z].entries()) { await root('insert into auth.users (id, email) values ($1, $2)', [u, `g${i}@test.bf`]); await as(u, 'select complete_onboarding($1, $2, $3)', [`groupe ${i}`, `groupe_${i}`, '1990-01-01']); }
+  await friends(x, y); await friends(y, z);
+  const c = await val(x, 'select open_direct($1)', [y]), autre = await val(y, 'select open_direct($1)', [z]), id = [uuid(), uuid(), uuid(), uuid()];
+  // Remplace l'appel réseau de Supabase : on note seulement ce qui serait envoyé
+  await db.exec("create schema net; create table net.appels (url text, body jsonb, headers jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.appels values (url, body, headers) returning 1::bigint $$;");
+  const lot = (u, l) => val(u, 'select send_batch($1)', [JSON.stringify(l)]);
+  let r = await lot(x, [{ id: id[0], conv: c, body: 'un' }, { id: id[1], conv: autre, body: 'intrus' }, { id: id[2], conv: c, body: 'deux', kind: 'poll', payload: { options: ['a', 'b'] } }, { id: id[3], conv: c, body: '   ' }]);
+  assert.deepEqual(r.map((k) => k.id), id); assert.ok(r[0].at && r[2].at); assert.equal(r[1].code, '42501'); assert.equal(r[3].code, '22023'); assert.ok(r[0].at < r[2].at, 'ordre gardé');
+  const again = await lot(x, [{ id: id[0], conv: c, body: 'un' }, { id: id[2], conv: c, body: 'deux' }]); assert.equal(again[0].at, r[0].at); assert.equal(again[1].at, r[2].at);
+  assert.equal((await as(y, 'select * from messages where conversation_id = $1', [c])).length, 2, 'aucun doublon');
+  assert.equal((await root('select body from net.appels')).length, 2, 'une alerte par message accepté'); const call = (await root('select * from net.appels'))[0]; assert.equal(call.body.id, id[0]); assert.match(call.url, /serveur\/arrive$/);
+  await no(lot(x, []), /invalide/); await no(lot(x, Array(21).fill({ id: id[0], conv: c, body: 'x' })), /invalide/); await no(as(null, "select send_batch('[]')"));
+  r = await lot(x, [{ id: uuid(), conv: c, body: 'photo', kind: 'image' }]); assert.equal(r[0].code, '22023', 'les fichiers ont leur propre chemin');
+  await as(x, 'select set_ttl($1, 86400)', [c]); r = await lot(x, [{ id: uuid(), conv: c, body: 'temporaire' }]); assert.ok(Date.parse(r[0].exp) > Date.now() + 80_000_000, 'la durée de la discussion s’applique'); await as(x, 'select set_ttl($1, null)', [c]);
+  // Une panne de l'alerte n'empêche jamais un message de partir
+  await db.exec("create or replace function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$ begin raise exception 'panne'; end $$;");
+  r = await lot(x, [{ id: uuid(), conv: c, body: 'malgré la panne' }]); assert.ok(r[0].at); await db.exec('drop schema net cascade');
+  await no(as(x, 'select * from vx.adresse')); await no(as(x, 'select * from files_of($1)', [x]));
+});

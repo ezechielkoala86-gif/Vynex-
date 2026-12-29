@@ -1,7 +1,9 @@
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
 import { client, known, ok, quick, rpc } from '../../core/db';
 import { fetchProfiles, type Profile } from '../../core/profiles';
+import { calm } from '../../core/reseau';
 import { supabase } from '../../core/supabase';
+import { catchUp, catchUpInbox, change } from './direct';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
 export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string };
@@ -23,7 +25,7 @@ export const preview = (kind: Kind | null, body: string | null, deleted?: boolea
 export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && r.last_sender === me ? (r.last_body ?? '').replace(/^(Appel \S+) manqué$/, '$1 sans réponse') : preview(r.last_kind, r.last_body, r.last_deleted));
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
-export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => rpc<Row[]>('inbox').then((r) => r.map((x) => ({ ...x, unread: Number(x.unread) }))) });
+export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => { const since = Date.now(); return rpc<Row[]>('inbox').then((r) => catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) })))); } });
 /** Personne → discussion privée déjà ouverte avec elle, même vide. */
 export const directs = () => client.getQueryData<Record<string, string>>(['directs']) ?? {};
 const remember = (person: string, conv: string) => { if (directs()[person] !== conv) client.setQueryData(['directs'], { ...directs(), [person]: conv }); return conv; };
@@ -54,12 +56,12 @@ export async function warmChats(me: string, rows: Row[]) {
     // Les noms et photos de ceux qui parlent dans le groupe
     if (r.type === 'group') { const v = client.getQueryData<Conv | null>(['conv', r.id]), ids = [...new Set([...(v?.members.map((m) => m.user_id) ?? []), ...(client.getQueryData<InfiniteData<Msg[]>>(key)?.pages[0] ?? []).flatMap((m) => (m.sender_id ? [m.sender_id] : []))])].sort(), have = known(ids); if (ids.some((x) => !have?.has(x))) await client.prefetchQuery({ queryKey: ['people', ids.join()], staleTime: 60_000, queryFn: () => fetchProfiles(ids) }); }
   };
-  await Promise.all([0, 1, 2].map(async () => { for (let r = todo.shift(); r; r = todo.shift()) await one(r); }));
+  await Promise.all([0, 1, 2].map(async () => { for (let r = todo.shift(); r; r = todo.shift()) { await calm(); await one(r); } }));
 }
 /** Prépare la discussion de chaque ami à qui on n'a pas encore écrit. Elle reste invisible tant qu'elle est vide. */
 export async function warmFriends(me: string, friends: string[]) {
   const have = new Set(client.getQueryData<Row[]>(['inbox'])?.map((r) => r.other_id));
-  for (const f of friends.filter((x) => !have.has(x) && !directs()[x]).slice(0, 30)) try { const id = remember(f, await rpc<string>('open_direct', { other: f })), v = await client.fetchQuery(convQuery(id, me)); await client.prefetchInfiniteQuery(msgsQuery(id, v?.cleared_at ?? null)); } catch { /* cette personne n'accepte pas les messages : on le dira au toucher */ }
+  for (const f of friends.filter((x) => !have.has(x) && !directs()[x]).slice(0, 30)) try { await calm(); const id = remember(f, await rpc<string>('open_direct', { other: f })), v = await client.fetchQuery(convQuery(id, me)); await client.prefetchInfiniteQuery(msgsQuery(id, v?.cleared_at ?? null)); } catch { /* cette personne n'accepte pas les messages : on le dira au toucher */ }
 }
 const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
   queryKey: ['msgs', id, cleared], initialPageParam: null as string | null,
@@ -67,12 +69,15 @@ const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
     let q = supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at', { ascending: false }).limit(PAGE);
     if (cleared) q = q.gt('created_at', cleared);
     if (pageParam) q = q.lt('created_at', pageParam);
-    return ok(await q) as unknown as Msg[];
+    const since = Date.now(); return catchUp(id, since, ok(await q) as unknown as Msg[], !pageParam);
   },
   getNextPageParam: (last) => (last.length < PAGE ? undefined : last[last.length - 1].created_at),
 });
-/** Change un message à l'écran avant la réponse du serveur. */
-export const quickMsg = (m: Pick<Msg, 'id' | 'conversation_id'>, change: Partial<Msg>, run: () => Promise<unknown>) => quick([[['msgs', m.conversation_id], (d: { pages: Msg[][] }) => ({ ...d, pages: d.pages.map((x) => x.map((y) => (y.id === m.id ? { ...y, ...change } : y))) })]], run, 'inbox');
+/** Change un message à l'écran avant la réponse du serveur. S'il refuse, le message redevient comme avant. */
+export async function quickMsg(m: Msg, now: Partial<Msg>, run: () => Promise<unknown>) {
+  change({ id: m.id, ...now });
+  try { return await run(); } catch (e) { change({ id: m.id, ...Object.fromEntries(Object.keys(now).map((k) => [k, m[k as keyof Msg]])) }); throw e; }
+}
 export const setState = async (me: string, conversation_id: string, patch: object) => {
   const p = patch as Partial<Row> & { marked_unread?: boolean };
   await quick([[['inbox'], (l: Row[]) => (p.cleared_at ? l.filter((r) => r.id !== conversation_id) : l.map((r) => (r.id === conversation_id ? { ...r, ...p, ...(p.marked_unread && { unread: r.unread || 1 }) } : r)))]], async () => { const { error } = await supabase.from('conversation_state').upsert({ conversation_id, user_id: me, ...patch }, { onConflict: 'conversation_id,user_id' }); if (error) throw error; });

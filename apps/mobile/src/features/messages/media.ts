@@ -7,19 +7,20 @@ import * as Sharing from 'expo-sharing';
 import { Platform } from 'react-native';
 import { toast } from '../../core/dialog';
 import { link } from '../../core/db';
+import { level } from '../../core/reseau';
 import { usePrefs } from '../../core/theme';
 import { fitVideo, posterOf } from '../../core/video';
 import { MAX_VIDEO_S } from '../../core/videoPlan';
 import { MAX_FILE, type LocalFile } from './outbox';
 
 const tooBig = (n: number) => { if (n <= MAX_FILE) return false; toast('Fichier trop lourd : 50 Mo au maximum.'); return true; };
-/** Photo réduite avant l'envoi. Les GIF restent tels quels, sinon ils ne bougent plus. */
+/** Photo réduite avant l'envoi, un peu plus si la connexion est très lente. Les GIF restent tels quels, sinon ils ne bougent plus. */
 export async function shrink(uri: string, w: number, h: number, mime = 'image/jpeg', name = 'photo.jpg'): Promise<LocalFile> {
   if (mime === 'image/gif') return { uri, mime, size: (await (await fetch(uri)).arrayBuffer()).byteLength, name, w, h };
-  const max = usePrefs.getState().saver ? 1000 : 1600, k = Math.min(1, max / Math.max(w, h, 1)), ctx = ImageManipulator.manipulate(uri);
+  const eco = usePrefs.getState().saver, slow = level() === 2, max = eco ? 1000 : slow ? 1280 : 1600, k = Math.min(1, max / Math.max(w, h, 1)), ctx = ImageManipulator.manipulate(uri);
   if (k < 1) ctx.resize({ width: Math.round(w * k), height: Math.round(h * k) });
   // Un PNG peut être transparent : en JPEG, le fond deviendrait noir
-  const clear = mime === 'image/png' && Platform.OS === 'android', r = await (await ctx.renderAsync()).saveAsync({ compress: usePrefs.getState().saver ? 0.6 : 0.8, format: clear ? SaveFormat.WEBP : SaveFormat.JPEG });
+  const clear = mime === 'image/png' && Platform.OS === 'android', r = await (await ctx.renderAsync()).saveAsync({ compress: eco ? 0.6 : slow ? 0.65 : 0.8, format: clear ? SaveFormat.WEBP : SaveFormat.JPEG });
   const thumb = clear ? undefined : await ImageManipulator.manipulate(r.uri).resize(w >= h ? { width: 40 } : { height: 40 }).renderAsync().then((x) => x.saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true })).then((x) => x.base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '')).catch(() => undefined);
   return { ...(thumb && { thumb }), uri: r.uri, mime: clear ? 'image/webp' : 'image/jpeg', size: (await (await fetch(r.uri)).arrayBuffer()).byteLength, name: clear ? 'photo.webp' : 'photo.jpg', w: r.width, h: r.height };
 }

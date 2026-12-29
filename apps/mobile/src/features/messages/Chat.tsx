@@ -8,6 +8,7 @@ import { alertes } from '../../core/alertes';
 import { client, reload, rpc, usePicture, usePeople, usePulse } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
 import type { S } from '../../core/nav';
+import { NetLine } from '../../core/NetLine';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { useTheme } from '../../core/theme';
@@ -19,8 +20,9 @@ import { Avatar, PlusMark } from '../calls/ui';
 import { usePerms } from '../communities/data';
 import { block, report } from '../people/actions';
 import { Composer, type Send } from './Composer';
-import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, quickMsg, type Msg, type Row } from './data';
-import { retry, useOutbox, useUp, type Out, sentFiles } from './outbox';
+import { isMuted, preview, setState, titleOf, TTL, useConv, useInbox, useMessages, quickMsg, type Msg } from './data';
+import { asMsg, retry, useOutbox, useUp, type Out, sentFiles } from './outbox';
+import { readAll } from './direct';
 import { keepFile } from './save';
 import { LivePlace } from './live';
 import { Once } from './once';
@@ -30,7 +32,6 @@ import { hush } from './voice';
 /** Discussion ouverte : pas de notification pour elle. */
 export const opened: { id: string | null } = { id: null };
 type Shown = Msg & { out?: Out };
-const asMsg = (o: Out): Shown => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
 
 export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Chat'>) {
   usePulse();
@@ -45,7 +46,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const canWrite = !v ? false : v.type === 'direct' ? true : v.type === 'group' ? !v.only_admins_send || admin : perms.has(v.channel?.kind === 'announcement' ? 'announce' : 'send');
 
   const seen = useCallback(() => { if (AppState.currentState === 'active' && opened.id === id) void markRead(id); }, [id]);
-  useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') { seen(); void client.invalidateQueries({ queryKey: ['msgs', id] }); } }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
+  useFocusEffect(useCallback(() => { opened.id = id; seen(); const a = AppState.addEventListener('change', (s) => { if (s === 'active') seen(); }); return () => { opened.id = null; a.remove(); }; }, [id, seen]));
   useEffect(() => hush, []);
   // Un message arrivé : la personne n'est plus en train de l'écrire
   const newest = server[0]?.id; useEffect(() => { if (!newest) return; const m = server[0]; if (m.sender_id !== me && !m.message_receipts.some((r) => r.user_id === me && r.read_at)) seen(); const u = server[0]?.sender_id ?? ''; if (who.current.has(u)) { clearTimeout(who.current.get(u)); who.current.delete(u); setTyping([...who.current.keys()]); } }, [newest, seen]);
@@ -105,6 +106,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
           <Pressable accessibilityRole="button" accessibilityLabel={`Infos, ${title}`} disabled={v.type === 'channel'} onPress={() => (other ? n.navigate('Person', { id: other }) : n.navigate('ConvInfo', { id }))} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>{p ? <Avatar p={p} size={42} online={isOnline(p)} /> : <GroupAvatar id={id} name={title} path={v.avatar_path} size={42} />}<View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold n={1} style={{ flexShrink: 1 }}>{title}</Txt><PlusMark p={p} size={13} /></View>{!!status && <Txt n={1} style={{ fontSize: 13, color: typing.length || isOnline(p) ? c.ok : c.dim }}>{status}</Txt>}</View></Pressable>
           {v.type !== 'channel' && <><Ico icon={Phone} label="Appel audio" on={() => calling(false)} bg="transparent" size={42} /><Ico icon={Video} label="Appel vidéo" on={() => calling(true)} bg="transparent" size={42} /></>}<Ico icon={EllipsisVertical} label="Plus d'options" on={more} bg="transparent" size={42} />
         </View>
+        <NetLine />
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
         {pinned && find === null && <Pressable accessibilityRole="button" accessibilityLabel="Message épinglé" onPress={() => { const i = all.findIndex((m) => m.id === pinned.id); if (i >= 0) list.current?.scrollToIndex({ index: i, viewPosition: 0.5 }); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 18, minHeight: 44, backgroundColor: c.bg2 }}><Pin size={16} color={c.main} /><Txt n={1} style={{ flex: 1, fontSize: 14 }}>{preview(pinned.kind, pinned.body)}</Txt></Pressable>}
         <View style={{ flex: 1, backgroundColor: c.wall }}>
@@ -131,12 +133,11 @@ const Line_ = memo(function Line_({ day, hand, first, ...b }: LineProps) {
   const c = useTheme(), { m } = b; // liste inversée : le jour s'affiche au-dessus
   return <View style={{ gap: 6, marginTop: first && !day ? 8 : 0 }}>{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}<Bubble {...b} onCall={(v) => hand.current.call(v)} onMenu={() => hand.current.menu(m)} onView={() => hand.current.view(m)} onReact={(e) => hand.current.react(m, e)} /></View>;
 });
-/** Lu : la pastille disparaît tout de suite, le serveur suit. */
-let later: ReturnType<typeof setTimeout> | undefined;
+/** Lu : la pastille disparaît tout de suite, le serveur suit. Plusieurs messages arrivés ensemble ne font qu'une demande. */
+const reading = new Set<string>();
 async function markRead(id: string) {
-  alertes?.clear(id);
-  client.setQueryData<Row[]>(['inbox'], (l) => (l?.some((x) => x.id === id && x.unread) ? l.map((x) => (x.id === id ? { ...x, unread: 0 } : x)) : l));
-  await supabase.rpc('mark_read', { c: id }); clearTimeout(later); later = setTimeout(() => void reload('inbox'), 1200);
+  alertes?.clear(id); readAll(id); if (reading.has(id)) return; reading.add(id);
+  await new Promise((r) => setTimeout(r, 250)); reading.delete(id); await supabase.rpc('mark_read', { c: id }); readAll(id);
 }
 /** Appel sans réponse, écrit par la base. Un appui rappelle. */
 function MissedCall({ m, mine, on }: { m: Shown; mine: boolean; on: (video: boolean) => void }) {
@@ -161,7 +162,7 @@ function Bubble({ m, me, name, quote, quoteName, onCall, onMenu, onView, onReact
       <Pressable accessibilityRole="button" accessibilityHint="Appui long pour les actions" onLongPress={onMenu} delayLongPress={280} onPress={m.out?.failed ? onMenu : undefined} style={{ borderRadius: 18, borderBottomRightRadius: mine && tail ? 5 : 18, borderBottomLeftRadius: !mine && tail ? 5 : 18, paddingHorizontal: big ? 0 : media ? 3 : 12, paddingVertical: big ? 0 : media ? 3 : 8, backgroundColor: big ? 'transparent' : mine ? c.bub : c.field, opacity: m.out && !m.out.failed && !media ? 0.75 : 1 }}>
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
         {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
-        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
+        {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : big ? <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt> : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
         {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{m.body}</Txt>}
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
       </Pressable>

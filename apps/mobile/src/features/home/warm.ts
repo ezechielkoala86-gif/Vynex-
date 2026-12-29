@@ -1,4 +1,5 @@
 import { client } from '../../core/db';
+import { calm } from '../../core/reseau';
 import { fetchFriends, type Profile } from '../../core/profiles';
 import { callsQ } from '../calls/History';
 import { communityQ, type Found } from '../communities/data';
@@ -8,8 +9,9 @@ import { commonQ } from '../people/Person';
 import { plansQ } from '../settings/Plans';
 import { blockedQ, loginsQ, mfaQ, permsQ, privacyQ, sessionsQ, usageQ, voicesQ } from '../settings/Settings';
 
-/** Prépare les pages une par une, sans bruit, après l'ouverture. Quand on les ouvre, tout est déjà là. */
+/** Prépare les pages une par une, sans bruit, après l'ouverture. Quand on les ouvre, tout est déjà là. Sur une connexion lente, cela attend. */
 export async function warmPages(me: string) {
+  await calm();
   const friends: Profile[] = await client.ensureQueryData({ queryKey: ['friends'], queryFn: () => fetchFriends(me) }).catch(() => []);
   await warmFriends(me, friends.map((f) => f.id));
   const people = [...new Set([...(client.getQueryData<Row[]>(['inbox']) ?? []).flatMap((r) => (r.other_id ? [r.other_id] : [])), ...friends.map((f) => f.id)])].slice(0, 20);
@@ -19,5 +21,5 @@ export async function warmPages(me: string) {
     ...people.map((id) => () => client.prefetchQuery(commonQ(id))),
     ...(client.getQueryData<Row[]>(['inbox']) ?? []).slice(0, 12).map((r) => () => client.prefetchQuery(sharedQ(r.id))),
   ];
-  for (const go of jobs) await go().catch(() => {});
+  for (const go of jobs) { await calm(); await go().catch(() => {}); }
 }

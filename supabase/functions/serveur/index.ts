@@ -152,6 +152,28 @@ async function tell(me: Me, b: any) {
   }
   throw new Fail(400, 'Alerte invalide.');
 }
+/** Un message vient d'être enregistré : la base le signale elle-même, sans dépendre du réseau de l'expéditeur. Rien à voler ici : seule l'alerte déjà due part, une seule fois. */
+async function arrived(b: any) {
+  const id = String(b?.id ?? ''); if (!UUID.test(id)) throw new Fail(400, 'Alerte invalide.');
+  const { data } = await admin.from('messages').select('sender_id').eq('id', id).maybeSingle();
+  return data?.sender_id ? await tell({ id: data.sender_id as string, db: null }, { type: 'message', id }) : { sent: 0 };
+}
+/** Fichier arrivé en petits morceaux, faute de bonne connexion : on les réunit. Tout se fait avec les droits de la personne, jamais plus. */
+async function gather(me: Me, b: any) {
+  const size = Number(b?.size), ext = String(b?.ext ?? ''), list: string[] = Array.isArray(b?.morceaux) ? b.morceaux.map(String) : [], box = me.db.storage.from('attachments');
+  // Chaque morceau s'appelle « début-longueur » : ils doivent se suivre exactement, du premier au dernier octet
+  let end = 0; const suite = list.length > 0 && list.length <= 800 && list.every((x) => { const m = /^(\d{1,7})-(\d{1,7})$/.exec(x); if (!m || Number(m[1]) !== end) return false; end += Number(m[2]); return true; }) && end === size;
+  if (!UUID.test(String(b?.conv ?? '')) || !UUID.test(String(b?.id ?? '')) || !/^[a-z0-9]{1,5}$/.test(ext) || !(size > 0 && size <= 8e6) || !suite) throw new Fail(400, 'Fichier invalide.');
+  const base = `${b.conv}/${me.id}/${b.id}`, names = list.map((x) => `${base}.m/${x}`), parts: (Uint8Array | null)[] = [];
+  if ((await box.createSignedUrl(`${base}.${ext}`, 60)).data?.signedUrl) return { ok: true }; // déjà réunis : la réponse s'était perdue
+  for (let i = 0; i < names.length; i += 8) parts.push(...await Promise.all(names.slice(i, i + 8).map(async (p) => { const { data } = await box.download(p); return data ? new Uint8Array(await data.arrayBuffer()) : null; })));
+  const manque = parts.flatMap((p, i) => (p ? [] : [list[i]])); if (manque.length) return { manque };
+  const all = new Uint8Array(parts.reduce((s, p) => s + p!.length, 0)); let at = 0; for (const p of parts) { all.set(p!, at); at += p!.length; }
+  if (all.length !== size) throw new Fail(400, 'Fichier incomplet. Renvoyez-le.');
+  const { error } = await box.upload(`${base}.${ext}`, all, { contentType: String(b.mime ?? 'application/octet-stream').slice(0, 100) });
+  if (error && !/exists|duplicate/i.test(error.message)) { console.error('Morceaux', error.message); throw new Fail(/security|policy|unauthorized/i.test(error.message) ? 403 : 502, /security|policy|unauthorized/i.test(error.message) ? 'Envoi refusé.' : 'Erreur du serveur.'); }
+  later((async () => { const { data } = await box.list(`${base}.m`, { limit: 1000 }); if (data?.length) await box.remove(data.map((x: { name: string }) => `${base}.m/${x.name}`)); })().catch(() => {})); return { ok: true };
+}
 /** Fin d'un appel sans réponse : la sonnerie s'arrête, et ceux qui l'ont manqué le voient une seule fois, même si leur téléphone était éteint. */
 async function over(call: string) {
   const { data: c } = await admin.from('calls').select('video, caller_id, call_participants(user_id, status)').eq('id', call).maybeSingle() as { data: any }; if (!c) return 0;
@@ -407,6 +429,10 @@ async function remove(me: Me, b: any) {
     if ((await admin.storage.from('attachments').remove(files.map((f) => f.path as string))).error) throw new Fail(500, 'Fichiers non effacés. Réessayez.');
     check((await admin.from('attachments').delete().in('id', files.map((f) => f.id))).error);
   }
+  for (let i = 0; i < 100; i++) { // morceaux d'envois jamais terminés
+    const { data: rest } = await admin.rpc('files_of', { p_user: me.id }); if (!rest?.length) break;
+    if ((await admin.storage.from('attachments').remove(rest as string[])).error) throw new Fail(500, 'Fichiers non effacés. Réessayez.');
+  }
   const { data: groups } = await me.db.from('conversations').select('id').eq('type', 'group');
   for (const g of groups ?? []) await me.db.rpc('leave_conversation', { c: g.id });
   check((await admin.from('messages').delete().eq('sender_id', me.id)).error);
@@ -417,6 +443,7 @@ async function remove(me: Me, b: any) {
 Deno.serve(async (req) => {
   try {
     const path = new URL(req.url).pathname.split('/').filter(Boolean), at = path.indexOf('serveur'), [route, ...rest] = path.slice(at + 1);
+    if (req.method === 'POST' && route === 'arrive') return Response.json(await arrived(await req.json().catch(() => null)));
     if (req.method === 'POST' && route === 'alerte') return Response.json(await alerte(rest, await req.json().catch(() => null)));
     const token = /^Bearer (.+)$/.exec(req.headers.get('Authorization') ?? '')?.[1], user = token ? await userOf(token, req.method === 'DELETE') : null;
     if (!user) throw new Fail(401, 'Connectez-vous pour continuer.');
@@ -424,7 +451,7 @@ Deno.serve(async (req) => {
     if (user.factors?.some((f: any) => f.status === 'verified') && JSON.parse(atob(token!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).aal !== 'aal2') throw new Fail(403, 'Code de double authentification demandé.');
     const me: Me = { id: user.id, db: createClient(url, env('SUPABASE_ANON_KEY'), { ...opts, global: { headers: { Authorization: `Bearer ${token}` } } }) as any };
     const b = req.method === 'GET' ? null : await req.json().catch(() => null), k = `${req.method} ${route}`;
-    const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY'), voix: !!eleven(), notifs: !!sa() } : k === 'POST calls' ? await calls(me, rest, b) : k === 'GET modeles' ? await catalogue(me) : k === 'POST salon' ? await salon(me, rest[0]) : k === 'POST ai' ? await ai(me, rest, b) : k === 'POST notifier' ? await tell(me, b) : k === 'DELETE account' ? await remove(me, b) : null;
+    const out = k === 'GET etat' ? { appels: await callsWork(), ia: !!env('OPENAI_API_KEY'), voix: !!eleven(), notifs: !!sa() } : k === 'POST calls' ? await calls(me, rest, b) : k === 'GET modeles' ? await catalogue(me) : k === 'POST salon' ? await salon(me, rest[0]) : k === 'POST ai' ? await ai(me, rest, b) : k === 'POST notifier' ? await tell(me, b) : k === 'POST morceaux' ? await gather(me, b) : k === 'DELETE account' ? await remove(me, b) : null;
     if (!out) throw new Fail(404, 'Page introuvable.');
     return out instanceof Response ? out : Response.json(out);
   } catch (e) {

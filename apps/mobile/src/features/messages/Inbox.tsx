@@ -2,6 +2,7 @@ import { Archive, ArrowLeft, BellOff, Check, CheckCheck, Heart, MessageCircle, P
 import { useEffect, useMemo, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { usePeople, usePulse } from '../../core/db';
+import { NetLine } from '../../core/NetLine';
 import { attempt, confirm, sheet } from '../../core/dialog';
 import { useNav } from '../../core/nav';
 import { dayName, hour, isOnline } from '../../core/profiles';
@@ -34,7 +35,7 @@ export function Inbox() {
   const side = f === 'fav' || f === 'arch'; // ouverts depuis le bas de la liste
   const top = (
     <View style={{ paddingBottom: 4 }}>
-      <Brand />
+      <Brand /><NetLine />
       <SearchBar value={t} on={setT} placeholder="Rechercher" />
       <View style={{ height: 6 }} />
       {side ? <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><Ico icon={ArrowLeft} label="Toutes les conversations" on={() => setF('all')} /><Txt bold>{f === 'fav' ? 'Favoris' : 'Archivées'}</Txt></View> : <Tabs value={f} on={setF} options={[['all', 'Tous'], ['new', 'Non lus'], ['group', 'Groupes']]} />}

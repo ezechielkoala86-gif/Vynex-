@@ -79,10 +79,12 @@ class VynexAlertesModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("VynexAlertes")
 
-    Events("alerte", "ouvert")
+    Events("alerte", "ouvert", "reseau")
 
     OnCreate {
       Alerts.listener = { s -> sendEvent("alerte", mapOf("json" to s)) }
+      Reseau.listener = { s -> sendEvent("reseau", mapOf("json" to s)) }
+      Reseau.watch(context)
       Journal.watch(context)
     }
 
@@ -100,6 +102,7 @@ class VynexAlertesModule : Module() {
     OnDestroy {
       Alerts.visible = false
       Alerts.listener = null
+      Reseau.listener = null
       hush()
       dialing(false)
     }
@@ -157,6 +160,17 @@ class VynexAlertesModule : Module() {
     }
 
     Function("hush") { hush() }
+
+    // Réseau : à quoi le téléphone est relié, et repartir sur une liaison neuve
+    Function("link") { Reseau.link(context) }
+
+    Function("fresh") { hard: Boolean -> Reseau.fresh(hard) }
+
+    // Messages encore à envoyer : Android finit le travail si l'app est quittée
+    Function("later") { on: Boolean -> SendJob.later(context, on) }
+
+    // Réponses écrites dans une alerte sans réseau
+    Function("unsent") { Alerts.unsent(context) }
 
     // Vrai si la tonalité joue bien
     Function("dialing") { on: Boolean -> dialing(on) }

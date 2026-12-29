@@ -101,7 +101,7 @@ internal object Alerts {
         if (info == null || info.has("refus")) {
           // Réseau trop lent : on prévient d'abord, le contenu suit
           if (!visible) add(c, conv, JSONObject().put("id", data["tag"]).put("name", data["title"] ?: "Vynex").put("text", data["message"] ?: "Nouveau message").put("cle", key ?: "").put("direct", false).put("reply", false), data["channelId"], false)
-          info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 7000) else null
+          info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 13_000) else null
           if (info == null || info.has("refus") || info.optBoolean("fini")) return
           remember(c, info)
           if (!visible) add(c, conv, entry(c, info, data, key), data["channelId"], true)
@@ -371,7 +371,25 @@ internal object Alerts {
       if (r != null) { ok = !r.has("refus"); break }
       Thread.sleep(700)
     }
-    if (!ok) show(c, conv, history(c, conv) { list -> list.firstOrNull { it.optString("id") == id }?.put("text", "⚠️ Non envoyé : $text") }, "msg-muet", true)
+    if (ok) return
+    // Pas de réseau, ou alerte trop ancienne : la réponse est gardée et part avec les messages en attente de l'app, sous le même identifiant
+    keep(c, JSONObject().put("id", id).put("conv", conv).put("text", text).put("at", now))
+    SendJob.later(c, true)
+    show(c, conv, history(c, conv) { list -> list.firstOrNull { it.optString("id") == id }?.put("text", "🕓 $text") }, "msg-muet", true)
+  }
+
+  @Synchronized
+  private fun keep(c: Context, o: JSONObject) {
+    val l = JSONArray(prefs(c).getString("reponses", null) ?: "[]").put(o)
+    prefs(c).edit().putString("reponses", l.toString()).commit()
+  }
+
+  /** Réponses à envoyer, rendues une seule fois à l'app. */
+  @Synchronized
+  fun unsent(c: Context): String {
+    val s = prefs(c).getString("reponses", "[]") ?: "[]"
+    if (s != "[]") prefs(c).edit().remove("reponses").commit()
+    return s
   }
 
   fun clear(c: Context, conv: String) {
@@ -458,7 +476,7 @@ internal object Alerts {
   fun forget(c: Context) {
     val p = prefs(c)
     val e = p.edit()
-    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin" || k == "photoAppel" || k == "appel") e.remove(k)
+    for (k in p.all.keys) if (k.startsWith("h.") || k == "recents" || k == "fin" || k == "photoAppel" || k == "appel" || k == "reponses") e.remove(k)
     e.commit()
     folder(c).deleteRecursively()
     NotificationManagerCompat.from(c).cancelAll()

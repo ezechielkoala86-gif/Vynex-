@@ -1,17 +1,23 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { randomUUID } from 'expo-crypto';
-import { AppState, Platform } from 'react-native';
+import { AppRegistry, AppState, Platform } from 'react-native';
 import * as Disk from 'expo-file-system/legacy';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
-import { client, rpc } from '../../core/db';
+import { alertes } from '../../core/alertes';
+import { api } from '../../core/api';
+import { client, reload, rpc } from '../../core/db';
 import { why } from '../../core/dialog';
 import { tell } from '../../core/push';
-import { supabase, token } from '../../core/supabase';
-import type { Kind, Payload } from './data';
+import { clear, fastUp, fresh, level, loaded, measured, message, onBack, suspect, typical, uploaded } from '../../core/reseau';
+import { budget, FIRST_PIECE, MAX_PIECES, nextPiece, passing, patience, pause, smaller } from '../../core/reseauPlan';
+import { savedSession, supabase, token } from '../../core/supabase';
+import type { Kind, Msg, Payload } from './data';
+import { arrive, rowOf } from './direct';
 
 export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[]; thumb?: string };
-export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; sent?: boolean };
+/** « part » : morceaux déjà arrivés, nommés « début-longueur », et longueur du suivant. L'envoi reprend là où il s'est arrêté. */
+export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; part?: { list: string[]; at: number; len: number; whole?: boolean }; cut?: boolean; alert?: boolean };
 export const MAX_FILE = 50e6;
 /** Fichiers envoyés depuis ce téléphone : affichés tels quels, sans les retélécharger ni montrer un cadre vide. */
 export const sentFiles = new Map<string, LocalFile>();
@@ -28,54 +34,179 @@ export const useOutbox = create<Store>()(persist((set) => ({
   drop: (id) => set((s) => ({ list: s.list.filter((x) => x.id !== id) })),
   patch: (id, p) => set((s) => ({ list: s.list.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
 }), { name: 'vynex.outbox', storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ list: s.list }) }));
+/** Compte connecté. Les messages en attente d'un autre compte restent sur le téléphone, sans gêner celui-ci. */
+let owner: string | undefined;
+const mine = (x: Out) => !!owner && x.me === owner && !x.failed;
+/** Tant qu'un texte attend, il est prioritaire. */
+const first = () => message(useOutbox.getState().list.some((x) => mine(x) && !x.file));
+useOutbox.subscribe(first);
+const find = (id: string) => useOutbox.getState().list.find((x) => x.id === id);
+/** Message en attente, présenté comme les autres. */
+export const asMsg = (o: Out): Msg & { out?: Out } => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' };
-const offline = (e: unknown) => { const x = e as { code?: string; message?: string; name?: string; statusCode?: string }; return !x?.code && !x?.statusCode && /network|fetch|timeout|abort|load failed/i.test(`${x?.name} ${x?.message}`); };
+const offline = (e: unknown) => { const x = e as { code?: string | number; message?: string; name?: string; statusCode?: string }; return typeof x?.code === 'string' && x.code ? passing(x.code) : !x?.statusCode ? /network|fetch|timeout|abort|load failed|connexion/i.test(`${x?.name} ${x?.message}`) : /^(5\d\d|408|429)$/.test(x.statusCode); };
+/** Accepté par le serveur : le message prend sa place dans la discussion, sans la relire. */
+function landed(o: Out, row: Partial<Msg> & { created_at: string }) {
+  const { out: _, ...m } = asMsg(o); arrive({ ...m, ...row, thumb: o.payload?.once ? null : o.file?.thumb ?? null }, o.me, true); useOutbox.getState().drop(o.id); if (o.alert) alertes?.clear(o.conv);
+  if (!rowOf(o.conv) && client.getQueryData<{ type?: string }>(['conv', o.conv])?.type !== 'channel') void reload('inbox'); // première fois qu'on lui écrit
+}
+
+/* ── Les textes : une voie à eux, tous ceux qui attendent dans la même demande ── */
+type Answer = { id: string; at?: string; exp?: string | null; code?: string; err?: string };
+/** Deux chemins vers le serveur, chacun avec sa propre liaison : si l'une est morte sans prévenir, l'autre passe. */
+async function post(list: Out[], other: boolean, signal: AbortSignal): Promise<Answer[]> {
+  const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', to = `${process.env.EXPO_PUBLIC_SUPABASE_URL}/rest/v1/rpc/send_batch`, headers: Record<string, string> = { apikey: key, Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' };
+  const body = JSON.stringify({ p: list.map((o) => ({ id: o.id, conv: o.conv, body: o.body, ...(o.kind !== 'text' && { kind: o.kind }), ...(o.payload && { payload: o.payload }), ...(o.reply && { reply: o.reply }), ...(o.ttl && { ttl: o.ttl }) })) });
+  const read = (status: number, text: string): Answer[] => { const j = (() => { try { return JSON.parse(text) as Answer[] & { code?: string; message?: string }; } catch { return null; } })(); if (status < 300 && Array.isArray(j)) return j; throw status === 401 || status === 408 || status === 429 || status >= 500 || !j ? new TypeError('Network request failed') : Object.assign(new Error(j.message ?? ''), { code: j.code ?? 'P0001' }); };
+  if (!other) { const r = await fetch(to, { method: 'POST', headers, body, signal }); return read(r.status, await r.text()); }
+  return new Promise((ok, ko) => {
+    const x = new XMLHttpRequest(), lost = () => ko(new TypeError('Network request failed'));
+    x.open('POST', to); for (const k in headers) x.setRequestHeader(k, headers[k]);
+    x.onload = () => { try { ok(read(x.status, x.responseText)); } catch (e) { ko(e as Error); } }; x.onerror = x.ontimeout = x.onabort = lost;
+    signal.addEventListener('abort', () => { x.abort(); lost(); }); x.send(body);
+  });
+}
+type Try = { ctl: AbortController; path: number; at: number };
+/** Essais en route, du plus ancien au plus récent. Chacun contient tout ce qui attendait à son départ. */
+let flying: Try[] = [], tries = 0, again: ReturnType<typeof setTimeout> | undefined, uploading = 0;
+const useless = new WeakSet<Try>(), dismiss = (l: Try[]) => { for (const t of l) { useless.add(t); t.ctl.abort(); } flying = flying.filter((t) => !l.includes(t)); };
+const belongs = (id?: string) => { if (id !== owner) { owner = id; first(); } return id; };
+supabase.auth.onAuthStateChange((e, s) => { if (s || e === 'SIGNED_OUT') belongs(s?.user.id); });
+/** Au démarrage, lu sur le téléphone : on sait qui écrit même sans réseau. */
+const myId = async () => owner ?? belongs((await savedSession())?.user.id);
+const waiting = (me: string) => useOutbox.getState().list.filter((x) => !x.file && !x.failed && x.me === me);
+async function texts(n = 0): Promise<void> {
+  if (flying.length && !n) return; // la réponse en route relancera la suite
+  const t: Try = { ctl: new AbortController(), path: n % 2, at: Date.now() }, stuck = flying.filter((x) => x.path === t.path); dismiss(stuck); flying = [...flying, t];
+  let nudge: ReturnType<typeof setTimeout> | undefined, kill: ReturnType<typeof setTimeout> | undefined, more = false;
+  try {
+    if (stuck.length) { await new Promise((r) => setTimeout(r, 200)); fresh(); await new Promise((r) => setTimeout(r, 250)); } // l'essai d'avant est resté bloqué ici : liaison neuve
+    const me = await myId(), list = me ? waiting(me).slice(0, 20) : []; if (!me || !list.length || useless.has(t)) return;
+    clearTimeout(again); nudge = setTimeout(() => void texts(n + 1), patience(typical(), n, uploading > 0)); kill = setTimeout(() => t.ctl.abort(), 60_000);
+    const at = Date.now(), got = await post(list, t.path === 1, t.ctl.signal); measured(Date.now() - at, false, !t.path); tries = 0;
+    const i = flying.indexOf(t), old = flying.slice(0, Math.max(0, i)), first = old.find((x) => !x.path); dismiss(old); if (t.path && first) suspect(first.at); // les essais plus anciens ne servent plus
+    let wait = false; const sent: string[] = [];
+    for (const a of got) {
+      const o = find(a.id); if (!o) continue; // déjà rangé par un autre essai
+      if (a.at) { landed(o, { created_at: a.at, expires_at: a.exp ?? null }); sent.push(o.id); }
+      else if (passing(a.code ?? '')) wait = true; else useOutbox.getState().patch(o.id, { failed: why({ code: a.code, message: a.err }) });
+    }
+    if (!level()) for (const id of sent) void tell('message', id); // la base prévient déjà : simple précaution quand la connexion le permet
+    if (wait) { tries = 2; retry_(); } else more = waiting(me).length > 0 && flying[flying.length - 1] === t;
+  } catch (e) {
+    if (useless.has(t)) return; // un autre essai a pris la suite
+    if (offline(e)) { fresh(); if (flying.length < 2) retry_(); }
+    else { const me = await myId(); for (const o of me ? waiting(me) : []) useOutbox.getState().patch(o.id, { failed: why(e) }); }
+  } finally { clearTimeout(nudge); clearTimeout(kill); flying = flying.filter((x) => x !== t); if (more) void texts(); }
+}
+/** Nouvel essai, de plus en plus espacé. Le retour du réseau le déclenche aussitôt. */
+function retry_() { clearTimeout(again); again = setTimeout(() => void flush(), pause(++tries)); }
+
+/* ── Les fichiers ── */
 /** Envoi d'un fichier, au fur et à mesure s'il est lourd. */
 export async function sendMedia(bucket: 'stories', id: string, path: string, f: LocalFile) {
   const e = long(f.size) ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   useUp.setState({ [id]: 100 }); if (e) throw e;
 }
 /** Gros fichier : lu sur le disque au fur et à mesure, sans remplir la mémoire du téléphone. */
-async function stream(id: string, path: string, f: LocalFile, bucket = 'attachments'): Promise<Error | null> {
+async function stream(id: string, path: string, f: LocalFile, bucket = 'attachments', began?: (task: { cancelAsync(): Promise<void> }) => void): Promise<Error | null> {
   const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
   try {
     const jeton = await token();
-    const r = await Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${jeton}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) })).uploadAsync();
+    const task = Disk.createUploadTask(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, f.uri, { httpMethod: 'POST', uploadType: Disk.FileSystemUploadType.BINARY_CONTENT, headers: { Authorization: `Bearer ${jeton}`, apikey: key, 'Content-Type': f.mime } }, (p) => useUp.setState({ [id]: Math.min(99, Math.round((p.totalBytesSent / Math.max(1, p.totalBytesExpectedToSend)) * 100)) }));
+    began?.(task); const r = await task.uploadAsync();
     if (!r) throw new Error('interrompu');
     if (r.status < 300) return null;
     const j = (() => { try { return JSON.parse(r.body) as { message?: string }; } catch { return null; } })();
     return Object.assign(new Error(j?.message ?? 'Envoi refusé'), { statusCode: String(r.status) });
   } catch { throw new Error('network'); } // réseau coupé : on réessaiera
 }
-async function deliver(o: Out) {
-  const base = { p_id: o.id, p_conversation: o.conv, p_body: o.body, p_kind: o.kind, p_reply: o.reply ?? null, p_ttl_seconds: o.ttl || null };
-  if (!o.file) return rpc('send_message', { ...base, p_payload: o.payload ?? {} });
-  const f = o.file, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
-  const error = long(f.size) ? await stream(o.id, path, f) : (await supabase.storage.from('attachments').upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
-  if (error && !/exists|duplicate/i.test(error.message)) throw error; // déjà envoyé lors d'un essai précédent
+/** Contenu du fichier. Android a pu l'effacer entre-temps : on le dit, au lieu de réessayer sans fin. */
+async function read(f: LocalFile): Promise<ArrayBuffer> {
+  if (Platform.OS !== 'web' && f.uri.startsWith('file:') && !(await Disk.getInfoAsync(f.uri)).exists) throw Object.assign(new Error('Ce fichier n\'est plus sur le téléphone. Choisissez-le à nouveau.'), { code: 'P0002' });
+  return (await fetch(f.uri)).arrayBuffer();
+}
+/** Envoie des octets dans le dossier privé de la discussion, avec une limite de temps. */
+async function bytes(path: string, body: ArrayBuffer, mime: string, ms: number): Promise<Error | null> {
+  const jeton = await token(), ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms); loaded(true);
+  try {
+    const r = await fetch(`${process.env.EXPO_PUBLIC_SUPABASE_URL}/storage/v1/object/attachments/${path}`, { method: 'POST', headers: { Authorization: `Bearer ${jeton}`, apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': mime }, body, signal: ctl.signal });
+    if (r.ok) return null; const j = (await r.json().catch(() => null)) as { message?: string; statusCode?: string } | null; return Object.assign(new Error(j?.message ?? 'Envoi refusé'), { statusCode: String(j?.statusCode ?? r.status) });
+  } catch { throw Object.assign(new Error('network'), { late: ctl.signal.aborted }); } finally { clearTimeout(t); loaded(false); }
+}
+const there = (e: { message: string } | null) => !!e && /exists|duplicate/i.test(e.message); // déjà envoyé lors d'un essai précédent
+/** Connexion lente : le fichier part en petits morceaux, réunis par le serveur. Une coupure ne fait perdre que le morceau en route, et un texte passe entre deux. */
+async function pieces(o: Out, ext: string, f: LocalFile) {
+  if (o.part?.whole) return; // déjà réuni : il ne reste qu'à enregistrer le message
+  const all = await read(f), size = all.byteLength, base = `${o.conv}/${o.me}/${o.id}`;
+  const put = async (name: string) => { const [at, len] = name.split('-').map(Number), error = await bytes(`${base}.m/${name}`, all.slice(at, at + len), 'application/octet-stream', 45_000); if (error && !there(error)) throw error; };
+  let p = o.part ?? { list: [], at: 0, len: FIRST_PIECE }; const keep = () => { useOutbox.getState().patch(o.id, { part: p }); useUp.setState({ [o.id]: Math.min(99, Math.round((p.at / size) * 100)) }); }; keep();
+  while (p.at < size) {
+    await clear(); if (!find(o.id)) throw new Error('annulé');
+    const len = Math.min(p.len, size - p.at), name = `${p.at}-${len}`, t = Date.now();
+    try { await put(name); } catch (e) { if ((e as { late?: boolean }).late) measured(6000, true); p = { ...p, len: smaller(len) }; keep(); throw e; } // plus petit au prochain essai
+    p = { list: [...p.list, name], at: p.at + len, len: nextPiece(len, Date.now() - t) }; cuts = 0; uploaded(len, Date.now() - t); keep();
+  }
+  for (let go = 0; go < 3; go++) { const r = await api<{ ok?: boolean; manque?: string[] }>('POST', '/morceaux', { conv: o.conv, id: o.id, ext, morceaux: p.list, mime: f.mime, size }, 90_000).catch((e: Error) => { throw /Connexion impossible|Erreur du serveur/i.test(e.message) ? new Error('network') : e; }); if (r.ok) { p = { ...p, whole: true }; keep(); return; } for (const x of r.manque ?? []) await put(x); }
+  throw new Error('network');
+}
+/** Photo ou vocal d'un seul coup. Si la connexion se révèle trop lente, on arrête là et la suite part en morceaux. */
+async function whole(o: Out, path: string, f: LocalFile): Promise<boolean> {
+  const most = f.size <= MAX_PIECES ? budget(f.size) : 0; let over = false, t: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const error = long(f.size) ? await stream(o.id, path, f, 'attachments', (task) => { if (most) t = setTimeout(() => { over = true; void task.cancelAsync().catch(() => {}); }, most); }) : await bytes(path, await read(f), f.mime, most || 180_000);
+    if (error && !there(error)) throw error; return true;
+  } catch (e) { if (!over && !(most && (e as { late?: boolean }).late)) throw e; measured(6000, true); return false; } finally { clearTimeout(t); }
+}
+async function deliver(o: Out): Promise<Partial<Msg> & { created_at: string }> {
+  const f = o.file!, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
+  const at = Date.now(), once = f.size > MAX_PIECES || (!o.part && (f.size <= 24_000 || (!o.cut && fastUp())));
+  if (once && (await whole(o, path, f))) uploaded(f.size, Date.now() - at); else await pieces(o, ext, f);
+  if (!find(o.id)) throw new Error('annulé'); // supprimé pendant l'envoi du fichier
   if (o.payload?.once) return rpc('send_once', { p_id: o.id, p_conversation: o.conv, p_kind: o.kind, p_path: path, p_mime: f.mime, p_size: f.size, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, p_ttl_seconds: o.ttl || null });
   if (o.kind === 'image' || o.kind === 'video') sentFiles.set(o.id, f);
-  const done = await rpc('send_file', { ...base, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, ...(f.wave && { p_wave: f.wave }) });
-  if (f.thumb) await rpc('add_poster', { m: o.id, p_thumb: f.thumb }).catch(() => {}); // l'aperçu est un plus : son échec ne bloque pas l'envoi
+  const done = await rpc<Msg>('send_file', { p_id: o.id, p_conversation: o.conv, p_body: o.body, p_kind: o.kind, p_reply: o.reply ?? null, p_ttl_seconds: o.ttl || null, p_path: path, p_mime: f.mime, p_size: f.size, p_name: f.name, p_width: f.w ?? null, p_height: f.h ?? null, p_duration: f.duration ?? null, ...(f.wave && { p_wave: f.wave }) });
+  if (f.thumb) void rpc('add_poster', { m: o.id, p_thumb: f.thumb }).catch(() => {}); // l'aperçu est un plus : il ne retarde pas la suite
   return done;
 }
-const running = { gros: false, petit: false }; let timer: ReturnType<typeof setTimeout> | undefined;
-/** Deux voies : une longue vidéo n'empêche pas les messages suivants de partir. */
-export const flush = async () => { clearTimeout(timer); if (!running.petit) for (const o of useOutbox.getState().list) if (o.sent && Date.now() - o.at > 60_000) useOutbox.getState().drop(o.id); // app fermée juste après l'envoi
-  await Promise.all([lane('petit'), lane('gros')]); };
+const running = { gros: false, petit: false }; let timer: ReturnType<typeof setTimeout> | undefined, cuts = 0;
+/** Trois voies : les textes d'abord, puis les photos et vocaux, puis les longues vidéos. Aucune ne bloque les autres. */
+export const flush = async () => { clearTimeout(timer); await ready(); await replies(); await Promise.all([texts(), lane('petit'), lane('gros')]); };
+/** Réponses écrites dans une alerte sans réseau : elles rejoignent la file, sous leur identifiant d'origine. */
+async function replies() {
+  if (!alertes?.unsent) return; const me = await myId(); if (!me) return;
+  const l = (JSON.parse(alertes.unsent() || '[]') as { id: string; conv: string; text: string; at: number }[]).filter((x) => !find(x.id)); if (l.length) useOutbox.setState((s) => ({ list: [...s.list, ...l.map((x) => ({ id: x.id, me, conv: x.conv, kind: 'text' as const, body: x.text, at: x.at, alert: true }))] }));
+}
+const ready = () => (useOutbox.persist.hasHydrated() ? Promise.resolve() : new Promise<void>((ok) => { const off = useOutbox.persist.onFinishHydration(() => { off(); ok(); }); }));
 async function lane(k: 'gros' | 'petit'): Promise<void> {
   if (running[k]) return;
   running[k] = true;
   try {
-    const { data } = await supabase.auth.getSession(), me = data.session?.user.id;
+    const me = await myId();
     for (;;) {
-      const o = useOutbox.getState().list.find((x) => !x.failed && !x.sent && x.me === me && big(x) === (k === 'gros'));
+      const o = useOutbox.getState().list.find((x) => x.file && !x.failed && x.me === me && big(x) === (k === 'gros'));
       if (!me || !o) break;
-      try { await deliver(o); void tell('message', o.id); useOutbox.getState().patch(o.id, { sent: true }); void client.invalidateQueries({ queryKey: ['msgs', o.conv] }).finally(() => useOutbox.getState().drop(o.id)); void client.invalidateQueries({ queryKey: ['inbox'] }); }
-      catch (e) { if (offline(e) || (e as { code?: string }).code === '54000') { timer = setTimeout(() => void flush(), 8000); break; } useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) }); }
+      uploading++; try { const row = await deliver(o); cuts = 0; landed(o, row); if (!level()) void tell('message', o.id); }
+      catch (e) {
+        if (!find(o.id)) { void supabase.storage.from('attachments').list(`${o.conv}/${o.me}/${o.id}.m`).then(({ data }) => { if (data?.length) void supabase.storage.from('attachments').remove(data.map((x) => `${o.conv}/${o.me}/${o.id}.m/${x.name}`)); }); continue; } // supprimé pendant l'envoi
+        if (offline(e)) { useOutbox.getState().patch(o.id, { cut: true }); fresh(); clearTimeout(timer); timer = setTimeout(() => void flush(), pause(++cuts)); break; }
+        useOutbox.getState().patch(o.id, { failed: /size|large|exceeded/i.test((e as Error).message) ? 'Fichier trop lourd.' : why(e) });
+      } finally { uploading--; }
     }
   } finally { running[k] = false; }
 }
 export const retry = (id: string) => { useOutbox.getState().patch(id, { failed: undefined }); void flush(); };
-AppState.addEventListener('change', (s) => { if (s === 'active') void flush(); });
+/** Le réseau vient de changer ou de revenir : ce qui était en route est perdu, tout repart maintenant. */
+onBack((neuf) => { tries = cuts = 0; if (neuf) { dismiss(flying); fresh(); } void flush(); });
+
+/* ── App quittée : Android termine l'envoi ── */
+export const pending = () => useOutbox.getState().list.some(mine);
+/** Demande à Android de finir l'envoi dès qu'il y a du réseau, même si l'app est fermée. */
+const handOver = () => { try { alertes?.later?.(pending()); } catch { /* ancien téléphone : l'envoi reprendra à l'ouverture */ } };
+AppState.addEventListener('change', (s) => { if (s === 'active') void flush(); else handOver(); });
+if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VynexEnvoi', () => async () => {
+  await flush(); const end = Date.now() + 8 * 60_000;
+  while (pending() && Date.now() < end && AppState.currentState !== 'active') { await flush(); if (pending()) await new Promise((r) => setTimeout(r, 2000)); }
+  if (AppState.currentState === 'active') alertes?.later?.(false); else handOver(); // rouverte entre-temps : elle s'en charge elle-même
+});

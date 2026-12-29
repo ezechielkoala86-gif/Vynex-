@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { useQuery } from '@tanstack/react-query';
 import { attempt, sheet, toast } from '../../core/dialog';
 import { fetchFriends } from '../../core/profiles';
+import { level } from '../../core/reseau';
 import { useTheme } from '../../core/theme';
 import { Button, Empty, Field, Ico, Item, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
@@ -30,7 +31,7 @@ function ContactForm({ send, me, close }: { send: Send; me: string; close: () =>
 }
 /** Ramène les mesures du micro à 32 barres. */
 const squeeze = (l: number[]) => Array.from({ length: 32 }, (_, i) => { const a = Math.floor((i * l.length) / 32), b = Math.max(a + 1, Math.floor(((i + 1) * l.length) / 32)); return Math.max(...l.slice(a, b)); });
-const REC = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, numberOfChannels: 1, bitRate: 48000 }; // trois fois plus léger, la voix reste nette
+const REC = { ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true, numberOfChannels: 1, sampleRate: 24000, bitRate: 32000 }, LIGHT = { ...REC, sampleRate: 16000, bitRate: 20000 }; // réglés pour la voix : quatre fois plus léger, davantage si la connexion est très lente
 export function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context }: {
   me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string;
 }) {
@@ -40,7 +41,7 @@ export function Composer({ me, conv, send, onType, reply, clearReply, edit, clea
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
   const media = (f: () => Promise<{ kind: 'image' | 'video'; file: LocalFile }[]>) => void attempt(async () => { const l = await f(); l.forEach((x, i) => send(x.kind, i === 0 ? text.trim() : '', undefined, x.file)); if (l.length) setText(''); });
-  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorisez le micro dans les réglages du téléphone.'); hush(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); loud.current = -160; wave.current = []; await rec.prepareToRecordAsync(); rec.record(); setRecording(true); });
+  const startRec = () => attempt(async () => { if (!(await requestRecordingPermissionsAsync()).granted) return toast('Autorisez le micro dans les réglages du téléphone.'); hush(); await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }); loud.current = -160; wave.current = []; await rec.prepareToRecordAsync(level() === 2 ? LIGHT : REC); rec.record(); setRecording(true); });
   const stopRec = (keep: boolean) => attempt(async () => {
     const d = (st.durationMillis ?? 0) / 1000; setRecording(false); await rec.stop(); await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
     if (!keep || !rec.uri) return; if (d < 0.8) return toast('Vocal trop court.');
