@@ -7,6 +7,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCalls } from './CallProvider';
 import { CallRoom } from './CallRoom';
 import { Avatar, Backdrop, C, clock, names, Pulse, Round, T } from './ui';
+/** La petite fenêtre vidéo se place au doigt, en partant de la gauche : l'écran d'appel garde ce sens dans toutes les langues. */
+const LTR = { direction: 'ltr' } as const;
 
 const Awake = () => { useKeepAwake('appel', { suppressDeactivateWarnings: true }); return null; };
 
@@ -17,7 +19,7 @@ export function CallOverlay() {
   useEffect(() => { if (!full) return; const b = BackHandler.addEventListener('hardwareBackPress', () => { if (call.phase === 'ended') dismiss(); else if (call.phase !== 'incoming') setMinimized(true); return true; }); return () => b.remove(); }, [full, call.phase, dismiss, setMinimized]);
   if (call.phase === 'idle') return null;
   return (
-    <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(180)} pointerEvents="box-none" style={[StyleSheet.absoluteFill, !minimized && { backgroundColor: C.bg }]}>
+    <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(180)} pointerEvents="box-none" style={[StyleSheet.absoluteFill, LTR, !minimized && { backgroundColor: C.bg }]}>
       <Awake />
       {call.phase === 'incoming' ? <Incoming /> : call.phase === 'ended' ? <Ended /> : <CallRoom />}
       <SecondCall />

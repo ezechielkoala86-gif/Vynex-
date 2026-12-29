@@ -12,6 +12,8 @@ declare global {
   var __d: (fr: string) => string | undefined;
   /** Vrai si ce texte est l'un de ceux de l'app, déjà traduit. */
   var __o: (x: string) => boolean;
+  /** Vrai dans une langue écrite de droite à gauche. */
+  var __rtl: boolean | undefined;
 }
 type Table = { t: string[]; d: Record<string, string> };
 /** « nom » : écrit dans sa propre langue. « voix » : langue de lecture du téléphone. « form » : forme du pluriel, dans l'ordre des traductions. */
@@ -48,6 +50,7 @@ export const voix = mine.voix;
 /** Jours et mois gardent leur majuscule au milieu d'une phrase. */
 export const majuscules = !!mine.majuscules;
 export const rtl = !!mine.rtl;
+globalThis.__rtl = rtl;
 globalThis.__l = langue !== 'fr';
 globalThis.__d = (fr) => T.d[fr];
 globalThis.__o = (x) => T.t.includes(x) || Object.values(T.d).includes(x);

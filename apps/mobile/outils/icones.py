@@ -17,6 +17,7 @@ ICI = os.path.dirname(os.path.abspath(__file__)); RACINE = os.path.dirname(ICI)
 EM, K, DEBUT = 2400, 100, 0xE000  # une grille de 24, cent unités par case
 TRAITS = {'VynexIcones': 1.9, 'VynexIconesGras': 2.5}
 PLEINES = {'Play': 'PlayFull'}  # la même, remplie
+SENS = {'ArrowLeft', 'ChevronRight', 'LogOut', 'Send'}  # montrent une direction : retournées dans une langue écrite de droite à gauche
 # Barres d'un message vocal, de 4 à 26 points de haut dans une ligne de 28 : une lettre chacune, donc un seul élément pour tout le vocal
 # Quatre points par barre : un nombre rond de pixels sur presque tous les téléphones, la fin du vocal n'est jamais coupée
 BARRES, LIGNE, PAS, LARGE = 0xE200, 28, 4, 2.5
@@ -82,7 +83,7 @@ def main():
     codes = dict(sorted(codes.items(), key=lambda x: x[1]))
     for nom, trait in TRAITS.items(): print(nom, police(nom, trait, icones, codes), 'octets')
     corps = open(f'{ICI}/icones.modele.tsx').read()
-    open(ts, 'w').write(corps + '\n'.join(f'export const {n} = make({hex(c)});' for n, c in codes.items()) + '\n'); print(len(codes), 'icônes')
+    open(ts, 'w').write(corps + '\n'.join(f'export const {n} = make({hex(c)}{", true" if n in SENS else ""});' for n, c in codes.items()) + '\n'); print(len(codes), 'icônes')
 
 
 main()

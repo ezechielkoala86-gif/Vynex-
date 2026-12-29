@@ -17,7 +17,8 @@ export function PhoneField({ label, value, on, error, onSubmit, auto }: { label:
   return (
     <View style={{ gap: 6 }}>
       <Txt dim style={{ fontSize: 14 }}>{label}</Txt>
-      <View style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: c.field, borderRadius: DIM.radius, borderWidth: 1, borderColor: error ? c.danger : focus ? c.main : c.line }}>
+      {/* Un numéro s'écrit de gauche à droite dans toutes les langues */}
+      <View style={{ direction: 'ltr', flexDirection: 'row', alignItems: 'center', backgroundColor: c.field, borderRadius: DIM.radius, borderWidth: 1, borderColor: error ? c.danger : focus ? c.main : c.line }}>
         <Pressable accessibilityRole="button" accessibilityLabel={`Pays : ${here[1]}, +${here[2]}`} onPress={() => setOpen(true)} style={{ flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: DIM.field - 2, paddingLeft: 13, paddingRight: 9, borderRightWidth: 1, borderColor: c.line }}><Txt style={{ fontSize: 20 }}>{flag(here[0])}</Txt><Txt>{`+${here[2]}`}</Txt><ChevronDown size={16} color={c.dim} /></Pressable>
         <TextInput accessibilityLabel={label} value={value.text} onChangeText={type} autoFocus={auto} placeholder="Numéro" placeholderTextColor={c.dim} keyboardType="phone-pad" autoComplete="tel" maxLength={24} onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} onSubmitEditing={onSubmit} style={{ flex: 1, minWidth: 0, minHeight: DIM.field - 2, paddingHorizontal: 12, fontSize: 16, color: c.text, fontFamily: 'Inter_400Regular' }} />
       </View>

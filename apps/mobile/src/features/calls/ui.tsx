@@ -32,7 +32,7 @@ function Portrait({ p, size = 128, online }: { p?: Partial<Profile>; size?: numb
   const c = useTheme(), dot = Math.min(20, Math.max(13, size * 0.25));
   if (online) return <View><Avatar p={p} size={size} /><View accessibilityLabel="En ligne" style={{ position: 'absolute', right: size > 90 ? size * 0.07 : 0, bottom: size > 90 ? size * 0.07 : 0, width: dot, height: dot, borderRadius: size, backgroundColor: C.green, borderWidth: 2.5, borderColor: c.bg }} /></View>;
   const [bg, fg] = tint(p?.id ?? '', c.isDark);
-  const letters = (p?.name || '?').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
+  const letters = (p?.name || '?').replace(/[\u200e\u200f]/g, '').trim().split(/\s+/).slice(0, 2).map((w) => [...w][0]).join('').toUpperCase();
   const box = { width: size, height: size, borderRadius: size / 2, backgroundColor: bg };
   const plain = <View style={[box, s.center]}><T w={600} style={{ color: fg, fontSize: size * 0.35 }}>{letters}</T></View>;
   return p?.avatar_url ? <Pic uri={p.avatar_url} style={box} label={`Photo de ${p.name}`} instead={plain} /> : plain;

@@ -4,6 +4,7 @@ import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Platform, Pre
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { DIM, usePrefs, useTheme } from './theme';
+import { rtl } from './langue';
 
 const glue = (s: string) => s.replace(/ (?=[?!:;»%])/g, '\u00a0').replace(/« /g, '«\u00a0');
 /** Ponctuation française : « ? », « ! », « : » et les guillemets restent collés à leur mot, jamais seuls en début de ligne. */
@@ -128,7 +129,7 @@ function Knob({ label, value, on, off }: { label: string; value: boolean; on: (v
   const c = useTheme(), motion = usePrefs((s) => s.motion), x = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: motion ? 160 : 0, useNativeDriver: false }).start(); }, [value]);
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!off }} disabled={off} onPress={() => on(!value)} hitSlop={10}>
-    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#2B3C64' : '#C2CEE4', c.fill] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [3, 23] }) }] }} /></Animated.View>
+    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#2B3C64' : '#C2CEE4', c.fill] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: rtl ? [-3, -23] : [3, 23] }) }] }} /></Animated.View>
   </Pressable>;
 }
 export function Toggle({ label, sub, value, on, off }: { label: string; sub?: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {

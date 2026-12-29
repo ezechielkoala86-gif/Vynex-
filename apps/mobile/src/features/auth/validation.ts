@@ -9,7 +9,11 @@ export function phoneE164(v: string, iso = 'BF'): string | null {
 }
 /** Pays d'un numéro tapé avec son indicatif. */
 export const phoneIso = (v: string): string | undefined => { const s = v.trim().replace(/^00/, '+'); if (s[0] !== '+') return undefined; const t = new AsYouType(); t.input(s); return t.getCountry(); };
-export const phonePretty = (e164: string) => parsePhoneNumberFromString(e164[0] === '+' ? e164 : `+${e164}`)?.formatInternational() ?? e164;
+export const phonePretty = (e164: string) => {
+  const x = parsePhoneNumberFromString(e164[0] === '+' ? e164 : `+${e164}`)?.formatInternational() ?? e164;
+  // En arabe, sans ces marques invisibles, les groupes de chiffres s'afficheraient dans l'ordre inverse
+  return globalThis.__rtl ? `\u202a${x}\u202c` : x;
+};
 export const typeDate = (v: string) => { const d = v.replace(/\D/g, '').slice(0, 8); return [d.slice(0, 2), d.slice(2, 4), d.slice(4)].filter(Boolean).join('/'); };
 /** JJ/MM/AAAA vers AAAA-MM-JJ, en refusant les dates impossibles et les moins de 13 ans. */
 export function birthDate(v: string, today = new Date()): { iso?: string; error?: string } {

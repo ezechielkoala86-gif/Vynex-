@@ -18,6 +18,7 @@ import { Groups } from '../groups/Groups';
 import { inboxQ, isMuted, type Row } from '../messages/data';
 import { Inbox } from '../messages/Inbox';
 import { noticesQ } from '../messages/Notices';
+import { langue } from '../../core/langue';
 import { SettingsHome } from '../settings/Home';
 import { useFreshStories } from '../stories/data';
 import { warmPages } from './warm';
@@ -54,7 +55,9 @@ const Bar = memo(function Bar({ tab, go }: { tab: Tab; go: (t: Tab) => void }) {
   if (typing) return null;
   return <View accessibilityRole="tablist" style={{ flexDirection: 'row', borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.panel, paddingTop: 7, paddingBottom: 5, paddingHorizontal: 2 }}>{TABS.map(([k, t, I]) => <TabButton key={k} k={k} t={t} I={I} on={tab === k} b={badge[k] ?? 0} go={go} />)}</View>;
 });
+/** En portugais et en indonésien, un mot du bas serait coupé sur un petit écran. */
+const SMALL = langue === 'pt' || langue === 'id' ? 10 : 11;
 const TabButton = memo(function TabButton({ k, t, I, on, b, go }: { k: Tab; t: string; I: IconType; on: boolean; b: number; go: (t: Tab) => void }) {
   const c = useTheme();
-  return <Pressable accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.fill : 'transparent' }}><I size={21} color={on ? c.onMain : c.tab} strokeWidth={on ? 2.1 : 1.8} />{b > 0 && <View style={{ position: 'absolute', right: 1, top: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: on ? '#fff' : c.fill, borderWidth: 1.5, borderColor: c.panel, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10, lineHeight: 13, color: on ? '#0B3FD1' : c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt fixed bold={on} n={1} style={{ fontSize: 11, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>;
+  return <Pressable accessibilityRole="tab" accessibilityLabel={b ? `${t}, ${b} nouveauté${b > 1 ? 's' : ''}` : t} accessibilityState={{ selected: on }} onPress={() => go(k)} style={{ flex: 1, minHeight: 50, alignItems: 'center', justifyContent: 'center', gap: 3 }}><View style={{ width: 48, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? c.fill : 'transparent' }}><I size={21} color={on ? c.onMain : c.tab} strokeWidth={on ? 2.1 : 1.8} />{b > 0 && <View style={{ position: 'absolute', right: 1, top: -4, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: on ? '#fff' : c.fill, borderWidth: 1.5, borderColor: c.panel, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10, lineHeight: 13, color: on ? '#0B3FD1' : c.onMain }}>{b > 9 ? '9+' : String(b)}</Txt></View>}</View><Txt fixed bold={on} n={1} style={{ fontSize: SMALL, lineHeight: 15, color: on ? c.main : c.tab }}>{t}</Txt></Pressable>;
 });

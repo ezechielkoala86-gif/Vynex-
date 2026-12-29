@@ -1,14 +1,17 @@
 // Fichier écrit par outils/icones.py : ne pas le modifier à la main.
 import { memo, type ComponentType } from 'react';
 import { Text, type StyleProp, type TextStyle } from 'react-native';
+import { rtl } from './langue';
 
 /** Icône : une lettre d'une police à nous. Un seul élément à afficher, au lieu d'un dessin entier à refaire. */
 export type IconType = ComponentType<{ size?: number; color?: string; strokeWidth?: number; style?: StyleProp<TextStyle> }>;
 const box = { textAlign: 'center', includeFontPadding: false, textAlignVertical: 'center' } as const;
-const make = (code: number): IconType => {
-  const letter = String.fromCharCode(code);
+/** « sens » : icône qui montre une direction. Dans une langue écrite de droite à gauche, elle se retourne. */
+const flip = { transform: [{ scaleX: -1 }] } as const;
+const make = (code: number, sens = false): IconType => {
+  const letter = String.fromCharCode(code), turned = sens && rtl ? flip : undefined;
   return memo(function Icone({ size = 24, color, strokeWidth = 2, style }) {
-    return <Text aria-hidden allowFontScaling={false} selectable={false} style={[box, { width: size, height: size, fontSize: size, lineHeight: size, color, fontFamily: strokeWidth > 2.1 ? 'VynexIconesGras' : 'VynexIcones' }, style]}>{letter}</Text>;
+    return <Text aria-hidden allowFontScaling={false} selectable={false} style={[box, { width: size, height: size, fontSize: size, lineHeight: size, color, fontFamily: strokeWidth > 2.1 ? 'VynexIconesGras' : 'VynexIcones' }, turned, style]}>{letter}</Text>;
   });
 };
 /** Volume d'un vocal, de 0 à 100 par barre. Une lettre par barre : trente-deux barres ne font qu'un élément. « part » : ce qui est déjà lu, de 0 à 1. */
