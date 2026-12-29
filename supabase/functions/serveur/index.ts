@@ -214,7 +214,7 @@ async function alerte(path: string[], b: any) {
   if (path[0] === 'refuser') { check((await admin.rpc('alert_decline', { h })).error); return { ok: true }; }
   if (path[0] === 'repondre') {
     if (!UUID.test(String(b.id ?? ''))) throw new Fail(400, 'Réponse invalide.');
-    const { data, error } = await admin.rpc('alert_reply', { h, p_id: b.id, p_body: String(b.text ?? '') }); check(error);
+    const { data, error } = b.scelle ? await admin.rpc('alert_reply_sealed', { h, p_id: b.id, p_sealed: String(b.scelle) }) : await admin.rpc('alert_reply', { h, p_id: b.id, p_body: String(b.text ?? '') }); check(error);
     later(tell({ id: data as string, db: null }, { type: 'message', id: b.id }).catch((e) => console.error('Alerte', (e as Error).message))); return { ok: true };
   }
   if (path[0]) throw new Fail(404, 'Page introuvable.');

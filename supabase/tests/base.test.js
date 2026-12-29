@@ -416,3 +416,19 @@ test('alertes du compte : groupe, nouvelle connexion, sécurité, appel manqué'
   // Supprimer un compte protégé marche toujours
   await root("insert into auth.mfa_factors (user_id, status) values ($1, 'verified')", [y]); await root('delete from auth.users where id = $1', [y]); assert.equal((await root('select * from profiles where id = $1', [y])).length, 0); await db.exec('drop schema net cascade');
 });
+test('chiffrement : activé par un membre, plus rien en clair, une clé neuve à chaque départ', async () => {
+  const [x, y, z] = [71, 72, 73].map((i) => `00000000-0000-0000-0000-0000000000${i}`), jwt = (o) => db.exec(`select set_config('request.jwt.claims', '${JSON.stringify(o)}', false)`), s = {}, dev = {};
+  await jwt({}); for (const [i, u] of [x, y, z].entries()) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [`chif ${i}`, `chif_${i}`, '1990-01-01']); s[u] = uuid(); dev[u] = uuid(); await root('insert into auth.sessions (id, user_id) values ($1, $2)', [s[u], u]); }
+  await friends(x, y); await friends(x, z);
+  const me = async (u, sql, p) => { await jwt({ session_id: s[u] }); try { return await as(u, sql, p); } finally { await jwt({}); } }, reg = (u) => me(u, 'select e2e_register($1, $2, $2, $2)', [dev[u], `${'A'.repeat(87)}=`]);
+  const boxes = (...l) => JSON.stringify(Object.fromEntries(l.map((u) => [dev[u], 'B'.repeat(236)]))), shut = (k, u) => `1.${k}.${dev[u]}.${'QUJD'.repeat(40)}`, one = async (u, m) => (await me(u, 'select send_batch($1::jsonb) as r', [JSON.stringify([m])]))[0].r[0];
+  const g = (await as(x, "select create_group('Chiffré', array[$1]::uuid[]) as id", [y]))[0].id, k1 = uuid(), k2 = uuid();
+  await reg(x); await assert.rejects(me(x, 'select e2e_key($1, $2, $3::jsonb, true)', [g, k1, boxes(x)]), /pas encore possible/); await reg(y); // tous les membres doivent savoir chiffrer
+  await assert.rejects(me(x, 'select e2e_key($1, $2, $3::jsonb, true)', [g, k1, boxes(x)]), /renouveler/); // personne n'est oublié
+  await me(x, 'select e2e_key($1, $2, $3::jsonb, true)', [g, k1, boxes(x, y)]);
+  assert.equal((await one(x, { id: uuid(), conv: g, body: 'en clair' })).code, '22023'); await assert.rejects(send(x, g, 'en clair'), /chiffrée/); const m = uuid(); assert.ok((await one(x, { id: m, conv: g, sealed: shut(k1, x) })).at); assert.equal((await one(x, { id: uuid(), conv: g, sealed: shut(k1, y) })).err, 'appareil refusé');
+  assert.match((await me(y, 'select body from messages where id = $1', [m]))[0].body, /Message chiffré/); assert.deepEqual((await me(z, 'select e2e_state(array[$1]::uuid[]) as r', [g]))[0].r.list, []); await assert.rejects(me(z, 'select * from e2e_boxes'), /permission/); await assert.rejects(me(z, 'select e2e_people($1)', [g]), /permission/);
+  await root("insert into conversation_members (conversation_id, user_id, role) values ($1, $2, 'member')", [g, z]); assert.equal((await one(x, { id: uuid(), conv: g, sealed: shut(k1, x) })).code, 'VX001'); // quelqu'un arrive : la clé d'avant ne sert plus
+  await reg(z); await me(x, 'select e2e_key($1, $2, $3::jsonb)', [g, k2, boxes(x, y, z)]); await root('delete from conversation_members where conversation_id = $1 and user_id = $2', [g, z]); assert.equal((await one(x, { id: uuid(), conv: g, sealed: shut(k2, x) })).code, 'VX001'); // et quand il part non plus
+  await me(y, "insert into reports (target_type, target_id, reason, copy) values ('message', $1, 'Autre', $2::jsonb)", [m, JSON.stringify({ lus: { [m]: { kind: 'text', body: 'lu ici' } } })]); const r = (await root('select copy from reports where target_id = $1', [m]))[0].copy.messages[0]; assert.equal(r.body, 'lu ici'); assert.equal(r.fourni, true);
+});

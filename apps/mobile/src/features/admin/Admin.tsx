@@ -18,13 +18,13 @@ import { PlusDesk } from './PlusDesk';
 
 const L: [string, string][] = [['comptes', 'Comptes'], ['actifs_7j', 'Actifs en 7 jours'], ['nouveaux_7j', 'Nouveaux en 7 jours'], ['messages_24h', 'Messages en 24 h'], ['appels_7j', 'Appels en 7 jours'], ['communautes', 'Communautés'], ['abonnes', 'Abonnés'], ['revenus_30j', 'Revenus 30 jours, FCFA'], ['suspendus', 'Comptes suspendus'], ['signalements', 'Signalements ouverts']];
 const TYPE: Record<string, string> = { user: 'Compte', message: 'Message', story: 'Story', community: 'Communauté', bug: 'Problème', suggestion: 'Idée' };
-type Copy = { messages?: { id: string; kind: Kind; body: string; at: string; name?: string | null }[] | null; image?: string | null };
+type Copy = { messages?: { id: string; kind: Kind; body: string; at: string; name?: string | null; fourni?: boolean }[] | null; image?: string | null };
 type Report = { id: string; reporter_id: string | null; target_type: string; target_id: string | null; reason: string; about: string | null; copy: Copy | null; created_at: string };
 type Wrong = { id: string; reason: string; answer: string; created_at: string };
 /** Ce que la personne a joint : les textes signalés et la photo réduite, rien d'autre de la discussion. */
 function Proof({ copy }: { copy: Copy }) {
   const c = useTheme();
-  return <View style={{ gap: 8 }}>{copy.messages?.map((x) => <View key={x.id} style={{ backgroundColor: c.bg2, borderRadius: 14, padding: 12, gap: 3 }}><Txt>{preview(x.kind, x.body || x.name || '')}</Txt><Txt dim style={{ fontSize: 13 }}>{ago(x.at)}</Txt></View>)}{!!copy.image && <Pic uri={`data:image/jpeg;base64,${copy.image}`} style={{ width: '100%', height: 260, borderRadius: 14 }} fit="contain" label="Photo signalée" />}</View>;
+  return <View style={{ gap: 8 }}>{copy.messages?.map((x) => <View key={x.id} style={{ backgroundColor: c.bg2, borderRadius: 14, padding: 12, gap: 3 }}><Txt>{preview(x.kind, x.body || x.name || '')}</Txt><Txt dim style={{ fontSize: 13 }}>{ago(x.at)}</Txt>{x.fourni && <Txt dim style={{ fontSize: 13 }}>Message chiffré : ce texte est celui que la personne qui signale a lu. Vynex ne peut pas le vérifier.</Txt>}</View>)}{!!copy.image && <Pic uri={`data:image/jpeg;base64,${copy.image}`} style={{ width: '100%', height: 260, borderRadius: 14 }} fit="contain" label="Photo signalée" />}</View>;
 }
 /** Chiffres et signalements. Aucun accès aux conversations privées. */
 export function Admin({ navigation: n }: S<'Admin'>) {

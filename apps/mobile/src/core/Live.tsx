@@ -7,6 +7,8 @@ import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Conv, type Msg, type Row } from '../features/messages/data';
 import { arrive, change, gone, reaction, receipt, rowOf, vote } from '../features/messages/direct';
 import { flush } from '../features/messages/outbox';
+import { myDevice, openAll, openChange, sealReady } from '../features/messages/scelle';
+import { FERME } from '../features/messages/scellePlan';
 import { ding } from './sons';
 import { alertes, onLive, onOpened } from './alertes';
 import { client, known, refreshOld, usePerson, usePulse } from './db';
@@ -27,7 +29,7 @@ const CHECK = [12_000, 60_000, 180_000];
 /** Seule l'heure du dernier message a changé : rien à relire. C'est le cas à chaque message envoyé. */
 function sameConv(n: Partial<Conv>): boolean {
   const v = client.getQueryData<Conv | null>(['conv', n.id]), r = n.id ? rowOf(n.id) : undefined, eq = (o: object, l: string[]) => l.every((k) => (o as Record<string, unknown>)[k] === (n as Record<string, unknown>)[k]);
-  return (!!v || !!r) && (!v || eq(v, ['title', 'description', 'avatar_path', 'only_admins_send', 'only_admins_add', 'ttl_seconds'])) && (!r || eq(r, ['title', 'avatar_path', 'ttl_seconds']));
+  return (!!v || !!r) && (!v || eq(v, ['title', 'description', 'avatar_path', 'only_admins_send', 'only_admins_add', 'ttl_seconds', 'e2e_at'])) && (!r || eq(r, ['title', 'avatar_path', 'ttl_seconds']));
 }
 /** Temps réel : la base n'envoie que ce que j'ai le droit de lire. Les écrans ouverts se rechargent. */
 export function Live({ me }: { me: string }) {
@@ -40,14 +42,19 @@ export function Live({ me }: { me: string }) {
     const t = (table: string, keys: string[], event: '*' | 'INSERT' = '*') => ch.on('postgres_changes', { event, schema: 'public', table }, () => keys.forEach((k) => soon(k, [k])));
     const on = <T extends object>(table: string, f: (kind: string, now: T, old: Partial<T>) => void) => ch.on('postgres_changes', { event: '*', schema: 'public', table }, (p) => f(p.eventType, p.new as T, p.old as Partial<T>));
     const ch = supabase.channel(`vynex-${me}`), strangers = new Set<string>(); // salons de communauté : jamais dans la liste d'accueil
+    // Un message fermé s'ouvre d'abord. Ce qui le suit attend son tour : l'ordre est gardé
+    let line = Promise.resolve(), queued = 0; const inTurn = (f: () => Promise<void> | void) => { queued++; line = line.then(f).catch(() => {}).finally(() => { queued--; }); };
     on<Msg>('messages', (kind, m, old) => {
       if (kind === 'DELETE') { if (old.id) { const last = client.getQueryData<Row[]>(['inbox'])?.some((r) => r.last_id === old.id); gone(old.id); if (last) soon('inbox', ['inbox']); } return; }
+      if (m.sealed || m.body === FERME) inTurn(async () => { try { moved(kind, await openChange(me, m)); } catch { soon('msgs', ['msgs', m.conversation_id], 2000); soon('inbox', ['inbox'], 2000); } }); else if (queued) inTurn(() => moved(kind, m)); else moved(kind, m);
+    });
+    const moved = (kind: string, m: Msg) => {
       const canal = chanOf(m.conversation_id); if (kind === 'UPDATE') { change(m); return canal ? undefined : check(['msgs', m.conversation_id]); }
       const front = opened.id === m.conversation_id && AppState.currentState === 'active'; arrive(m, me, front);
       if (canal) { check(['msgs', m.conversation_id]); check(['channels']); if (m.sender_id !== me) void published(canal, m, front); return; }
       if (!rowOf(m.conversation_id) && !strangers.has(m.conversation_id)) { strangers.add(m.conversation_id); soon('inbox', ['inbox']); soon('channels', ['channels']); }
       check(['msgs', m.conversation_id]); check(['inbox']); if (m.sender_id && m.sender_id !== me) void arrived(m, front);
-    });
+    };
     on<Parameters<typeof receipt>[0]>('message_receipts', (kind, x) => { if (kind !== 'DELETE') receipt(x, me); });
     on<{ message_id: string; user_id: string; emoji: string }>('message_reactions', (kind, x, o) => { if (kind !== 'DELETE') reaction(x.message_id, x.user_id, x.emoji); else if (o.message_id && o.user_id) reaction(o.message_id, o.user_id, null); });
     on<{ message_id: string; user_id: string; choice: number }>('poll_votes', (kind, x, o) => { if (kind !== 'DELETE') vote(x.message_id, x.user_id, x.choice); else if (o.message_id && o.user_id) vote(o.message_id, o.user_id, null); });
@@ -58,13 +65,16 @@ export function Live({ me }: { me: string }) {
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
   }, [me]);
 
+  /* Chiffrement : ce téléphone fait connaître ses clés publiques, puis les discussions prêtes passent en chiffré si le responsable l'a décidé */
+  useEffect(() => { const go = () => void calm().then(() => myDevice(me)).then((d) => (d ? sealReady(me) : undefined)).catch(() => {}); const t = setTimeout(go, 2500), off = onBack(go); return () => { clearTimeout(t); off(); }; }, [me]);
+
   /* Le réseau revient : ce qui n'avait pas pu se charger est redemandé */
   useEffect(() => onBack(() => { if (AppState.currentState === 'active') void client.invalidateQueries({ predicate: (q) => q.state.status === 'error' && q.state.fetchStatus !== 'fetching' }); }), []);
 
   /* Alertes : ce qui est arrivé app fermée est déjà sur le téléphone, on le montre avant même d'être reconnecté */
   useEffect(() => {
-    const take = () => { for (const m of JSON.parse(alertes?.recents() ?? '[]') as Msg[]) { arrive(m, me, opened.id === m.conversation_id); if (chanOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['channels'] }); else if (!rowOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['inbox'] }); } };
-    take(); const off = onLive((l) => { if (l.type === 'message') take(); }), s = AppState.addEventListener('change', (x) => { if (x === 'active') { take(); void refreshOld(['inbox', 'msgs'], 0); if (!supabase.realtime.isConnected()) supabase.realtime.connect(); } });
+    const take = async () => { const l = JSON.parse(alertes?.recents() ?? '[]') as Msg[]; for (const m of l.some((x) => x.sealed) ? await openAll(me, l).catch(() => []) : l) { arrive(m, me, opened.id === m.conversation_id); if (chanOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['channels'] }); else if (!rowOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['inbox'] }); } };
+    void take(); const off = onLive((l) => { if (l.type === 'message') void take(); }), s = AppState.addEventListener('change', (x) => { if (x === 'active') { void take(); void refreshOld(['inbox', 'msgs'], 0); if (!supabase.realtime.isConnected()) supabase.realtime.connect(); } });
     const open = onOpened('ouvrir', (o) => { if (o.type === 'discussion' && o.conv) go(() => nav.navigate('Chat', { id: o.conv! })); else if (o.page) go(() => nav.navigate('Settings', { page: o.page! })); else if (o.person) go(() => nav.navigate('Person', { id: o.person! })); });
     return () => { off(); s.remove(); open(); };
   }, [me]);
@@ -123,5 +133,5 @@ async function arrived(m: Msg, front: boolean) {
   const r = rowOf(m.conversation_id), { notif: n } = usePrefs.getState();
   if (!r || isMuted(r) || (r.type === 'group' ? !n.groups : !n.messages)) return; // les salons de communauté n'alertent pas
   const who = (known([m.sender_id!]) ?? (await fetchProfiles([m.sender_id!]).catch(() => null)))?.get(m.sender_id!)?.name ?? 'Vynex';
-  await alertUser(r.type === 'group' ? `${who}, ${r.title}` : who, preview(m.kind, m.body), { conv: m.conversation_id }, false, m.id);
+  await alertUser(r.type === 'group' ? `${who}, ${r.title}` : who, preview(m.kind, m.locked ? null : m.body), { conv: m.conversation_id }, false, m.id);
 }

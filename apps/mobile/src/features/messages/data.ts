@@ -8,31 +8,40 @@ import { supabase } from '../../core/supabase';
 import { chanOf } from '../channels/data';
 import { catchUp, catchUpInbox, change } from './direct';
 import { callText } from '../calls/mots';
+import { learn, myId, openAll } from './scelle';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
-export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string; st?: string };
+export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string; st?: string; /** Clé de son fichier fermé (discussion chiffrée). */ fk?: string };
 export type Msg = {
   id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null; thumb?: string | null; tally?: Record<string, number> | null;
+  /** Chiffré de bout en bout. « locked » : pourquoi ce téléphone n'arrive pas à l'ouvrir. */
+  sealed?: string | null; sealed_thumb?: string | null; e2e?: boolean; locked?: string; folded?: number;
   message_reactions: { user_id: string; emoji: string }[]; message_receipts: { user_id: string; delivered_at: string; read_at: string | null }[]; poll_votes: { user_id: string; choice: number }[];
 };
 export type Row = {
   id: string; type: 'direct' | 'group'; title: string | null; avatar_path: string | null; ttl_seconds: number | null; last_message_at: string; last_id: string | null; last_body: string | null; last_kind: Kind | null; last_sender: string | null; last_deleted: boolean; last_state: 'sent' | 'delivered' | 'read' | null;
-  unread: number; other_id: string | null; member_count: number; pinned_at: string | null; archived_at: string | null; muted_until: string | null; cleared_at: string | null; favorite: boolean;
+  unread: number; other_id: string | null; member_count: number; pinned_at: string | null; archived_at: string | null; muted_until: string | null; cleared_at: string | null; favorite: boolean; last_sealed?: string | null; e2e_at?: string | null;
 };
 export type Conv = {
   id: string; type: 'direct' | 'group' | 'channel'; title: string | null; description: string; avatar_path: string | null; only_admins_send: boolean; only_admins_add: boolean; ttl_seconds: number | null; created_by: string | null;
-  members: { user_id: string; role: 'owner' | 'admin' | 'member' }[]; channel: { id: string; community_id: string; kind: string; name: string; canal?: boolean } | null; cleared_at: string | null;
+  members: { user_id: string; role: 'owner' | 'admin' | 'member'; joined_at?: string }[]; channel: { id: string; community_id: string; kind: string; name: string; canal?: boolean } | null; cleared_at: string | null; e2e_at?: string | null;
 };
 const LABEL: Record<Kind, string> = { text: '', image: 'Photo', video: 'Vidéo', voice: 'Message vocal', file: 'Document', gif: 'GIF', sticker: 'Autocollant', contact: 'Contact', location: 'Position', poll: 'Sondage', system: '' };
 /** Appel manqué, écrit par la base dans la discussion. Celui qui appelait lit « sans réponse ». */
 const isMissed = (body: string | null) => /^Appel \S+ manqué$/.test(body ?? '');
 const missed = (body: string | null, mine: boolean) => callText(/vidéo/.test(body ?? ''), mine ? 'attente' : 'manque');
-export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : kind === 'system' && isMissed(body) ? missed(body, false) : kind === 'sticker' ? `${body ?? ''} Autocollant`.trim() : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
+export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : body === null && kind === 'text' ? 'Message chiffré, illisible sur ce téléphone' : kind === 'system' && isMissed(body) ? missed(body, false) : kind === 'sticker' ? `${body ?? ''} Autocollant`.trim() : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
 /** Dernière ligne d'une discussion, vue par celui qui a appelé ou par l'autre. */
 export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && !r.last_deleted && r.last_sender === me && isMissed(r.last_body) ? missed(r.last_body, true) : preview(r.last_kind, r.last_body, r.last_deleted));
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
-export const inboxQ = () => queryOptions({ queryKey: ['inbox'], structuralSharing: sameIds, queryFn: () => { const since = Date.now(); return rpc<Row[]>('inbox').then((r) => catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) })))); } });
+/** Le dernier message de chaque discussion chiffrée s'ouvre sur ce téléphone. */
+async function openRows(l: Row[]): Promise<Row[]> {
+  learn(l); if (!l.some((r) => r.last_sealed)) return l; const me = await myId();
+  const got = new Map((await openAll(me, l.flatMap((r) => (r.last_sealed && r.last_id && !r.last_deleted ? [{ id: r.last_id, conversation_id: r.id, sender_id: r.last_sender, sealed: r.last_sealed } as Partial<Msg> & { id: string; conversation_id: string; sender_id: string | null }] : [])))).map((m) => [m.id, m]));
+  return l.map(({ last_sealed, ...r }) => { const m = last_sealed ? got.get(r.last_id ?? '') : undefined; return m ? { ...r, last_kind: m.kind ?? null, last_body: m.locked ? null : m.body ?? null } : r; }); // « last_body » vide : illisible ici, et la liste le dit
+}
+export const inboxQ = () => queryOptions({ queryKey: ['inbox'], structuralSharing: sameIds, queryFn: async () => { const since = Date.now(), r = await openRows(await rpc<Row[]>('inbox_sealed')); return catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) }))); } });
 export const useInbox = () => useQuery(inboxQ());
 /** Ce qu'une discussion ouverte doit savoir de sa ligne d'accueil. Un message qui arrive ne la change pas. */
 export type RowLite = Pick<Row, 'id' | 'type' | 'other_id' | 'title' | 'avatar_path' | 'ttl_seconds' | 'member_count' | 'muted_until' | 'cleared_at'>;
@@ -47,9 +56,9 @@ const guess = (me: string, id: string, r?: RowLite): Conv | undefined => {
   return { id, type: other ? 'direct' : 'group', title: r?.title ?? null, description: '', avatar_path: r?.avatar_path ?? null, only_admins_send: false, only_admins_add: false, ttl_seconds: r?.ttl_seconds ?? null, created_by: null, members: [{ user_id: me, role: 'member' }, ...(other ? [{ user_id: other, role: 'member' as const }] : [])], channel: null, cleared_at: r?.cleared_at ?? null };
 };
 export const useConv = (id: string, me: string, row?: RowLite) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
-const convQuery = (id: string, me: string) => queryOptions({
+export const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
-    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
+    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role, joined_at), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
     if (v.error) throw v.error;
     if (!v.data) return null;
     const { conversation_members: members, channels, ...d } = v.data as any, ch = Array.isArray(channels) ? channels[0] : channels;
@@ -81,7 +90,7 @@ const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
     let q = supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at', { ascending: false }).limit(PAGE);
     if (cleared) q = q.gt('created_at', cleared);
     if (pageParam) q = q.lt('created_at', pageParam);
-    const since = Date.now(); return catchUp(id, since, ok(await q) as unknown as Msg[], !pageParam);
+    const since = Date.now(), l = ok(await q) as unknown as Msg[]; return catchUp(id, since, l.some((m) => m.sealed) ? await openAll(await myId(), l) : l, !pageParam);
   },
   getNextPageParam: (last) => (last.length < PAGE ? undefined : last[last.length - 1].created_at),
 });

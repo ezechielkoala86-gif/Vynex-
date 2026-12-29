@@ -5,6 +5,7 @@ import { Eye, EyeOff, X } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { coffre } from '../../core/coffre';
 import { client, link, ok, rpc } from '../../core/db';
 import { toast, why } from '../../core/dialog';
 import { Pic } from '../../core/pic';
@@ -12,6 +13,7 @@ import { supabase } from '../../core/supabase';
 import { Ico, Txt } from '../../core/ui';
 import type { Msg } from './data';
 import { Film, Still } from './parts';
+import { extOf } from './scellePlan';
 
 const secure = (on: boolean) => { if (Platform.OS !== 'web') void (on ? preventScreenCaptureAsync('vue-unique') : allowScreenCaptureAsync('vue-unique')).catch(() => {}); };
 /** Qui l'a ouverte. L'expéditeur voit « Ouverte », le destinataire ne peut plus la rouvrir. */
@@ -24,8 +26,9 @@ export function Once({ m, me, fg, pending }: { m: Msg; me: string; fg: string; p
     if (mine || seen || busy || pending) return; setBusy(true);
     try {
       const path = await rpc<string>('open_once', { m: m.id });
-      let uri = await link('attachments', path);
-      if (Platform.OS !== 'web') { const dir = new Directory(Paths.cache, 'vue-unique'); if (dir.exists) dir.delete(); dir.create({ intermediates: true }); uri = (await File.downloadFileAsync(uri, new File(dir, `${m.id}.${path.split('.').pop()}`))).uri; }
+      let uri = await link('attachments', path); const { fk, mime } = m.payload;
+      if (Platform.OS !== 'web') { const dir = new Directory(Paths.cache, 'vue-unique'); if (dir.exists) dir.delete(); dir.create({ intermediates: true }); const got = await File.downloadFileAsync(uri, new File(dir, `${m.id}.${path.split('.').pop()}`)); uri = got.uri; if (fk) { uri = await coffre!.openFile(got.uri, fk, new File(dir, `${m.id}-vu.${extOf(mime)}`).uri, ''); got.delete(); } }
+      else if (fk) uri = await coffre!.openFile(uri, fk, '', mime ?? '');
       secure(true); setShown(uri);
     } catch (e) { toast(why(e)); void client.invalidateQueries({ queryKey: ['once', m.id] }); } finally { setBusy(false); }
   };

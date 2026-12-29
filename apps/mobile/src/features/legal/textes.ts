@@ -21,7 +21,7 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
           'Votre numéro de téléphone crée votre compte et sert à vous reconnecter. Les autres ne le voient que si vous le décidez.',
           'Votre nom, votre @identifiant, votre photo, votre biographie et votre statut sont visibles selon vos réglages.',
           'Votre date de naissance sert à vérifier l\'âge minimum et à protéger les mineurs. Elle n\'est montrée à personne.',
-          'Vos messages, photos, vidéos, vocaux, documents, stories, réactions et votes sont gardés sur notre serveur pour vous être livrés et rester disponibles sur vos appareils.',
+          'Vos messages, photos, vidéos, vocaux, documents, stories, réactions et votes sont gardés sur notre serveur pour vous être livrés et rester disponibles sur vos appareils. Ceux d\'une discussion chiffrée de bout en bout y sont gardés fermés : nous ne pouvons pas les lire.',
           'Votre position est utilisée seulement quand vous l\'envoyez, ou pendant la durée que vous choisissez pour un partage en direct.',
           'Si vous autorisez votre répertoire, ses numéros sont comparés aux comptes Vynex, puis oubliés. Les noms de vos contacts restent sur votre téléphone.',
         ]],
@@ -43,7 +43,11 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
         ]],
         ['Vos messages sont-ils chiffrés ?', [
           'Tous les échanges avec Vynex passent par une connexion chiffrée.',
-          'Les messages ne sont pas encore chiffrés de bout en bout : le responsable du serveur pourrait techniquement y accéder. Nous ne les lisons pas.',
+          'Une discussion privée ou un groupe peut aussi être chiffré de bout en bout : touchez son nom, puis Chiffrement. Ses nouveaux messages et ses fichiers sont alors fermés sur votre téléphone et ouverts seulement sur ceux de ses membres. Nous ne pouvons pas les lire.',
+          'Même chiffrée, une discussion laisse voir au serveur qui écrit à qui, à quelle heure, la taille des fichiers, les réactions et les votes.',
+          'Ne sont pas chiffrés de bout en bout : les discussions où ce n\'est pas activé, les messages envoyés avant, les appels, les stories, les canaux, les communautés et Vynex AI. Le responsable du serveur pourrait techniquement y accéder. Nous ne les lisons pas.',
+          'Traduire, résumer ou transcrire envoie le texte ou le vocal concerné à OpenAI, seulement quand vous le demandez ou tant que vous laissez la traduction automatique active dans une discussion.',
+          'Si vous créez un code de récupération, une copie de vos clés est gardée sur le serveur, fermée par ce code. Nous ne connaissons pas ce code et ne pouvons pas vous le redonner.',
           'Quand une personne signale un message, elle peut en joindre une copie : seul ce contenu est alors montré à la modération.',
         ]],
         ['Combien de temps', [
@@ -73,7 +77,7 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
           'Your phone number creates your account and lets you log back in. Others only see it if you decide so.',
           'Your name, @username, photo, bio and status are visible according to your settings.',
           'Your date of birth is used to check the minimum age and to protect minors. It is shown to nobody.',
-          'Your messages, photos, videos, voice messages, documents, stories, reactions and votes are kept on our server so they can be delivered to you and stay available on your devices.',
+          'Your messages, photos, videos, voice messages, documents, stories, reactions and votes are kept on our server so they can be delivered to you and stay available on your devices. Those of an end-to-end encrypted chat are kept locked there: we cannot read them.',
           'Your location is used only when you send it, or for the time you choose when sharing it live.',
           'If you allow your phone book, its numbers are compared with Vynex accounts, then forgotten. Your contacts\' names stay on your phone.',
         ]],
@@ -95,7 +99,11 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
         ]],
         ['Are your messages encrypted?', [
           'All exchanges with Vynex go through an encrypted connection.',
-          'Messages are not end-to-end encrypted yet: the person who runs the server could technically access them. We do not read them.',
+          'A private chat or a group can also be end-to-end encrypted: tap its name, then Encryption. Its new messages and files are then locked on your phone and opened only on those of its members. We cannot read them.',
+          'Even when a chat is encrypted, the server sees who writes to whom, when, the size of files, reactions and votes.',
+          'Not end-to-end encrypted: chats where it is not turned on, messages sent before, calls, stories, channels, communities and Vynex AI. The person who runs the server could technically access them. We do not read them.',
+          'Translating, summarizing or transcribing sends the text or voice message concerned to OpenAI, only when you ask for it or while you leave automatic translation on in a chat.',
+          'If you create a recovery code, a copy of your keys is kept on the server, locked by that code. We do not know this code and cannot give it back to you.',
           'When someone reports a message, they can attach a copy of it: only that content is then shown to moderation.',
         ]],
         ['For how long', [

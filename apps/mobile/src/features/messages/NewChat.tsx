@@ -16,7 +16,9 @@ import { allowContacts, useContacts, useContactsAllowed } from '../people/phoneb
 import { FriendList, PersonRow, useFriends } from '../people/Picker';
 import { useChannels } from '../channels/data';
 import { openDirect, titleOf, useInbox, type Msg } from './data';
-import { useOutbox } from './outbox';
+import { useOutbox, type LocalFile } from './outbox';
+import { copyOut } from './save';
+import { isSealed, sealLoaded, shut, shutMsg, stateOf, turnedOn, withKey } from './scelle';
 import { usePeople } from '../../core/db';
 
 export function NewChat({ navigation: n, route }: S<'NewChat'>) {
@@ -42,16 +44,29 @@ function Start({ n, group }: { n: S<'NewChat'>['navigation']; group: () => void 
       {!mine.length && !others.length && !rest.length && <Empty q={q.length >= 2 ? found : friends} icon={UserPlus} title={q ? 'Personne trouvé' : 'Aucun contact pour le moment'} text={q ? 'Vérifiez le nom, ou demandez son @identifiant.' : 'Cherchez quelqu\'un avec son @identifiant, ou partagez votre QR code.'} />}
     </ScrollView></Screen>;
 }
+const fileOf = (m: Msg): LocalFile => ({ uri: '', mime: m.payload.mime ?? 'application/octet-stream', size: m.payload.size ?? 1, name: m.payload.name ?? 'fichier', w: m.payload.w ?? undefined, h: m.payload.h ?? undefined, duration: m.payload.duration ?? undefined, wave: m.payload.wave, thumb: m.thumb ?? undefined });
+/** Entre une discussion chiffrée et une autre qui ne l'est pas : le téléphone reprend le fichier et l'envoie comme un nouveau. */
+const reopen = async (me: string, to: string, m: Msg) => { const uri = await copyOut(m); useOutbox.getState().add({ me, conv: to, kind: m.kind, body: m.body, payload: { fwd: true }, file: { ...fileOf(m), uri } }); };
+async function forwardShut(me: string, to: string, m: Msg) {
+  const id = randomUUID(), path = `${to}/${me}/${id}.bin`, n = m.payload.size ?? 1, { error } = await supabase.storage.from('attachments').copy(m.payload.path!, path); if (error) throw error;
+  await withKey(me, to, async (kid) => { const [a] = await rpc<{ at?: string; code?: string; err?: string }[]>('send_batch', { p: [{ id, conv: to, path, size: n + 16 * Math.ceil(n / 65536), sealed: await shutMsg(me, to, kid, id, { k: m.kind, b: m.body, p: { ...m.payload, path, fwd: true } }) }] }); if (!a?.at) throw Object.assign(new Error(a?.err ?? ''), { code: a?.code }); if (m.thumb) await rpc('sealed_poster', { m: id, p_thumb: await shut(me, to, kid, id, 't', m.thumb) }).catch(() => {}); });
+  void tell('message', id);
+}
 /** Transférer : le fichier est recopié dans la nouvelle discussion, avec ses propres droits d'accès. */
 export function Forward({ navigation: n, route: { params: { ids, from } } }: S<'Forward'>) {
   const { me } = useCalls(), q = useInbox(), people = usePeople(q.data?.flatMap((r) => (r.other_id ? [r.other_id] : [])) ?? []).data, [busy, setBusy] = useState(false);
   const go = async (to: string) => { if (busy) return; setBusy(true); const good = await attempt(async () => {
+    await sealLoaded();
     const list = client.getQueriesData<{ pages: Msg[][] }>({ queryKey: ['msgs', from] }).flatMap(([, d]) => d?.pages.flat() ?? []).filter((m) => ids.includes(m.id));
     for (const m of list) {
-      if (m.payload.once) continue; // une vue unique ne se recopie pas
+      if (m.payload.once || m.locked) continue; // une vue unique ne se recopie pas
       if (!m.payload.path) { useOutbox.getState().add({ me, conv: to, kind: m.kind, body: m.body, payload: { ...m.payload, live: undefined, fwd: true } }); continue; }
+      // D'une discussion chiffrée à une autre : le fichier reste fermé, seule sa clé est confiée aux nouveaux lecteurs
+      if (m.payload.fk && isSealed(to)) { await forwardShut(me, to, m); continue; }
+      if (m.payload.fk || isSealed(to)) { await reopen(me, to, m); continue; }
       const id = randomUUID(), path = `${to}/${me}/${id}.${m.payload.path.split('.').pop()}`, { error } = await supabase.storage.from('attachments').copy(m.payload.path, path); if (error) throw error;
-      await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); if (m.thumb) await rpc('add_poster', { m: id, p_thumb: m.thumb }).catch(() => {}); void tell('message', id);
+      try { await rpc('send_file', { p_id: id, p_conversation: to, p_kind: m.kind, p_path: path, p_mime: m.payload.mime, p_size: m.payload.size, p_name: m.payload.name ?? null, p_body: m.body, p_width: m.payload.w ?? null, p_height: m.payload.h ?? null, p_duration: m.payload.duration ?? null, ...(m.payload.wave && { p_wave: m.payload.wave }) }); } catch (e) { const x = e as { code?: string; message?: string }; if (!turnedOn(x.code, x.message)) throw e; await stateOf(me, [to]); void supabase.storage.from('attachments').remove([path]); await reopen(me, to, m); continue; }
+      if (m.thumb) await rpc('add_poster', { m: id, p_thumb: m.thumb }).catch(() => {}); void tell('message', id);
     }
     await reload('inbox', 'msgs');
   }, 'Message transféré'); setBusy(false); if (good) n.goBack(); };

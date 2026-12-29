@@ -27,8 +27,8 @@ export async function shrink(uri: string, w: number, h: number, mime = 'image/jp
   return { ...(thumb && { thumb }), uri: r.uri, mime: clear ? 'image/webp' : 'image/jpeg', size: await sizeOf(r.uri), name: clear ? 'photo.webp' : 'photo.jpg', w: r.width, h: r.height };
 }
 /** Photo réduite d'un contenu signalé, assez grande pour que l'équipe puisse juger. */
-export async function proofOf(bucket: 'attachments' | 'stories', path: string): Promise<string | undefined> {
-  const r = await (await ImageManipulator.manipulate(await link(bucket, path)).resize({ width: 480 }).renderAsync()).saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true });
+export async function proofOf(bucket: 'attachments' | 'stories', path: string, open?: () => Promise<string>): Promise<string | undefined> {
+  const r = await (await ImageManipulator.manipulate(open ? await open() : await link(bucket, path)).resize({ width: 480 }).renderAsync()).saveAsync({ compress: 0.5, format: SaveFormat.JPEG, base64: true });
   return r.base64?.replace(/^data:[^,]*,/, '').replace(/\s/g, '');
 }
 export type Picked = { kind: 'image' | 'video'; file: LocalFile };

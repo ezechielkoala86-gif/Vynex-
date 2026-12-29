@@ -22,18 +22,20 @@ export const cancelAsk = (id: string) => attempt(() => quick([[['requests'], (d:
 
 type Target = 'user' | 'message' | 'story' | 'community' | 'bug' | 'suggestion';
 /** « proof » : photo réduite du contenu signalé, préparée seulement au moment de l'envoi. */
-function ReportForm({ type, id, proof, close }: { type: Target; id?: string; proof?: () => Promise<string | undefined>; close: () => void }) {
+type Read = Record<string, { kind: string; body: string; name?: string }>;
+function ReportForm({ type, id, proof, read, close }: { type: Target; id?: string; proof?: () => Promise<string | undefined>; read?: () => Read; close: () => void }) {
   const [w, setW] = useState(MOTIFS[0]), [t, setT] = useState(''), [busy, setBusy] = useState(false), [join, setJoin] = useState(true), free = type === 'bug' || type === 'suggestion', content = type === 'message' || type === 'story';
   const go = async () => {
     setBusy(true); const good = await attempt(async () => {
-      const image = content && join ? await proof?.().catch(() => undefined) : undefined, { error } = await supabase.from('reports').insert({ target_type: type, target_id: id ?? null, reason: free ? t.trim() : [w, t.trim()].filter(Boolean).join(' : '), ...(content && join && { copy: { ...(image && { image }) } }) }); if (error) throw error;
+      const image = content && join ? await proof?.().catch(() => undefined) : undefined, { error } = await supabase.from('reports').insert({ target_type: type, target_id: id ?? null, reason: free ? t.trim() : [w, t.trim()].filter(Boolean).join(' : '), ...(content && join && { copy: { ...(image && { image }), ...(read && { lus: read() }) } }) }); if (error) throw error;
     }, 'Merci, votre message est envoyé à l\'équipe Vynex'); setBusy(false); if (good) close();
   };
   return <>{!free && <Choice label="Motif" value={w} onChange={setW} options={MOTIFS.map((x) => [x, dit(x)])} />}<Field label={free ? 'Décrivez le problème' : 'Précisions, facultatif'} value={t} onChangeText={setT} maxLength={800} multiline />
     {content && <Card><Toggle label="Joindre une copie" sub={type === 'message' ? 'Ce message et, au plus, les quatre précédents de cette personne. Sans copie, l\'équipe ne peut pas les lire.' : 'Sans copie, l\'équipe ne verra pas la story après sa disparition.'} value={join} on={setJoin} /></Card>}
     <Button label="Envoyer" busy={busy} disabled={free && t.trim().length < 5} onPress={() => void go()} /></>;
 }
-export const report = (type: Target, id?: string, proof?: () => Promise<string | undefined>) => sheet({ title: type === 'bug' ? 'Signaler un problème' : type === 'suggestion' ? 'Proposer une idée' : 'Signaler', text: type === 'bug' || type === 'suggestion' ? undefined : 'L\'équipe Vynex étudiera votre signalement. La personne ne saura pas que c\'est vous.', body: (close) => <ReportForm type={type} id={id} proof={proof} close={close} /> });
+/** « read » : textes d'une discussion chiffrée, tels que la personne les a lus. Le serveur n'a pas de quoi les ouvrir. */
+export const report = (type: Target, id?: string, proof?: () => Promise<string | undefined>, read?: () => Read) => sheet({ title: type === 'bug' ? 'Signaler un problème' : type === 'suggestion' ? 'Proposer une idée' : 'Signaler', text: type === 'bug' || type === 'suggestion' ? undefined : 'L\'équipe Vynex étudiera votre signalement. La personne ne saura pas que c\'est vous.', body: (close) => <ReportForm type={type} id={id} proof={proof} read={read} close={close} /> });
 function AiReport({ answer, close }: { answer: string; close: () => void }) {
   const [w, setW] = useState(MOTIFS_IA[0]), [t, setT] = useState(''), [busy, setBusy] = useState(false);
   return <><Choice label="Cette réponse est" value={w} onChange={setW} options={MOTIFS_IA.map((x) => [x, dit(x)])} /><Field label="Précisions, facultatif" value={t} onChangeText={setT} maxLength={800} multiline /><Button label="Envoyer" busy={busy} onPress={async () => { setBusy(true); const good = await attempt(async () => { const { error } = await supabase.from('ai_reports').insert({ reason: [w, t.trim()].filter(Boolean).join(' : '), answer: answer.slice(0, 19_000) }); if (error) throw error; }, 'Merci, votre message est envoyé à l\'équipe Vynex'); setBusy(false); if (good) close(); }} /></>;
