@@ -85,6 +85,6 @@ function ChannelForm({ v, edit, close }: { v: C; edit?: { id: string; name: stri
 }
 function RoleForm({ v, r, me, close }: { v: C; r?: Role; me: string; close: () => void }) {
   const [t, setT] = useState(r?.name ?? ''), [p, setP] = useState(new Set(r?.role_permissions.map((x) => x.permission) ?? ['view', 'send'])), mine = permsOf(v, me);
-  const go = async () => { if (await attempt(async () => { await rpc('save_role', { c: v.id, p_role: r?.id ?? null, p_name: t.trim(), p_color: r?.color ?? '#0000FD', p_rank: r?.rank ?? 10, p_perms: [...new Set(['view', ...p])] }); await reload('community'); }, 'Rôle enregistré')) close(); };
+  const go = async () => { if (await attempt(async () => { await rpc('save_role', { c: v.id, p_role: r?.id ?? null, p_name: t.trim(), p_color: r?.color ?? '#1463FF', p_rank: r?.rank ?? 10, p_perms: [...new Set(['view', ...p])] }); await reload('community'); }, 'Rôle enregistré')) close(); };
   return <><Field label="Nom" value={t} onChangeText={setT} maxLength={40} /><Card>{PERMS.map(([k, l]) => <Toggle key={k} label={l} value={p.has(k)} off={!mine.has(k)} on={(x) => setP((s) => { const y = new Set(s); if (x) y.add(k); else y.delete(k); return y; })} />)}</Card><Button label="Enregistrer" disabled={!t.trim()} onPress={() => void go()} /></>;
 }

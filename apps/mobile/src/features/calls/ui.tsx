@@ -10,7 +10,7 @@ import type { Profile } from '../../core/profiles';
 import { useTheme } from '../../core/theme';
 import { Logo } from '../../core/ui';
 
-export const C = { bg: '#07071F', accent: '#0000FD', red: '#EF4444', green: '#22C55E', dim: '#A9AED8', line: 'rgba(255,255,255,0.14)' };
+export const C = { bg: '#070D1F', accent: '#1F6BFF', red: '#EF4444', green: '#22C55E', dim: '#A9B8D8', line: 'rgba(255,255,255,0.14)' };
 const TINTS = [['#dbe7ff', '#1550c8'], ['#cfeae6', '#0a665b'], ['#f3dfd2', '#94431a'], ['#d5e9f7', '#125a86'], ['#e3e0ff', '#4a42d6']];
 const DEEP = [['#17357F', '#BCD4FF'], ['#0F4248', '#8FE6DC'], ['#4A2C24', '#FFC59E'], ['#0F4467', '#A6DBFA'], ['#332F6E', '#CBC7FF']]; // thème sombre : fonds profonds, lettres claires
 export const tint = (id: string, dark?: boolean) => (dark ? DEEP : TINTS)[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
@@ -48,8 +48,8 @@ export function Round({ icon: Icon, label, onPress, active, color, size = 54, tu
 }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} hitSlop={4}
-      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(40,40,253,0.5)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon size={size * 0.43} color={active ? '#0A0A33' : '#fff'} strokeWidth={1.8} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
+      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(45,116,255,0.5)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
+      <Icon size={size * 0.43} color={active ? '#0A1633' : '#fff'} strokeWidth={1.8} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
     </Pressable>
   );
 }
@@ -61,14 +61,14 @@ function Ring({ delay }: { delay: number }) {
     return () => cancelAnimation(v);
   }, [delay, v]);
   const st = useAnimatedStyle(() => ({ opacity: 0.7 * (1 - v.value), transform: [{ scale: 1 + v.value * 0.42 }] }));
-  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: '#8288FF' }, st]} />;
+  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: '#4A90FF' }, st]} />;
 }
 export const Pulse = ({ children }: { children: ReactNode }) => <View><Ring delay={0} /><Ring delay={1200} />{children}</View>;
 
 /** Fond bleu nuit des appels, avec le logo en haut. */
-export function Backdrop() { const top = useSafeAreaInsets().top; return <LinearGradient pointerEvents="none" colors={['#12125F', '#0A0A30', '#06061C']} locations={[0, 0.5, 1]} style={[StyleSheet.absoluteFill, { alignItems: 'center', paddingTop: top + 20 }]}><Logo size={36} /></LinearGradient>; }
+export function Backdrop() { const top = useSafeAreaInsets().top; return <LinearGradient pointerEvents="none" colors={['#12275F', '#0A1430', '#060B1C']} locations={[0, 0.5, 1]} style={[StyleSheet.absoluteFill, { alignItems: 'center', paddingTop: top + 20 }]}><Logo size={36} /></LinearGradient>; }
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  glass: { overflow: 'hidden', backgroundColor: 'rgba(13,13,48,0.6)', borderWidth: 1, borderColor: C.line },
+  glass: { overflow: 'hidden', backgroundColor: 'rgba(13,22,48,0.6)', borderWidth: 1, borderColor: C.line },
 });

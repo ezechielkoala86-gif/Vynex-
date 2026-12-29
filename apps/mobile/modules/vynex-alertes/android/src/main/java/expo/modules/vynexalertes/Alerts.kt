@@ -51,7 +51,7 @@ internal object Alerts {
   const val ACTION_DECLINE = "com.vynex.app.REFUSER"
   const val ACTION_HANGUP = "com.vynex.app.RACCROCHER"
   const val EXTRA = "vynex"
-  private const val BLEU = 0xFF0000FD.toInt()
+  private const val BLEU = 0xFF1F6BFF.toInt()
 
   /** Sons en plus de ceux de Vynex et du téléphone. Les fichiers s'appellent « son_goutte », « appel_douce »… */
   private val MSG_TONES = mapOf("goutte" to "Goutte", "cristal" to "Cristal", "eclat" to "Éclat")
@@ -264,7 +264,7 @@ internal object Alerts {
     val n = 192
     val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
-    canvas.drawCircle(n / 2f, n / 2f, n / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF0000FD.toInt() })
+    canvas.drawCircle(n / 2f, n / 2f, n / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1F6BFF.toInt() })
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 92f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     canvas.drawText(name.trim().take(1).uppercase().ifEmpty { "V" }, n / 2f, n / 2f - (p.descent() + p.ascent()) / 2, p)
     return out

@@ -32,7 +32,7 @@ function SecondCall() {
   const { second: s, takeSecond, dropSecond } = useCalls(), top = useSafeAreaInsets().top;
   if (!s) return null;
   return (
-    <Animated.View entering={FadeInUp.duration(220)} exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite" style={{ position: 'absolute', top: top + 10, left: 12, right: 12, maxWidth: 520, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 24, backgroundColor: '#16164C', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', elevation: 12 }}>
+    <Animated.View entering={FadeInUp.duration(220)} exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite" style={{ position: 'absolute', top: top + 10, left: 12, right: 12, maxWidth: 520, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 24, backgroundColor: '#16244C', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', elevation: 12 }}>
       <Avatar p={s.people[0]} size={48} />
       <View style={{ flex: 1 }}><T w={600} numberOfLines={1}>{s.people[0]?.name || 'Contact'}</T><T style={{ color: C.dim, fontSize: 13 }} numberOfLines={3}>{s.video ? "Appel vidéo en attente. Répondre termine l'appel en cours." : "Appel audio en attente. Répondre termine l'appel en cours."}</T></View>
       <Round icon={Phone} turn label="Refuser le second appel" onPress={dropSecond} color={C.red} size={48} />

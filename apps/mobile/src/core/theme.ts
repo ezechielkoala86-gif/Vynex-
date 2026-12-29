@@ -6,15 +6,15 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import type { CallTone, MsgTone } from './sons';
 
 /** Identité de Vynex : bleu nuit, bleu électrique, blanc. « main » colore les textes et les icônes, « fill » les boutons, toujours avec un texte blanc. */
-const light = { bg: '#FFFFFF', bg2: '#F2F2FD', field: '#EAEAFB', panel: '#FFFFFF', text: '#0A0A33', dim: '#545988', line: '#DBDBF3', main: '#0000FD', fill: '#0000FD', onMain: '#FFFFFF', danger: '#C9253A', ok: '#12805C', tab: '#4D5280' };
-const dark: typeof light = { bg: '#07071F', bg2: '#101035', field: '#171744', panel: '#0D0D30', text: '#FFFFFF', dim: '#9FA4D3', line: '#1E1E4C', main: '#8288FF', fill: '#0000FD', onMain: '#FFFFFF', danger: '#FF7A88', ok: '#3DDC97', tab: '#A9AED8' };
+const light = { bg: '#FFFFFF', bg2: '#F2F6FD', field: '#EAF0FB', panel: '#FFFFFF', text: '#0A1633', dim: '#546388', line: '#DBE4F3', main: '#1463FF', fill: '#1463FF', onMain: '#FFFFFF', danger: '#C9253A', ok: '#12805C', tab: '#4D5C80' };
+const dark: typeof light = { bg: '#070D1F', bg2: '#101A35', field: '#172444', panel: '#0D1630', text: '#FFFFFF', dim: '#9FB0D3', line: '#1E2B4C', main: '#4A90FF', fill: '#1F6BFF', onMain: '#FFFFFF', danger: '#FF7A88', ok: '#3DDC97', tab: '#A9B8D8' };
 /** Mesures communes à tous les écrans. */
 export const DIM = { side: 16, radius: 16, button: 52, field: 52, icon: 23, avatar: 52 } as const;
 /** Couleur d'accent : version claire, version sombre. Toutes gardent un texte lisible dessus. */
-export const COLORS = { bleu: ['Bleu électrique', '#0000FD', '#8288FF'], indigo: ['Indigo', '#5A50E0', '#A29BFF'], violet: ['Violet', '#8636D9', '#C084FC'], vert: ['Vert', '#12805C', '#5FE3A4'], corail: ['Corail', '#C2472F', '#FF9A85'], rose: ['Rose', '#B93373', '#FF8FC4'], or: ['Or', '#8A6100', '#F5C542'], turquoise: ['Turquoise', '#0B7A83', '#5FDDE5'], rubis: ['Rubis', '#B01E35', '#FF9DA8'], ardoise: ['Ardoise', '#474769', '#CBCDE1'] } as const;
+export const COLORS = { bleu: ['Bleu électrique', '#1463FF', '#4A90FF'], indigo: ['Indigo', '#5A50E0', '#A29BFF'], violet: ['Violet', '#8636D9', '#C084FC'], vert: ['Vert', '#12805C', '#5FE3A4'], corail: ['Corail', '#C2472F', '#FF9A85'], rose: ['Rose', '#B93373', '#FF8FC4'], or: ['Or', '#8A6100', '#F5C542'], turquoise: ['Turquoise', '#0B7A83', '#5FDDE5'], rubis: ['Rubis', '#B01E35', '#FF9DA8'], ardoise: ['Ardoise', '#475569', '#CBD5E1'] } as const;
 /** Mes messages en thème sombre : une teinte profonde de l'accent, texte blanc bien lisible. */
-const BUBBLE: Record<string, string> = { violet: '#5A3392', indigo: '#4640A6', bleu: '#0000FD', vert: '#17634A', corail: '#8F3B28', rose: '#8A2C5B', or: '#6B4E0A', turquoise: '#0F5C63', rubis: '#8A2132', ardoise: '#3C3C58' };
-export const WALLS = { vynex: ['Vynex', '#EFEFFE', '#0A0A28'], uni: ['Uni', '', ''], lilas: ['Lilas', '#EFEDFF', '#14101C'], sable: ['Sable', '#F7F0E6', '#16130F'], menthe: ['Menthe', '#E8F5EF', '#0E1613'], ciel: ['Ciel', '#E8E8FB', '#0E0E1C'], aube: ['Aube', '#FBE3DC', '#2A1512'], ocean: ['Océan', '#D3EDF2', '#07232B'], foret: ['Forêt', '#DDEBCF', '#12240F'], nuit: ['Nuit', '#DFE0F7', '#12123A'] } as const;
+const BUBBLE: Record<string, string> = { violet: '#5A3392', indigo: '#4640A6', bleu: '#1F6BFF', vert: '#17634A', corail: '#8F3B28', rose: '#8A2C5B', or: '#6B4E0A', turquoise: '#0F5C63', rubis: '#8A2132', ardoise: '#3C4858' };
+export const WALLS = { vynex: ['Vynex', '#EFF4FE', '#0A1228'], uni: ['Uni', '', ''], lilas: ['Lilas', '#EFEDFF', '#14101C'], sable: ['Sable', '#F7F0E6', '#16130F'], menthe: ['Menthe', '#E8F5EF', '#0E1613'], ciel: ['Ciel', '#E8F1FB', '#0E141C'], aube: ['Aube', '#FBE3DC', '#2A1512'], ocean: ['Océan', '#D3EDF2', '#07232B'], foret: ['Forêt', '#DDEBCF', '#12240F'], nuit: ['Nuit', '#DFE0F7', '#12123A'] } as const;
 /** Réservés à Vynex Plus. Sans abonnement actif, l'app revient aux couleurs de base, sans perdre le choix. */
 export const PLUS_COLORS = ['or', 'turquoise', 'rubis', 'ardoise'] as const, PLUS_WALLS = ['aube', 'ocean', 'foret', 'nuit'] as const;
 export const isPlusStyle = (k: string) => ([...PLUS_COLORS, ...PLUS_WALLS] as string[]).includes(k);

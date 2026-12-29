@@ -83,9 +83,9 @@ export function Poll({ m, fg, me }: { m: Msg; fg: string; me: string }) {
 /** Progression d'un téléchargement, avec « Annuler ». */
 export function SaveBar({ top }: { top: number }) {
   const j = useSave((s) => s.job); if (!j) return null;
-  return <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}><View style={{ width: '100%', maxWidth: 420, backgroundColor: '#13133F', borderRadius: 14, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, gap: 4 }}>
+  return <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}><View style={{ width: '100%', maxWidth: 420, backgroundColor: '#13203F', borderRadius: 14, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, gap: 4 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Txt n={1} style={{ color: '#fff', fontSize: 14, flex: 1 }}>{`${j.goal === 'save' ? 'Enregistrement' : 'Préparation'} : ${j.pct} %`}</Txt><Pressable accessibilityRole="button" accessibilityLabel="Annuler le téléchargement" onPress={stopSave} style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}><Txt bold style={{ color: '#D9B8FF', fontSize: 14 }}>Annuler</Txt></Pressable></View>
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: j.pct }} style={{ height: 4, borderRadius: 2, marginRight: 10, marginBottom: 6, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}><View style={{ width: `${j.pct}%`, height: 4, backgroundColor: '#8288FF' }} /></View>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: j.pct }} style={{ height: 4, borderRadius: 2, marginRight: 10, marginBottom: 6, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}><View style={{ width: `${j.pct}%`, height: 4, backgroundColor: '#4A90FF' }} /></View>
   </View></View>;
 }
 /** Même barre hors de la visionneuse : fermer la vidéo n'interrompt pas l'enregistrement. */

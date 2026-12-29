@@ -3,10 +3,9 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "4.0.2",
+    "version": "4.0.3",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
-    "primaryColor": "#0000FD",
     "ios": {
       "bundleIdentifier": "com.vynex.app",
       "supportsTablet": true,
@@ -81,7 +80,7 @@
           ],
           "defaultChannel": "msg-vynex",
           "icon": "./assets/notif.png",
-          "color": "#0000FD"
+          "color": "#1F6BFF"
         }
       ],
       "expo-secure-store",
@@ -147,7 +146,7 @@
           "image": "./assets/splash.png",
           "imageWidth": 132,
           "resizeMode": "contain",
-          "backgroundColor": "#07071F"
+          "backgroundColor": "#070D1F"
         }
       ],
       "./plugins/fenetre"
@@ -158,6 +157,6 @@
       }
     },
     "icon": "./assets/icon.png",
-    "backgroundColor": "#07071F"
+    "backgroundColor": "#070D1F"
   }
 }
