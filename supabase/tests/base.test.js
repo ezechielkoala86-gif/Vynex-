@@ -15,6 +15,8 @@ async function as(u, sql, p = []) {
 const root = async (sql, p = []) => (await db.query(sql, p)).rows;
 const no = (p, re) => assert.rejects(p, re ?? /refus|permission|policy|impossible|n'accepte pas|réservé/i);
 const val = async (u, sql, p) => Object.values((await as(u, sql, p))[0])[0];
+/** Compte dont le numéro a reçu son code, comme après l'inscription. « brut » : le code n'est jamais arrivé. */
+const signup = (u, brut) => root('insert into auth.users (id, phone, phone_confirmed_at) values ($1, $2, $3)', [u, brut ? null : `2267${u.slice(-7)}`, brut ? null : new Date().toISOString()]);
 const send = (u, conv, body, id = uuid()) => as(u, 'select * from send_message($1, $2, $3)', [id, conv, body]);
 const friends = async (x, y) => { await as(x, 'select send_friend_request($1)', [y]); await as(y, 'select answer_friend_request($1, true)', [x]); };
 
@@ -33,7 +35,7 @@ before(async () => {
     create table realtime.messages (id bigserial, topic text); alter table realtime.messages enable row level security; create function realtime.topic() returns text language sql stable as $$ select current_setting('realtime.topic', true) $$;
     alter default privileges in schema public grant all on tables to anon, authenticated; alter default privileges in schema public grant execute on functions to anon, authenticated;`);
   for (const f of readdirSync(dir).sort()) await db.exec(readFileSync(new URL(f, dir), 'utf8'));
-  for (const [i, u] of [A, B, C, D, M].entries()) await root('insert into auth.users (id, email) values ($1, $2)', [u, `u${i}@test.bf`]);
+  for (const [i, u] of [A, B, C, D, M].entries()) await signup(u, u === D);
   for (const [u, name, birth] of [[A, 'awa', '1995-01-01'], [B, 'bintou', '1990-05-05'], [C, 'chantal', '1988-03-03'], [M, 'mariam', `${new Date().getFullYear() - 15}-01-01`]])
     await as(u, 'select complete_onboarding($1, $2, $3)', [name + ' test', name, birth]);
 });
@@ -44,12 +46,16 @@ test('toutes les tables demandées existent et ont la RLS active', async () => {
   for (const t of want) assert.ok(rows.some((x) => x.relname === t), t + ' manque');
   assert.deepEqual(rows.filter((x) => !x.r).map((x) => x.relname), []);
 });
-test('inscription : âge, identifiant unique et réservé', async () => {
+test('inscription : numéro vérifié, âge, identifiant unique et réservé', async () => {
+  await no(as(D, "select complete_onboarding('Dao', 'dao', '1990-01-01')"), /numéro de téléphone/);
+  await root("update auth.users set phone = '22676000000' where id = $1", [D]); await no(as(D, "select complete_onboarding('Dao', 'dao', '1990-01-01')"), /numéro de téléphone/);
+  await root('update auth.users set phone_confirmed_at = now() where id = $1', [D]);
   await no(as(D, "select complete_onboarding('Dao', 'dao', (current_date - interval '12 years')::date)"), /13 ans/);
   await no(as(D, "select complete_onboarding('Dao', 'AWA', '1990-01-01')"), /indisponible/);
   await no(as(D, "select complete_onboarding('Dao', 'admin', '1990-01-01')"), /indisponible/);
   await no(as(D, 'select open_direct($1)', [A]), /incomplet/);
   await no(as(A, "select complete_onboarding('X y', 'autre', '1990-01-01')"), /déjà/);
+  await root('update auth.users set phone = null, phone_confirmed_at = null where id = $1', [D]);
 });
 test('visiteur non connecté : rien', async () => {
   for (const t of ['profiles', 'messages', 'visible_profiles', 'reports']) await no(as(null, `select * from ${t}`));
@@ -281,8 +287,9 @@ test('appels manqués : écrits dans la discussion, jamais ouverts sans fin', as
 test('contacts : seuls les numéros vérifiés et ouverts à la recherche sont trouvés', async () => {
   await root("select set_config('request.jwt.claims', '{}', false)");
   const me = '00000000-0000-0000-0000-000000000021', x = '00000000-0000-0000-0000-000000000022', kid = '00000000-0000-0000-0000-000000000023', raw = '00000000-0000-0000-0000-000000000024';
-  for (const [i, u] of [me, x, kid, raw].entries()) await root('insert into auth.users (id, email, phone, phone_confirmed_at) values ($1, $2, $3, $4)', [u, `c${i}@test.bf`, `2265000000${i}`, u === raw ? null : new Date().toISOString()]);
+  for (const [i, u] of [me, x, kid, raw].entries()) await root('insert into auth.users (id, email, phone, phone_confirmed_at) values ($1, $2, $3, $4)', [u, `c${i}@test.bf`, `2265000000${i}`, new Date().toISOString()]);
   for (const [u, n, b] of [[me, 'moi', '1990-01-01'], [x, 'xavier', '1991-01-01'], [kid, 'kader', `${new Date().getFullYear() - 15}-01-01`], [raw, 'rasmane', '1992-01-01']]) await as(u, 'select complete_onboarding($1, $2, $3)', [n + ' contact', n + '_ct', b]);
+  await root('update auth.users set phone_confirmed_at = null where id = $1', [raw]);
   const all = ['+22650000000', '+22650000001', '+22650000002', '+22650000003', '+22699999999'];
   const find = async () => (await as(me, 'select * from contacts_on_vynex($1)', [all])).map((r) => r.id).sort();
   assert.deepEqual(await find(), [x]);
@@ -296,7 +303,7 @@ test('contacts : seuls les numéros vérifiés et ouverts à la recherche sont t
 test('vue unique : ouverte une fois, puis illisible ; position en direct ; listes privées', async () => {
   await root("select set_config('request.jwt.claims', '{}', false)");
   const [x, y, z] = [31, 32, 33].map((i) => `00000000-0000-0000-0000-0000000000${i}`);
-  for (const [i, u] of [x, y, z].entries()) { await root('insert into auth.users (id, email) values ($1, $2)', [u, `v${i}@test.bf`]); await as(u, 'select complete_onboarding($1, $2, $3)', [`vue ${i}`, `vue_${i}`, '1990-01-01']); }
+  for (const [i, u] of [x, y, z].entries()) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [`vue ${i}`, `vue_${i}`, '1990-01-01']); }
   await friends(x, y);
   const c = await val(x, 'select open_direct($1)', [y]), id = uuid(), path = `${c}/${x}/${id}.jpg`;
   await as(x, "insert into storage.objects (bucket_id, name, owner_id) values ('attachments', $1, $2)", [path, x]);
@@ -331,7 +338,7 @@ test('vue unique : ouverte une fois, puis illisible ; position en direct ; liste
 test('envoi groupé : dans l’ordre, sans doublon, un refus n’arrête pas les autres ; la base prévient elle-même', async () => {
   await root("select set_config('request.jwt.claims', '{}', false)");
   const [x, y, z] = [41, 42, 43].map((i) => `00000000-0000-0000-0000-0000000000${i}`);
-  for (const [i, u] of [x, y, z].entries()) { await root('insert into auth.users (id, email) values ($1, $2)', [u, `g${i}@test.bf`]); await as(u, 'select complete_onboarding($1, $2, $3)', [`groupe ${i}`, `groupe_${i}`, '1990-01-01']); }
+  for (const [i, u] of [x, y, z].entries()) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [`groupe ${i}`, `groupe_${i}`, '1990-01-01']); }
   await friends(x, y); await friends(y, z);
   const c = await val(x, 'select open_direct($1)', [y]), autre = await val(y, 'select open_direct($1)', [z]), id = [uuid(), uuid(), uuid(), uuid()];
   // Remplace l'appel réseau de Supabase : on note seulement ce qui serait envoyé
@@ -349,4 +356,63 @@ test('envoi groupé : dans l’ordre, sans doublon, un refus n’arrête pas les
   await db.exec("create or replace function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language plpgsql as $$ begin raise exception 'panne'; end $$;");
   r = await lot(x, [{ id: uuid(), conv: c, body: 'malgré la panne' }]); assert.ok(r[0].at); await db.exec('drop schema net cascade');
   await no(as(x, 'select * from vx.adresse')); await no(as(x, 'select * from files_of($1)', [x]));
+});
+test('canaux : publication réservée, abonnés invisibles entre eux, totaux publics, aperçu avant abonnement', async () => {
+  await root("select set_config('request.jwt.claims', '{}', false)");
+  const [o, x, y, z] = [51, 52, 53, 54].map((i) => `00000000-0000-0000-0000-0000000000${i}`);
+  for (const [i, u] of [o, x, y, z].entries()) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [`canal ${i}`, `canal_${i}`, '1990-01-01']); }
+  await db.exec("create schema net; create table net.appels (url text, body jsonb, headers jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.appels values (url, body, headers) returning 1::bigint $$;");
+  const sent = async () => (await root('select body from net.appels')).map((r) => r.body), k = await val(o, "select create_broadcast('Infos Ouaga', 'Les nouvelles', 'actus', true)"), secret = await val(o, "select create_broadcast('Coulisses', '', 'autres', false)");
+  assert.deepEqual((await as(x, "select name, joined, members::int from explore_channels('ouaga')")), [{ name: 'Infos Ouaga', joined: false, members: 1 }]);
+  assert.equal((await as(x, "select * from explore_communities('ouaga')")).length, 0, 'un canal n’est pas une communauté'); assert.equal((await as(x, 'select * from my_channels()')).length, 0);
+  const [mine] = await as(o, "select * from my_channels() where name = 'Infos Ouaga'"), conv = mine.conversation_id, post = uuid(); assert.equal(mine.staff, true);
+  await send(o, conv, 'Première info', post); assert.deepEqual(await sent(), [{ id: post }], 'une publication prévient les abonnés');
+  // Avant de s'abonner : la fiche et l'aperçu, rien d'autre
+  let card = await val(x, 'select channel_card($1)', [k]); assert.equal(card.posts[0].body, 'Première info'); assert.equal(card.joined, false); assert.equal((await as(x, 'select * from messages where conversation_id = $1', [conv])).length, 0);
+  assert.equal(await val(x, 'select channel_card($1)', [secret]), null); await no(as(x, 'select join_public($1)', [secret]), /invitation/);
+  await as(x, 'select join_public($1)', [k]); await as(y, 'select join_public($1)', [k]); card = await val(x, 'select channel_card($1)', [k]); assert.equal(card.members, 3); assert.equal(card.joined, true); assert.equal(card.staff, false);
+  assert.equal((await as(x, 'select * from messages where conversation_id = $1', [conv])).length, 1); await no(send(x, conv, 'intrus')); await no(as(x, 'select edit_message($1, $2)', [post, 'faux']));
+  // Les abonnés ne se voient pas ; les responsables, si
+  assert.deepEqual((await as(x, 'select user_id from community_members where community_id = $1', [k])).map((r) => r.user_id), [x]); assert.equal((await as(o, 'select * from community_members where community_id = $1', [k])).length, 3);
+  assert.equal((await as(x, 'select * from channel_people($1)', [k])).length, 0); assert.deepEqual((await as(o, 'select user_id, owner from channel_people($1)', [k])).map((r) => r.owner), [true, false, false]); assert.equal((await as(o, "select * from channel_people($1, 'canal 2')", [k])).length, 1);
+  await as(x, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '❤️')", [post, x]); await as(y, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '❤️')", [post, y]);
+  await no(as(z, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '👍')", [post, z]));
+  assert.equal((await as(x, 'select * from message_reactions where message_id = $1', [post])).length, 1, 'seulement la mienne'); assert.deepEqual((await as(x, 'select tally from messages where id = $1', [post]))[0].tally, { '❤️': 2 }); assert.equal((await as(o, 'select * from message_reactions where message_id = $1', [post])).length, 2);
+  await as(y, 'delete from message_reactions where message_id = $1 and user_id = $2', [post, y]); assert.deepEqual((await as(x, 'select tally from messages where id = $1', [post]))[0].tally, { '❤️': 1 });
+  const poll = uuid(); await as(o, "select * from send_message($1, $2, 'On sort ?', 'poll', '{\"options\":[\"oui\",\"non\"]}')", [poll, conv]); await as(x, 'select vote_poll($1, 0)', [poll]); await as(y, 'select vote_poll($1, 1)', [poll]);
+  assert.equal((await as(x, 'select * from poll_votes where message_id = $1', [poll])).length, 1); assert.deepEqual((await as(y, 'select tally from messages where id = $1', [poll]))[0].tally, { v0: 1, v1: 1 });
+  // Non lus, lecture sans accusé par abonné
+  assert.equal(Number((await as(y, 'select unread from my_channels()'))[0].unread), 1, 'le sondage'); await as(y, 'select mark_read($1)', [conv]); assert.equal(Number((await as(y, 'select unread from my_channels()'))[0].unread), 0);
+  assert.equal((await root('select * from message_receipts where message_id = any($1)', [[post, poll]])).length, 0);
+  // Administrateurs : nommés par le propriétaire seulement
+  await no(as(x, 'select set_channel_admin($1, $2, true)', [k, y])); await as(o, 'select set_channel_admin($1, $2, true)', [k, x]); await send(x, conv, 'Je publie aussi'); assert.equal((await as(x, "select data ->> 'title' t from notifications where kind = 'channel_admin'"))[0].t, 'Infos Ouaga'); assert.equal((await as(x, 'select * from community_members where community_id = $1', [k])).length, 3);
+  await no(as(x, 'select set_channel_admin($1, $2, true)', [k, y])); await as(x, "select moderate_member($1, $2, 'ban')", [k, y]); assert.equal((await as(y, 'select * from messages where conversation_id = $1', [conv])).length, 0); await no(as(y, 'select join_public($1)', [k])); assert.equal((await as(y, "select * from explore_channels('ouaga')")).length, 0); assert.equal(await val(y, 'select channel_card($1)', [k]), null);
+  // Qui prévenir : ni l'auteur, ni ceux qui ont coupé le son, ni ceux sans téléphone enregistré
+  await as(z, 'select join_public($1)', [k]); for (const u of [x, z]) await as(u, "select save_device_token($1)", ['tel-' + u.slice(-2)]);
+  const who = async () => (await root('select user_id from channel_targets($1, $2)', [conv, o])).map((r) => r.user_id).sort(); assert.deepEqual(await who(), [x, z]); await as(z, "insert into conversation_state (conversation_id, user_id, muted_until) values ($1, $2, now() + interval '1 day')", [conv, z]); assert.deepEqual(await who(), [x]); await no(as(o, 'select * from channel_targets($1, $2)', [conv, o]));
+  // Canal privé : par invitation. Le nom suit partout. Un seul fil.
+  const code = await val(o, 'select create_invite($1)', [secret]); await as(z, 'select join_community($1)', [code]); await as(o, "update communities set name = 'Nouveau nom' where id = $1", [secret]); assert.ok((await as(z, 'select name from my_channels()')).some((r) => r.name === 'Nouveau nom')); assert.equal((await root('select title from conversations v join channels h on h.conversation_id = v.id where h.community_id = $1', [secret]))[0].title, 'Nouveau nom');
+  await no(as(o, "select create_channel($1, 'Bis')", [secret]), /seul fil/); await no(as(o, "update communities set style = 'communaute' where id = $1", [secret])); await no(as(null, "select * from explore_channels('')"));
+  // Une communauté garde ses règles : ses membres se voient, ses salons restent silencieux
+  const com = await val(o, "select create_community('Club', '', 'autres', true)"); await as(x, 'select join_public($1)', [com]); assert.equal((await as(x, 'select * from community_members where community_id = $1', [com])).length, 2); const before = (await sent()).length, ch = (await as(o, "select conversation_id from channels where community_id = $1 and kind = 'announcement'", [com]))[0].conversation_id;
+  const ann = uuid(); await send(o, ch, 'Annonce', ann); assert.equal((await sent()).length, before, 'pas d’alerte pour un salon'); await as(x, "insert into message_reactions (message_id, user_id, emoji) values ($1, $2, '👍')", [ann, x]); assert.equal((await as(o, 'select * from message_reactions where message_id = $1', [ann])).length, 1); assert.equal((await as(o, 'select tally from messages where id = $1', [ann]))[0].tally, null);
+  await db.exec('drop schema net cascade');
+});
+test('alertes du compte : groupe, nouvelle connexion, sécurité, appel manqué', async () => {
+  const [x, y] = [61, 62].map((i) => `00000000-0000-0000-0000-0000000000${i}`), jwt = (o) => db.exec(`select set_config('request.jwt.claims', '${JSON.stringify(o)}', false)`); await jwt({});
+  for (const [i, u] of [x, y].entries()) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [`avis ${i}`, `avis_${i}`, '1990-01-01']); } await friends(x, y);
+  await db.exec("create schema net; create table net.appels (url text, body jsonb, headers jsonb); create function net.http_post(url text, body jsonb, headers jsonb, timeout_milliseconds int) returns bigint language sql as $$ insert into net.appels values (url, body, headers) returning 1::bigint $$;");
+  const of = async (u) => (await as(u, 'select id, kind, data, actor_id from notifications order by created_at')).filter((n) => !n.kind.startsWith('friend')), sent = async () => (await root('select body from net.appels')).map((r) => r.body.avis).filter(Boolean);
+  const g = await val(x, "select create_group('Famille', array[$1]::uuid[])", [y]); let l = await of(y); assert.equal(l.length, 1); assert.equal(l[0].kind, 'group_added'); assert.deepEqual(l[0].data, { conv: g, title: 'Famille' }); assert.equal(l[0].actor_id, x); assert.deepEqual(await sent(), [l[0].id]);
+  // Première connexion : rien. La suivante, sur un autre appareil : prévenu, une seule fois
+  const s1 = uuid(), s2 = uuid(); await jwt({ session_id: s1 }); await as(x, "select note_login('Tecno')"); await as(x, "select save_device_token('tel-x')"); assert.equal((await of(x)).length, 0);
+  await jwt({ session_id: s2 }); await as(x, "select note_login('Infinix')"); await as(x, "select note_login('Infinix')"); await jwt({}); l = await of(x); assert.equal(l.length, 1); assert.deepEqual(l[0].data, { device: 'Infinix', session: s2 }); assert.equal((await root("select session_id from device_tokens where token = 'tel-x'"))[0].session_id, s1);
+  // Sécurité, écrite par la base elle-même
+  const f = (await root("insert into auth.mfa_factors (user_id, status) values ($1, 'unverified') returning id", [y]))[0].id; assert.equal((await root("select * from notifications where user_id = $1 and kind = 'security'", [y])).length, 0); await root("update auth.mfa_factors set status = 'verified' where id = $1", [f]); await root('delete from auth.mfa_factors where id = $1', [f]);
+  await root("update auth.users set phone = '22679999999' where id = $1", [y]); assert.deepEqual((await of(y)).filter((n) => n.kind === 'security').map((n) => n.data.what), ['mfa_on', 'mfa_off', 'phone']); assert.equal((await sent()).length, 5);
+  await no(as(y, "insert into notifications (user_id, kind) values ($1, 'security')", [y]));
+  // Appel de groupe manqué : dans l'historique, sans ligne inventée dans une discussion
+  const call = await val(x, 'select start_call(array[$1]::uuid[], false)', [y]); await as(y, "select set_call_status($1, 'missed')", [call]); l = (await of(y)).filter((n) => n.kind === 'missed_call'); assert.equal(l.length, 1); assert.equal(l[0].actor_id, x); assert.equal(l[0].data.call, call);
+  // Supprimer un compte protégé marche toujours
+  await root("insert into auth.mfa_factors (user_id, status) values ($1, 'verified')", [y]); await root('delete from auth.users where id = $1', [y]); assert.equal((await root('select * from profiles where id = $1', [y])).length, 0); await db.exec('drop schema net cascade');
 });

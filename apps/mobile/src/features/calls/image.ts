@@ -11,7 +11,7 @@ type Native = { effects(): string[]; effect(name: string): void; effectWorks(): 
 export const image = requireOptionalNativeModule<Native>('VynexImage');
 
 export const EFFECTS: [string, string, [string, string]][] = [
-  ['', 'Aucun', ['#3A3B45', '#24252D']], ['douceur', 'Peau douce', ['#F7C9B6', '#D98E7A']], ['lumiere', 'Lumière', ['#FFF3C4', '#F2B84B']], ['flou', 'Flou autour', ['#8FA3BF', '#4A5670']],
+  ['', 'Aucun', ['#2C3E68', '#172444']], ['douceur', 'Peau douce', ['#F7C9B6', '#D98E7A']], ['lumiere', 'Lumière', ['#FFF3C4', '#F2B84B']], ['flou', 'Flou autour', ['#8FA3BF', '#4A5670']],
   ['coeurs', 'Cœurs', ['#FF8FB1', '#E0315F']], ['etoiles', 'Étoiles', ['#FFE08A', '#8A5CF6']], ['neige', 'Neige', ['#EAF6FF', '#7FB2E5']], ['arcenciel', 'Arc-en-ciel', ['#FF7A7A', '#6C7BFF']],
   ['neon', 'Néon', ['#22E1C3', '#B026FF']], ['bd', 'BD', ['#FFB23F', '#C2412D']], ['pixels', 'Pixels', ['#7BD389', '#2B7A5B']], ['miroir', 'Miroir', ['#C9D2DC', '#6B7787']],
   ['retro', 'Rétro', ['#D8B98A', '#7A5736']], ['noirblanc', 'Noir et blanc', ['#F1F1F1', '#2E2E2E']], ['chaud', 'Chaud', ['#FFC27A', '#E2672F']], ['froid', 'Froid', ['#9ED8FF', '#2F6FE2']],

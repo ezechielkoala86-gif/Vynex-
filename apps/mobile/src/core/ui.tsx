@@ -1,22 +1,47 @@
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type LucideIcon } from 'lucide-react-native';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
 import { DIM, usePrefs, useTheme } from './theme';
 
+const glue = (s: string) => s.replace(/ (?=[?!:;»%])/g, '\u00a0').replace(/« /g, '«\u00a0');
+/** Ponctuation française : « ? », « ! », « : » et les guillemets restent collés à leur mot, jamais seuls en début de ligne. */
+const tidy = (x: ReactNode): ReactNode => (typeof x === 'string' ? glue(x) : !Array.isArray(x) ? x : x.every((y) => typeof y === 'string' || typeof y === 'number') ? glue(x.join('')) : Children.map(x as ReactNode[], (y) => (typeof y === 'string' ? glue(y) : y)));
 export function Txt({ children, style, bold, dim, n, fixed }: { fixed?: boolean; children: ReactNode; style?: StyleProp<TextStyle>; bold?: boolean; dim?: boolean; n?: number }) {
   const c = useTheme();
   const f = StyleSheet.flatten(style) as TextStyle | undefined, k = fixed ? 1 : c.size, fs = f?.fontSize ?? 16;
-  return <Text numberOfLines={n} maxFontSizeMultiplier={fixed ? 1.1 : 1.3} style={[{ color: dim ? c.dim : c.text, fontFamily: bold ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style, { fontSize: fs * k, lineHeight: (f?.lineHeight ?? Math.round(fs * 1.42)) * k }]}>{children}</Text>;
+  return <Text numberOfLines={n} maxFontSizeMultiplier={fixed ? 1.1 : 1.3} style={[{ color: dim ? c.dim : c.text, fontFamily: bold ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style, { fontSize: fs * k, lineHeight: (f?.lineHeight ?? Math.round(fs * 1.42)) * k }]}>{tidy(children)}</Text>;
 }
 export const Title = ({ children }: { children: string }) => <Txt bold style={{ fontSize: 28, lineHeight: 34 }}>{children}</Txt>;
+/** Le V de Vynex : deux rubans bleus. Une seule couleur quand il doit rester discret. */
 export function Logo({ size = 72, color }: { size?: number; color?: string }) {
-  const c = useTheme();
-  return <Svg width={size} height={size} viewBox="6 6 36 36" accessibilityLabel="Vynex"><Path d="M12 12.5L23.4 35.5L36 12.5" stroke={color ?? c.main} strokeWidth={5.6} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Svg>;
+  const id = useId().replace(/\W/g, ''), a = `a${id}`, b = `b${id}`;
+  return <Svg width={size} height={size} viewBox="5 5 38 38" accessibilityLabel="Vynex">
+    {!color && <Defs><LinearGradient id={a} x1="9" y1="9" x2="25" y2="38" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#7FDBFF" /><Stop offset="1" stopColor="#1F6BFF" /></LinearGradient><LinearGradient id={b} x1="39" y1="9" x2="23" y2="38" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#3D86FF" /><Stop offset="1" stopColor="#0A3CD0" /></LinearGradient></Defs>}
+    <Path d="M37.6 12.6L24 35.4" stroke={color ?? `url(#${b})`} strokeWidth={8.6} strokeLinecap="round" fill="none" /><Path d="M10.4 12.6L24 35.4" stroke={color ?? `url(#${a})`} strokeWidth={8.6} strokeLinecap="round" fill="none" />
+  </Svg>;
 }
-/** En-tête des onglets : le V, le nom, puis les actions à droite. */
-export const Brand = ({ children, title = 'Vynex' }: { children?: ReactNode; title?: string }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: DIM.side, minHeight: 60 }}><Logo size={30} /><Txt bold style={{ fontSize: 23, lineHeight: 30, flex: 1 }}>{title}</Txt>{children}</View>;
+/** Fond des discussions : de petits V très discrets. */
+export const Motif = memo(function Motif({ dark }: { dark: boolean }) {
+  return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%"><Defs><Pattern id="motif" width="84" height="84" patternUnits="userSpaceOnUse"><Path d="M16 18l7 12 7-12M58 60l7 12 7-12" stroke={dark ? '#3B6FD6' : '#1463FF'} strokeOpacity={dark ? 0.11 : 0.07} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Pattern></Defs><Rect width="100%" height="100%" fill="url(#motif)" /></Svg></View>;
+});
+/** En-tête des onglets : le V et « Vynex » sur le premier, le nom de la page sur les autres, puis les actions à droite. */
+export const Brand = ({ children, title }: { children?: ReactNode; title?: string }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: DIM.side, paddingRight: 8, minHeight: 62 }}>{!title && <Logo size={32} />}<Txt bold n={1} style={{ fontSize: 24, lineHeight: 31, flex: 1 }}>{title ?? 'Vynex'}</Txt>{children}</View>;
+/** Pastille de nouveautés. */
+export const Count = ({ n, dim }: { n: number; dim?: boolean }) => { const c = useTheme(); return n > 0 ? <View style={{ minWidth: 21, height: 21, borderRadius: 11, paddingHorizontal: 6, backgroundColor: dim ? c.dim : c.fill, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 12, lineHeight: 15, color: c.onMain }}>{n > 99 ? '99+' : String(n)}</Txt></View> : null; };
+/** Icône d'en-tête avec sa pastille. */
+export const IcoCount = ({ n, ...p }: { n: number } & Parameters<typeof Ico>[0]) => { const c = useTheme(); return <View><Ico {...p} label={n ? `${p.label}, ${n} nouveauté${n > 1 ? 's' : ''}` : p.label} />{n > 0 && <View pointerEvents="none" style={{ position: 'absolute', right: 5, top: 5, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.fill, borderWidth: 1.5, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10, lineHeight: 12, color: c.onMain }}>{n > 9 ? '9+' : String(n)}</Txt></View>}</View>; };
+/** Bouton principal d'une page, toujours sous le pouce. */
+export function Fab({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) {
+  const c = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 20, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.93 : 1 }], elevation: 6, shadowColor: '#0B3FD1', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } })}><I size={25} color={c.onMain} strokeWidth={2} /></Pressable>;
+}
+/** Deux ou trois vues d'une même page. */
+export function Segment<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
+  const c = useTheme();
+  return <View style={{ flexDirection: 'row', marginHorizontal: DIM.side, padding: 4, borderRadius: DIM.radius, backgroundColor: c.bg2 }}>{options.map(([v, t]) => { const a = v === value; return <Pressable key={v} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: a }} onPress={() => on(v)} style={{ flex: 1, minHeight: 42, paddingHorizontal: 6, borderRadius: DIM.radius - 4, alignItems: 'center', justifyContent: 'center', backgroundColor: a ? c.fill : 'transparent' }}><Txt bold n={1} style={{ fontSize: 15, color: a ? c.onMain : c.dim }}>{t}</Txt></Pressable>; })}</View>;
+}
 /** Onglets : seul l'onglet actif est souligné. */
 export function Tabs<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
   const c = useTheme(), many = options.length > 3 || c.size > 1.1, items = options.map(([v, t]) => { const a = v === value; return <Pressable key={v} accessibilityRole="tab" accessibilityLabel={t} accessibilityState={{ selected: a }} onPress={() => on(v)} style={{ flex: many ? undefined : 1, minHeight: 46, paddingHorizontal: many ? 14 : 4, alignItems: 'center', justifyContent: 'center', borderBottomWidth: 2, borderColor: a ? c.main : 'transparent' }}><Txt bold={a} n={1} style={{ fontSize: 15, color: a ? c.main : c.dim }}>{t}</Txt></Pressable>; });
@@ -30,7 +55,7 @@ export function Button({ label, onPress, busy, kind = 'main', disabled, icon, st
   const last = useRef(0), press = () => { const t = Date.now(); if (!fast && t - last.current < 1000) return; last.current = t; onPress(); };
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, busy: !!busy }} disabled={off} onPress={press}
-      style={({ pressed }) => [{ minHeight: DIM.button, borderRadius: DIM.radius, paddingHorizontal: 16, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: kind === 'main' ? c.main : kind === 'link' || kind === 'line' ? 'transparent' : c.bg2, borderWidth: kind === 'line' ? 1.5 : 0, borderColor: c.main, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
+      style={({ pressed }) => [{ minHeight: DIM.button, borderRadius: DIM.radius, paddingHorizontal: 16, flexDirection: 'row', gap: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: kind === 'main' ? c.fill : kind === 'link' || kind === 'line' ? 'transparent' : c.bg2, borderWidth: kind === 'line' ? 1.5 : 0, borderColor: c.main, opacity: disabled ? 0.45 : pressed ? 0.8 : 1 }, style]}>
       {busy ? <ActivityIndicator color={fg} /> : <>{icon}<Txt bold style={{ color: fg }}>{label}</Txt></>}
     </Pressable>
   );
@@ -87,7 +112,7 @@ export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { 
   const c = useTheme();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ disabled: off || !on, selected: picked }} disabled={off || !on} onPress={on} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9, opacity: off ? 0.6 : pressed ? 0.6 : 1 })}>
-      {I && <I size={22} color={danger ? c.danger : c.main} strokeWidth={1.8} />}
+      {I && <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: `${danger ? c.danger : c.main}1F` }}><I size={19} color={danger ? c.danger : c.main} strokeWidth={1.9} /></View>}
       <View style={{ flex: 1 }}><Txt style={danger ? { color: c.danger } : undefined}>{label}</Txt>{!!sub && <Txt dim style={{ fontSize: 14 }}>{sub}</Txt>}</View>
       {right ?? (picked ? <Check size={20} color={c.main} /> : on && !off && picked === undefined && !danger ? <ChevronRight size={19} color={c.dim} /> : null)}
     </Pressable>
@@ -98,7 +123,7 @@ function Knob({ label, value, on, off }: { label: string; value: boolean; on: (v
   const c = useTheme(), motion = usePrefs((s) => s.motion), x = useRef(new Animated.Value(value ? 1 : 0)).current;
   useEffect(() => { Animated.timing(x, { toValue: value ? 1 : 0, duration: motion ? 160 : 0, useNativeDriver: false }).start(); }, [value]);
   return <Pressable accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: value, disabled: !!off }} disabled={off} onPress={() => on(!value)} hitSlop={10}>
-    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#3A3B46' : '#C9CAD4', c.main] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [3, 23] }) }] }} /></Animated.View>
+    <Animated.View style={{ width: 48, height: 28, borderRadius: 14, justifyContent: 'center', backgroundColor: x.interpolate({ inputRange: [0, 1], outputRange: [c.isDark ? '#2B3C64' : '#C2CEE4', c.fill] }) }}><Animated.View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff', transform: [{ translateX: x.interpolate({ inputRange: [0, 1], outputRange: [3, 23] }) }] }} /></Animated.View>
   </Pressable>;
 }
 export function Toggle({ label, sub, value, on, off }: { label: string; sub?: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {
@@ -107,7 +132,7 @@ export function Toggle({ label, sub, value, on, off }: { label: string; sub?: st
 }
 export function Chips<V extends string>({ options, value, on }: { options: [V, string][]; value: V; on: (v: V) => void }) {
   const c = useTheme();
-  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: DIM.side, paddingVertical: 6 }}>{options.map(([v, t]) => <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => on(v)} style={{ minHeight: 40, borderRadius: DIM.radius, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: v === value ? c.main : c.bg2 }}><Txt bold style={{ fontSize: 15, color: v === value ? c.onMain : c.dim }}>{t}</Txt></Pressable>)}</ScrollView>;
+  return <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={{ gap: 8, paddingHorizontal: DIM.side, paddingVertical: 6 }}>{options.map(([v, t]) => <Pressable key={v} accessibilityRole="tab" accessibilityState={{ selected: v === value }} onPress={() => on(v)} style={{ minHeight: 38, borderRadius: 19, paddingHorizontal: 15, justifyContent: 'center', backgroundColor: v === value ? c.fill : c.bg2 }}><Txt bold style={{ fontSize: 15, color: v === value ? c.onMain : c.dim }}>{t}</Txt></Pressable>)}</ScrollView>;
 }
 export function SearchBar({ value, on, placeholder }: { value: string; on: (v: string) => void; placeholder: string }) {
   const c = useTheme();
@@ -125,5 +150,5 @@ export function Empty({ q, title, text, action, icon: I }: { icon?: LucideIcon; 
   const c = useTheme();
   if (q?.isPending) return <Calm />;
   if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Impossible d'afficher cette page. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;
-  return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}>{I && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}><I size={30} color={c.main} strokeWidth={1.6} /></View>}<Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, alignSelf: 'stretch' }} />}</View>;
+  return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}>{I && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}><I size={30} color={c.main} strokeWidth={1.6} /></View>}<Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, minWidth: 190, maxWidth: 230 }} />}</View>;
 }

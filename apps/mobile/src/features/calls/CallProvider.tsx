@@ -6,6 +6,7 @@ import { alertes, onLive, onOpened, readyCall } from '../../core/alertes';
 import { fetchProfiles, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { pushOn, tell } from '../../core/push';
+import { callSound } from '../../core/sons';
 import { usePrefs } from '../../core/theme';
 import * as api from './api';
 
@@ -14,7 +15,10 @@ export type Call = {
   phase: Phase; id?: string; video: boolean; group: boolean; people: Profile[]; access?: api.Access;
   ringing?: boolean; mic: boolean; cam: boolean; startedAt?: number; seconds?: number; reason?: string; missed?: boolean;
 };
+/** Second appel reçu pendant une conversation. */
+export type Second = { id: string; video: boolean; group: boolean; people: Profile[] };
 type Ctx = {
+  second: Second | null; takeSecond: () => void; dropSecond: () => void;
   me: string; call: Call; minimized: boolean; setMinimized: (v: boolean) => void;
   start: (people: Profile[], video: boolean) => void; accept: () => void; decline: () => void; replyByMessage: () => void;
   hangUp: (reason?: string) => void; connected: () => void; dismiss: () => void; again: () => void; openChat: () => void; add: (p: Profile[]) => Promise<void>;
@@ -46,10 +50,10 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   const update = useCallback((c: Call) => { ref.current = c; setCall(c); }, []);
   const patch = useCallback((p: Partial<Call>) => update({ ...ref.current, ...p }), [update]);
   const seen = useRef(new Set<string>());
+  const [second, setSecond_] = useState<Second | null>(null), other = useRef<Second | null>(null), setSecond = useCallback((s: Second | null) => { other.current = s; setSecond_(s); }, []);
 
   /* Sonnerie, tonalité et vibration */
-  const ring = useAudioPlayer(require('../../../assets/sonnerie.wav'));
-  const ringVideo = useAudioPlayer(require('../../../assets/sonnerie_video.wav'));
+  const ringTone = usePrefs((s) => s.ringTone), ring = useAudioPlayer(callSound(ringTone, false)), ringVideo = useAudioPlayer(callSound(ringTone, true));
   const back = useAudioPlayer(require('../../../assets/tonalite.wav'));
   useEffect(() => {
     const tel = call.phase === 'incoming' && !!alertes && usePrefs.getState().ringTone === 'tel', p = call.phase === 'incoming' ? (call.video ? ringVideo : ring) : call.phase === 'outgoing' ? back : null;
@@ -101,17 +105,19 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   /* Appel entrant, par temps réel ou par notification */
   const pre = useRef<{ id: string; access: Promise<api.Access | null> } | null>(null), asking = useRef(new Map<string, Promise<void>>());
   const load = useCallback(async (id: string) => {
-    if (seen.current.has(id) || ref.current.id === id) return;
+    if (seen.current.has(id) || ref.current.id === id || other.current?.id === id) return;
     const c = await api.loadCall(id, me);
     if (!c || c.ended || c.age > RING_MS || !['calling', 'ringing'].includes(c.status ?? '') || seen.current.has(id) || ref.current.id === id) return;
-    if (!['idle', 'ended'].includes(ref.current.phase)) { seen.current.add(id); return void api.setStatus(id, 'busy'); }
     const first = c.caller ? [c.caller, ...c.people.filter((p) => p.id !== c.caller?.id)] : c.people;
+    // Déjà en conversation : le second appel s'affiche en haut, sans couper le premier. Un troisième entend « occupé »
+    if (ref.current.phase === 'live' && !other.current) { setSecond({ id, video: c.video, group: c.group, people: first }); void api.setStatus(id, 'ringing'); return; }
+    if (!['idle', 'ended'].includes(ref.current.phase)) { seen.current.add(id); return void api.setStatus(id, 'busy'); }
     update({ phase: 'incoming', id, video: c.video, group: c.group, people: first, mic: false, cam: false });
     void api.setStatus(id, 'ringing');
     pre.current = { id, access: api.joinCall(id).catch(() => null) }; // prêt avant qu'on décroche
     // App en arrière-plan : son écran d'appel ne se voit pas, le téléphone sonne par une notification
     const { notif } = usePrefs.getState(); if (AppState.currentState !== 'active' && !pushOn() && notif.calls && !notif.dnd) void Notifications.scheduleNotificationAsync({ identifier: id, content: { title: first[0]?.name ?? 'Vynex', body: c.video ? 'Appel vidéo entrant' : 'Appel audio entrant', categoryIdentifier: 'appel', sound: 'sonnerie.wav', data: { kind: 'appel', callId: id } }, trigger: { channelId: 'appel-audio' } as never }).catch(() => {});
-  }, [me, update]);
+  }, [me, update, setSecond]);
 
   /** Le même appel arrive par plusieurs chemins : une seule lecture. */
   const incoming = useCallback((id: string) => {
@@ -130,10 +136,9 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     return true;
   }, [me, update, patch, finish]);
 
-  const accept = useCallback(async () => {
-    const c = ref.current;
-    if (c.phase !== 'incoming' || !c.id) return;
-    patch({ phase: 'connecting' });
+  /** Entre dans un appel déjà affiché « Connexion… ». */
+  const enter = useCallback(async (c: Call) => {
+    if (!c.id) return;
     const perms = await askPermissions(c.video);
     if (ref.current.id !== c.id || ref.current.phase !== 'connecting') return;
     try {
@@ -145,6 +150,40 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
       if (ref.current.id === c.id) finish((e as Error).message);
     }
   }, [finish, patch]);
+  const accept = useCallback(async () => {
+    const c = ref.current;
+    if (c.phase !== 'incoming' || !c.id) return;
+    patch({ phase: 'connecting' });
+    await enter(c);
+  }, [enter, patch]);
+
+  /* Second appel : raccrocher et répondre, ou refuser. Il disparaît seul si l'autre raccroche ou après le délai */
+  const dropSecond = useCallback((status: api.Status = 'declined') => { const s = other.current; if (!s) return; seen.current.add(s.id); setSecond(null); alertes?.endCall(s.id); void api.setStatus(s.id, status); }, [setSecond]);
+  const takeSecond = useCallback(async () => {
+    const s = other.current, c = ref.current; if (!s) return;
+    if (c.id) { seen.current.add(c.id); void api.setStatus(c.id, 'left'); }
+    setSecond(null); setMinimized(false);
+    // L'ancienne salle doit rendre le micro et la caméra avant que la nouvelle les prenne
+    update({ ...IDLE, phase: 'connecting', video: s.video, group: s.group, people: s.people }); await new Promise((r) => setTimeout(r, 450));
+    const next: Call = { phase: 'connecting', id: s.id, video: s.video, group: s.group, people: s.people, mic: false, cam: false }; if (ref.current.phase !== 'connecting') return void api.setStatus(s.id, 'declined');
+    update(next); await enter(next);
+  }, [enter, setSecond, update]);
+  useEffect(() => {
+    if (!second) return; const { id } = second;
+    if (usePrefs.getState().notif.calls && !usePrefs.getState().notif.dnd) Vibration.vibrate([0, 220, 160, 220]);
+    const t = setTimeout(() => dropSecond('missed'), RING_MS), ch = supabase.channel(`second-${id}`).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'calls', filter: `id=eq.${id}` }, (p) => { if (p.new.ended_at && other.current?.id === id) { seen.current.add(id); setSecond(null); } }).subscribe();
+    return () => { clearTimeout(t); void supabase.removeChannel(ch); };
+  }, [second?.id, dropSecond, setSecond]);
+  // Le premier appel se termine pendant que le second sonne : il prend toute la place
+  useEffect(() => { const s = other.current; if (!s || !['idle', 'ended'].includes(call.phase)) return; setSecond(null); update({ phase: 'incoming', id: s.id, video: s.video, group: s.group, people: s.people, mic: false, cam: false }); }, [call.phase, setSecond, update]);
+
+  /* Appel gardé en vie hors de l'écran. Redemandé au retour de l'app, car Android ne l'accepte que visible */
+  const on = ['outgoing', 'connecting', 'live'].includes(call.phase), title = call.people.map((p) => p.name).join(', ') || 'Vynex';
+  useEffect(() => {
+    if (!on) { alertes?.ongoingEnd?.(); return; }
+    if (!call.mic) return; const go = () => alertes?.ongoing?.(title, call.cam, call.startedAt ?? 0); go();
+    const s = AppState.addEventListener('change', (x) => { if (x === 'active') go(); }); return () => s.remove();
+  }, [on, call.mic, call.cam, call.startedAt, title]);
 
   const decline = useCallback(() => {
     const { id } = ref.current;
@@ -222,11 +261,12 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
       if (o.type === 'appel' && o.call && !seen.current.has(o.call)) {
         if (alertes?.locked()) { above.current = true; alertes.overLock(true); }
         if (ref.current.id !== o.call && !fromAlert(o.call)) await incoming(o.call); if (ref.current.id !== o.call) { above.current = false; alertes?.overLock(false); alertes?.endCall(o.call); return; } if (o.accept) void accept();
-      } else if (o.type === 'appeler' && o.user) { if (o.conv) alertes?.clear(o.conv); const p = (await fetchProfiles([o.user]).catch(() => null))?.get(o.user); if (p?.username) void start([p], !!o.video); else Alert.alert('Appel impossible', 'Vérifiez votre connexion puis réessayez.'); }
+      } else if (o.type === 'retour') setMinimized(false);
+      else if (o.type === 'appeler' && o.user) { if (o.conv) alertes?.clear(o.conv); const p = (await fetchProfiles([o.user]).catch(() => null))?.get(o.user); if (p?.username) void start([p], !!o.video); else Alert.alert('Appel impossible', 'Vérifiez votre connexion puis réessayez.'); }
     })());
-    const live = onLive((l) => { if (l.type === 'appel' && l.call) void incoming(l.call); });
+    const live = onLive((l) => { if (l.type === 'appel' && l.call) void incoming(l.call); else if (l.type === 'raccrocher') hangUp(); });
     return () => { off(); live(); };
-  }, [incoming, fromAlert, accept, start]);
+  }, [incoming, fromAlert, accept, start, hangUp]);
 
   /* Boutons de la notification */
   useEffect(() => {
@@ -243,14 +283,14 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   }, [incoming, accept, finish]);
 
   const value = useMemo<Ctx>(() => ({
-    me, call, minimized, setMinimized, start: (p, v) => void start(p, v), accept: () => void accept(), decline, hangUp,
+    second, takeSecond: () => void takeSecond(), dropSecond: () => dropSecond(), me, call, minimized, setMinimized, start: (p, v) => void start(p, v), accept: () => void accept(), decline, hangUp,
     replyByMessage: () => { const p = ref.current.people[0]; decline(); if (p) onOpenChat(p, 'Je ne peux pas répondre, je te rappelle.'); },
     connected: () => { if (['outgoing', 'connecting'].includes(ref.current.phase)) patch({ phase: 'live', startedAt: Date.now() }); },
     dismiss: () => update(IDLE),
     again: () => { const c = ref.current; void start(c.people, c.video); },
     openChat: () => { const p = ref.current.people[0]; if (ref.current.phase === 'ended') update(IDLE); else setMinimized(true); if (p) onOpenChat(p); },
     add: async (p) => { const { id, people } = ref.current; if (!id) return; const { added } = await api.invite(id, p.map((x) => x.id)); if (!added.length) throw new Error("Cette personne n'accepte pas vos appels."); patch({ group: true, people: [...people, ...p.filter((x) => added.includes(x.id))] }); },
-  }), [me, call, minimized, start, accept, decline, hangUp, onOpenChat, patch, update]);
+  }), [me, call, second, takeSecond, dropSecond, minimized, start, accept, decline, hangUp, onOpenChat, patch, update]);
 
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }

@@ -2,11 +2,12 @@ import * as Notifications from 'expo-notifications';
 import { useEffect, useRef } from 'react';
 import { AppState, Linking, Vibration } from 'react-native';
 import { join } from '../features/communities/Communities';
+import { chanOf, type Chan } from '../features/channels/data';
 import { opened } from '../features/messages/Chat';
 import { isMuted, preview, type Conv, type Msg, type Row } from '../features/messages/data';
 import { arrive, change, gone, reaction, receipt, rowOf, vote } from '../features/messages/direct';
 import { flush } from '../features/messages/outbox';
-import { ding } from '../features/messages/parts';
+import { ding } from './sons';
 import { alertes, onLive, onOpened } from './alertes';
 import { client, known, refreshOld, usePerson, usePulse } from './db';
 import { nav } from './nav';
@@ -41,9 +42,10 @@ export function Live({ me }: { me: string }) {
     const ch = supabase.channel(`vynex-${me}`), strangers = new Set<string>(); // salons de communauté : jamais dans la liste d'accueil
     on<Msg>('messages', (kind, m, old) => {
       if (kind === 'DELETE') { if (old.id) { const last = client.getQueryData<Row[]>(['inbox'])?.some((r) => r.last_id === old.id); gone(old.id); if (last) soon('inbox', ['inbox']); } return; }
-      if (kind === 'UPDATE') { change(m); return check(['msgs', m.conversation_id]); }
+      const canal = chanOf(m.conversation_id); if (kind === 'UPDATE') { change(m); return canal ? undefined : check(['msgs', m.conversation_id]); }
       const front = opened.id === m.conversation_id && AppState.currentState === 'active'; arrive(m, me, front);
-      if (!rowOf(m.conversation_id) && !strangers.has(m.conversation_id)) { strangers.add(m.conversation_id); soon('inbox', ['inbox']); }
+      if (canal) { check(['msgs', m.conversation_id]); check(['channels']); if (m.sender_id !== me) void published(canal, m, front); return; }
+      if (!rowOf(m.conversation_id) && !strangers.has(m.conversation_id)) { strangers.add(m.conversation_id); soon('inbox', ['inbox']); soon('channels', ['channels']); }
       check(['msgs', m.conversation_id]); check(['inbox']); if (m.sender_id && m.sender_id !== me) void arrived(m, front);
     });
     on<Parameters<typeof receipt>[0]>('message_receipts', (kind, x) => { if (kind !== 'DELETE') receipt(x, me); });
@@ -52,7 +54,7 @@ export function Live({ me }: { me: string }) {
     on<Conv>('conversations', (kind, n) => { if (kind === 'UPDATE' && sameConv(n)) return; for (const k of ['inbox', 'conv']) soon(k, [k]); });
     t('conversation_members', ['inbox', 'conv']); t('friend_requests', ['requests']); t('friendships', ['friends', 'requests', 'search', 'people']); t('notifications', ['notices']); t('story_views', ['stories']); t('story_reactions', ['stories']);
     ch.on('postgres_changes', { event: '*', schema: 'public', table: 'stories' }, (p) => { soon('stories', ['stories']); const s = p.new as { user_id?: string }; if (p.eventType === 'INSERT' && s.user_id && s.user_id !== me && usePrefs.getState().notif.stories) void fetchProfiles([s.user_id]).then((x) => alertUser(x.get(s.user_id!)?.name ?? 'Vynex', 'a publié une story', { story: s.user_id! }, true)); });
-    ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { beat(me); for (const k of ['inbox', 'msgs']) soon(k, [k]); void calm().then(() => refreshOld(['requests', 'stories', 'notices'])); void flush(); } });
+    ch.subscribe((s) => { joined = s === 'SUBSCRIBED'; if (joined) { beat(me); for (const k of ['inbox', 'channels', 'msgs']) soon(k, [k]); void calm().then(() => refreshOld(['requests', 'stories', 'notices'])); void flush(); } });
     return () => { void supabase.removeChannel(ch); wait.current.forEach(clearTimeout); wait.current.clear(); };
   }, [me]);
 
@@ -61,9 +63,9 @@ export function Live({ me }: { me: string }) {
 
   /* Alertes : ce qui est arrivé app fermée est déjà sur le téléphone, on le montre avant même d'être reconnecté */
   useEffect(() => {
-    const take = () => { for (const m of JSON.parse(alertes?.recents() ?? '[]') as Msg[]) { arrive(m, me, opened.id === m.conversation_id); if (!rowOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['inbox'] }); } };
+    const take = () => { for (const m of JSON.parse(alertes?.recents() ?? '[]') as Msg[]) { arrive(m, me, opened.id === m.conversation_id); if (chanOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['channels'] }); else if (!rowOf(m.conversation_id)) void client.invalidateQueries({ queryKey: ['inbox'] }); } };
     take(); const off = onLive((l) => { if (l.type === 'message') take(); }), s = AppState.addEventListener('change', (x) => { if (x === 'active') { take(); void refreshOld(['inbox', 'msgs'], 0); if (!supabase.realtime.isConnected()) supabase.realtime.connect(); } });
-    const open = onOpened('ouvrir', (o) => { if (o.type === 'discussion' && o.conv) go(() => nav.navigate('Chat', { id: o.conv! })); else if (o.person) go(() => nav.navigate('Person', { id: o.person! })); });
+    const open = onOpened('ouvrir', (o) => { if (o.type === 'discussion' && o.conv) go(() => nav.navigate('Chat', { id: o.conv! })); else if (o.page) go(() => nav.navigate('Settings', { page: o.page! })); else if (o.person) go(() => nav.navigate('Person', { id: o.person! })); });
     return () => { off(); s.remove(); open(); };
   }, [me]);
 
@@ -77,7 +79,7 @@ export function Live({ me }: { me: string }) {
       n++; const keys = [...(level() && n % 2 ? [] : ['people', 'friends']), ...(!joined && n % 2 === 0 ? ['inbox', 'msgs', ...(level() ? [] : ['requests'])] : [])];
       for (const k of keys) void client.invalidateQueries({ queryKey: [k] }, { cancelRefetch: false });
     };
-    beat(me); const i = setInterval(tick, 30_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(me); void refreshOld(['people', 'friends', 'inbox', 'stories', 'notices'], 3000); } });
+    beat(me); const i = setInterval(tick, 30_000), s = AppState.addEventListener('change', (x) => { if (x === 'active') { beat(me); void refreshOld(['people', 'friends', 'inbox', 'channels', 'stories', 'notices'], 3000); } });
     return () => { clearInterval(i); s.remove(); };
   }, [me]);
 
@@ -95,7 +97,7 @@ export function Live({ me }: { me: string }) {
 
   /* Liens vynex:// et notifications touchées */
   useEffect(() => {
-    const url = (u?: string | null) => { const m = /vynex:\/\/(u|c)\/([a-z0-9_.]{3,64})/i.exec(u ?? ''); if (!m) return; if (m[1] === 'c') void join(m[2], (id) => nav.navigate('Community', { id })); else void searchProfiles(m[2]).then((l) => { const x = l.find((p) => p.username === m[2].toLowerCase()); if (x) nav.navigate('Person', { id: x.id }); }).catch(() => {}); };
+    const url = (u?: string | null) => { const m = /vynex:\/\/(u|c)\/([a-z0-9_.]{3,64})/i.exec(u ?? ''); if (!m) return; if (m[1] === 'c') void join(m[2]); else void searchProfiles(m[2]).then((l) => { const x = l.find((p) => p.username === m[2].toLowerCase()); if (x) nav.navigate('Person', { id: x.id }); }).catch(() => {}); };
     void Linking.getInitialURL().then(url); const a = Linking.addEventListener('url', (e) => url(e.url));
     const b = Notifications.addNotificationResponseReceivedListener((r) => { const d = r.notification.request.content.data as { conv?: string; story?: string; person?: string }; if (d?.conv) nav.navigate('Chat', { id: d.conv }); else if (d?.person) nav.navigate('Person', { id: d.person }); else if (d?.story) nav.navigate('StoryView', { user: d.story }); });
     return () => { a.remove(); b.remove(); };
@@ -109,6 +111,8 @@ async function alertUser(title: string, body: string, data: Record<string, strin
   if (front) { ding(); if (n.vibrate && !n.silent) Vibration.vibrate(70); }
   await Notifications.scheduleNotificationAsync({ identifier: id, content: { title, body: n.preview ? body : 'Nouveau contenu', data: { ...data, kind: 'message' } }, trigger: { channelId: msgChannel() } as never }).catch(() => {});
 }
+/** Publication d'un canal suivi, sauf si ses alertes sont coupées. */
+async function published(x: Chan, m: Msg, front: boolean) { const { notif: n } = usePrefs.getState(); if (!front && !isMuted(x) && n.channels) await alertUser(x.name, preview(m.kind, m.body), { conv: m.conversation_id }, false, m.id); }
 const telling = new Map<string, ReturnType<typeof setTimeout>>();
 /** « Distribué » : une seule demande pour plusieurs messages arrivés ensemble. */
 const delivered = (c: string) => { if (!telling.has(c)) telling.set(c, setTimeout(() => { telling.delete(c); void supabase.rpc('mark_delivered', { c }).then(() => {}); }, level() ? 1500 : 400)); };

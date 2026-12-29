@@ -99,7 +99,11 @@ class VynexAlertesModule : Module() {
       }
     }
 
+    OnUserLeavesActivity { Pip.leave(appContext.currentActivity) }
+
     OnDestroy {
+      Pip.wanted = false
+      try { CallService.stop(context) } catch (e: Exception) { /* app déjà fermée */ }
       Alerts.visible = false
       Alerts.listener = null
       Reseau.listener = null
@@ -110,6 +114,14 @@ class VynexAlertesModule : Module() {
     // Adresse et clé publiques du projet, sons choisis
     Function("configure") { url: String, key: String, msgTone: String, callTone: String ->
       Alerts.prefs(context).edit().putString("url", url).putString("key", key).putString("msgTone", msgTone).putString("callTone", callTone).apply()
+      Alerts.channels(context)
+    }
+
+    // Langue de l'app : lue au démarrage, avant le premier écran. Les alertes et leurs réglages la suivent
+    Function("lang") { Alerts.prefs(context).getString("lang", "fr") }
+
+    Function("setLang") { l: String ->
+      Alerts.prefs(context).edit().putString("lang", l).commit()
       Alerts.channels(context)
     }
 
@@ -144,6 +156,13 @@ class VynexAlertesModule : Module() {
     Function("forget") { Alerts.forget(context) }
 
     Function("overLock") { on: Boolean -> over(on) }
+
+    // Appel en cours : gardé en vie quand l'app quitte l'écran. « since » : heure de la réponse, ou 0 pendant la sonnerie
+    Function("ongoing") { name: String, video: Boolean, since: Double -> CallService.start(context, name, video, since.toLong()) }
+
+    Function("ongoingEnd") { CallService.stop(context) }
+
+    Function("pip") { on: Boolean -> Pip.set(appContext.currentActivity, on) }
 
     Function("locked") { (context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager)?.isKeyguardLocked ?: false }
 

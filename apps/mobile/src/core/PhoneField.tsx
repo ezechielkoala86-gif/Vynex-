@@ -26,9 +26,11 @@ export function PhoneField({ label, value, on, error, onSubmit, auto }: { label:
     </View>
   );
 }
+// La liste est rangée en français : en anglais, on la range de nouveau
+const ALL = globalThis.__en ? [...COUNTRIES].sort((a, b) => a[1].localeCompare(b[1])) : COUNTRIES;
 function Countries({ picked, on, close }: { picked: string; on: (iso: string) => void; close: () => void }) {
   const c = useTheme(), [q, setQ] = useState('');
-  const list = useMemo(() => { const x = flat(q.trim()), d = x.replace(/^(\+|00)/, ''), all = [...COUNTRIES.filter((y) => y[0] === picked), ...COUNTRIES.filter((y) => y[0] !== picked)]; return !x ? all : /^\d+$/.test(d) ? all.filter((y) => y[2].startsWith(d)).sort((a, b) => a[2].length - b[2].length) : all.filter((y) => flat(y[1]).includes(x) || y[0].toLowerCase() === x); }, [q, picked]);
+  const list = useMemo(() => { const x = flat(q.trim()), d = x.replace(/^(\+|00)/, ''), all = [...ALL.filter((y) => y[0] === picked), ...ALL.filter((y) => y[0] !== picked)]; return !x ? all : /^\d+$/.test(d) ? all.filter((y) => y[2].startsWith(d)).sort((a, b) => a[2].length - b[2].length) : all.filter((y) => flat(y[1]).includes(x) || y[0].toLowerCase() === x); }, [q, picked]);
   return (
     <Modal visible animationType="slide" onRequestClose={close}><SafeAreaProvider><SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingLeft: DIM.side, paddingRight: 8, minHeight: 58 }}><Txt bold style={{ flex: 1, fontSize: 19 }}>Choisir un pays</Txt><Ico icon={X} label="Fermer la liste des pays" on={close} /></View>

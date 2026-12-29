@@ -6,7 +6,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
 import { StatusBar } from 'expo-status-bar';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { AppState, Platform, View } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { client } from './src/core/db';
@@ -20,8 +20,8 @@ import { Safe } from './src/core/Safe';
 import { noteStart, sendJournal } from './src/core/journal';
 import { watchNet } from './src/core/reseau';
 import { offerContacts } from './src/features/people/offer';
-import { Button, Logo, Page, Title, Txt } from './src/core/ui';
-import { AuthNavigator, MfaCode, NewPassword } from './src/features/auth/AuthScreens';
+import { Button, Page, Title, Txt } from './src/core/ui';
+import { AuthNavigator, MfaCode, Splash } from './src/features/auth/AuthScreens';
 import { forCall, useAuth } from './src/features/auth/store';
 import { CallOverlay } from './src/features/calls/CallOverlay';
 import { CallProvider, useCalls } from './src/features/calls/CallProvider';
@@ -37,14 +37,15 @@ import { Forward, NewChat } from './src/features/messages/NewChat';
 import { BroadcastList, Lists } from './src/features/messages/Lists';
 import { useLiveShare } from './src/features/messages/live';
 import { Notices } from './src/features/messages/Notices';
-import { Requests } from './src/features/people/Contacts';
+import { Contacts, Requests } from './src/features/people/Contacts';
+import { Channel, ChannelNew } from './src/features/channels/Channel';
 import { Person } from './src/features/people/Person';
 import { Qr } from './src/features/people/Qr';
-import { EditProfile } from './src/features/profile/MyProfile';
+import { EditProfile, MyProfile } from './src/features/profile/MyProfile';
 import { LockScreen } from './src/features/settings/lock';
 import { Plans } from './src/features/settings/Plans';
 import { Settings } from './src/features/settings/Settings';
-import { Calls } from './src/features/calls/History';
+import { Support } from './src/features/settings/Support';
 import { Salon } from './src/features/communities/Salon';
 import { Search } from './src/features/home/Search';
 import { AiVoice } from './src/features/ai/Voice';
@@ -71,18 +72,17 @@ function Gate() {
   useEffect(() => { if (!id) client.clear(); }, [id]); // aucune donnée d'un compte ne reste pour le suivant
   if (status === 'loading') return <Wait />;
   if (status === 'signedOut') return <><NavigationContainer theme={{ ...DefaultTheme, colors: { ...DefaultTheme.colors, background: c.bg } }}><AuthNavigator /></NavigationContainer><Dialogs /></>;
-  if (status === 'recovering') return <NewPassword />;
-  if (status === 'mfa') return <MfaCode />;
-  if (status === 'onboarding') return <ProfileSetup key={id} />;
+  if (status === 'mfa') return <><MfaCode /><Dialogs /></>;
+  if (status === 'onboarding') return <><ProfileSetup key={id} /><Dialogs /></>;
   if (status === 'suspended') return <Page center><Title>Compte suspendu</Title><Txt dim>Votre compte est suspendu pour le moment après un signalement.</Txt><Button label="Vérifier à nouveau" onPress={() => void refresh()} /><Button label="Se déconnecter" kind="link" onPress={() => void signOut()} /></Page>;
   if (status === 'offline' || !id) return <Page center><Title>Connexion impossible</Title><Txt dim>Vous restez connecté à votre compte. Vérifiez votre réseau puis réessayez.</Txt><Button label="Réessayer" onPress={() => void refresh()} /></Page>;
   return <Main key={id} me={id} />;
 }
 /** Démarrage : si le réseau tarde, on le dit au lieu de laisser le logo seul. */
 function Wait() {
-  const c = useTheme(), [slow, setSlow] = useState(false);
+  const [slow, setSlow] = useState(false);
   useEffect(() => { const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, []);
-  return <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, padding: 28, backgroundColor: c.bg }}><Logo size={96} />{slow && <Txt dim style={{ textAlign: 'center' }}>Connexion lente. Vynex continue d'essayer…</Txt>}</View>;
+  return <Splash slow={slow} />;
 }
 /** Ouverte pour décrocher : les pages attendent que l'appel soit lancé, tout le téléphone travaille pour lui. */
 function Pages({ children }: { children: ReactNode }) {
@@ -104,8 +104,8 @@ function Main({ me }: { me: string }) {
       <Pages><NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
         <Stack.Navigator screenOptions={{ headerShown: false, animation: !motion ? 'none' : Platform.OS === 'android' ? 'fade' : 'default', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Lists" component={Lists} /><Stack.Screen name="BroadcastList" component={BroadcastList} getId={({ params }) => params.id} />
-          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Calls" component={Calls} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'none' }} />
-          <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
+          <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Contacts" component={Contacts} /><Stack.Screen name="Me" component={MyProfile} /><Stack.Screen name="Channel" component={Channel} getId={({ params }) => params.id} /><Stack.Screen name="ChannelNew" component={ChannelNew} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'none' }} />
+          <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="Support" component={Support} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer>
       <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Dialogs /><LockScreen /><CallOverlay />

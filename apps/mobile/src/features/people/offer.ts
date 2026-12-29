@@ -9,6 +9,6 @@ export async function offerContacts(me: string) {
     const key = `vynex.contacts.${me}`, p = await Contacts.getPermissionsAsync();
     if (p.granted || !p.canAskAgain || (await AsyncStorage.getItem(key))) return;
     await AsyncStorage.setItem(key, '1');
-    confirm('Retrouver vos contacts ?', 'Vynex compare les numéros de votre répertoire avec les comptes inscrits, puis les affiche dans Amis. Les numéros ne sont pas enregistrés.', 'Autoriser', async () => { if (await allowContacts()) toast('Vos contacts inscrits sont dans Amis'); }, false);
-  } catch { /* la proposition reste dans la page Amis */ }
+    confirm('Retrouver vos contacts ?', 'Vynex compare les numéros de votre répertoire avec les comptes inscrits, puis les affiche dans Contacts. Les numéros ne sont pas enregistrés.', 'Autoriser', async () => { if (await allowContacts()) toast('Vos contacts inscrits sont dans la page Contacts'); }, false);
+  } catch { /* la proposition reste dans la page Contacts */ }
 }

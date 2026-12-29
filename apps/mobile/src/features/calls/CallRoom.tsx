@@ -17,6 +17,7 @@ import { useCalls } from './CallProvider';
 import { CallOptions, type Quality } from './CallOptions';
 import { useEffectOn, useEnhance } from './image';
 import { ImageBar } from './ImageBar';
+import { alertes } from '../../core/alertes';
 import { usePrefs } from '../../core/theme';
 import { Avatar, Backdrop, C, clock, Glass, names, Pulse, Round, T } from './ui';
 
@@ -141,6 +142,10 @@ function Stage({ onConnected }: { onConnected: () => void }) {
   // Vidéo : les commandes s'effacent seules, un toucher les ramène
   useEffect(() => { if (!live || !cams || !bars || menu || fx) return; const t = setTimeout(() => setBars(false), 5000); return () => clearTimeout(t); }, [live, cams, bars, menu, fx, isMicrophoneEnabled, loud, front]);
 
+  // Quitter l'app pendant un appel vidéo : Android garde l'image dans une petite fenêtre, où seule la vidéo est montrée
+  const tiny = Platform.OS !== 'ios' && width < 260 && height < 470;
+  useEffect(() => { alertes?.pip?.(live && cams && !minimized); return () => alertes?.pip?.(false); }, [live, cams, minimized]);
+
   // Toujours après les effets : sinon réduire l'appel ferait planter l'écran
   if (minimized)
     return (
@@ -171,31 +176,32 @@ function Stage({ onConnected }: { onConnected: () => void }) {
         )}
       </Pressable>
 
-      {show && cams && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'transparent']} style={s.shadeTop} />}
-      {show && (
+      {!tiny && show && cams && <LinearGradient pointerEvents="none" colors={['rgba(0,0,0,0.6)', 'transparent']} style={s.shadeTop} />}
+      {!tiny && show && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={[s.head, { paddingTop: ins.top + 12 }]}>
           <Round icon={ChevronDown} label="Réduire l'appel" onPress={() => setMinimized(true)} size={46} />
           <View style={{ flex: 1, alignItems: 'center' }}>
             {live && cams && <T w={600} style={{ fontSize: 17 }} numberOfLines={1}>{names(call.people)}</T>}
             {!live && flipped && <><T w={600} style={{ fontSize: 17 }} numberOfLines={1}>{names(call.people)}</T><T style={{ color: C.dim, fontSize: 14, marginTop: 3 }}>{call.ringing ? 'Sonnerie…' : 'Appel en cours…'}</T></>}
+            {live && !cams && <View style={{ marginTop: 50 }}><Bars p={remotes[0]} local={localParticipant} text /></View>}
             {live && cams && <View style={s.status}><Bars p={remotes[0]} local={localParticipant} /><Timer /><Definition t={others[0]} /></View>}
           </View>
           <Round icon={Ellipsis} label="Options de l'appel" onPress={() => setMenu(true)} size={46} />
         </Animated.View>
       )}
 
-      {(isCameraEnabled || (live && cams)) && (
+      {!tiny && (isCameraEnabled || (live && cams)) && (
         <Floating onTap={() => setSwap((v) => !v)}>
           <Tile t={flipped ? others[0] : mine} fallback={flipped ? call.people[0] : { id: room.localParticipant.identity, name: 'Moi' }} mirror={!flipped && front} size={52} top />
           {!isMicrophoneEnabled && <View style={s.muted}><MicOff size={14} color="#fff" /></View>}
         </Floating>
       )}
 
-      {(state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting || (live && !remotes.length)) && (
+      {!tiny && (state === ConnectionState.Reconnecting || state === ConnectionState.SignalReconnecting || (live && !remotes.length)) && (
         <Glass style={s.note}><ActivityIndicator color="#fff" size="small" /><T style={{ fontSize: 14 }}>{live && !remotes.length && state === ConnectionState.Connected ? 'En attente des autres…' : 'Reconnexion…'}</T></Glass>
       )}
 
-      {show && (
+      {!tiny && show && (
         <Animated.View entering={FadeIn} exiting={FadeOut} style={[s.foot, { bottom: ins.bottom + 24 }]} pointerEvents="box-none">
           <ImageBar effect={effect} setEffect={setEffect} open={fx} setOpen={(o) => { setFx(o); setSwap(o); }} mine={isCameraEnabled} theirs={live && others.some(seen)} ai={ai} />
           <View style={s.bar}>
@@ -232,11 +238,12 @@ function useQuality(p?: Participant) {
 }
 const LEVEL: Record<string, number> = { excellent: 4, good: 3, poor: 1, lost: 0 };
 /** Réseau : la moins bonne des deux connexions, mesurée par LiveKit. */
-function Bars({ p, local }: { p?: Participant; local: Participant }) {
+function Bars({ p, local, text }: { p?: Participant; local: Participant; text?: boolean }) {
   const a = LEVEL[useQuality(p)], b = LEVEL[useQuality(local)];
   if (a === undefined && b === undefined) return null;
   const n = Math.min(a ?? 4, b ?? 4), col = n >= 3 ? '#66e2a0' : '#ff6b6b';
-  return <View accessibilityLabel={`Réseau ${n} sur 4`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ width: 3, height: 3 + i * 3, borderRadius: 1, backgroundColor: i <= Math.max(1, n) ? col : 'rgba(255,255,255,0.3)' }} />)}</View>;
+  const bars = <View accessibilityLabel={`Réseau ${n} sur 4`} style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 2 }}>{[1, 2, 3, 4].map((i) => <View key={i} style={{ width: 3, height: 3 + i * 3, borderRadius: 1, backgroundColor: i <= Math.max(1, n) ? col : 'rgba(255,255,255,0.3)' }} />)}</View>;
+  return text ? <View style={s.status}>{bars}<T style={{ color: C.dim, fontSize: 13 }}>{n >= 3 ? 'Bonne connexion' : n ? 'Connexion faible' : 'Connexion perdue'}</T></View> : bars;
 }
 
 /** Définition réellement reçue, lue dans les statistiques WebRTC. */
@@ -276,12 +283,12 @@ function LiveTile({ t, fallback, mirror, rounded, label, size, top, pip }: { t: 
   const who = call.people.find((p) => p.id === id) ?? fallback ?? { id, name: t.participant.name || 'Invité' };
   const on = isTrackReference(t) && !t.publication.isMuted && !!t.publication.track, quiet = !t.participant.isMicrophoneEnabled;
   return (
-    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#191A21' }]}>
+    <View style={[StyleSheet.absoluteFill, rounded && { margin: 4, borderRadius: 20, overflow: 'hidden' }, { backgroundColor: '#101A35' }]}>
       {on ? <VideoTrack trackRef={t as TrackReference} style={StyleSheet.absoluteFill as object} objectFit={t.source === Track.Source.ScreenShare ? 'contain' : 'cover'} mirror={!!mirror} zOrder={top ? 1 : 0}
         iosPIP={pip ? { enabled: true, startAutomatically: true, preferredSize: { width: 9, height: 16 } } : undefined} /> : <Face p={who} size={size} />}
       {label && <View style={s.label}><T style={{ fontSize: 14 }} numberOfLines={1}>{(who.name || 'Invité') + (t.source === Track.Source.ScreenShare ? ', écran' : '')}</T></View>}
       {quiet && !t.participant.isLocal && <View style={[s.muted, !label && { bottom: '26%', right: '46%' }]}><MicOff size={14} color="#fff" /></View>}
-      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#C084FC' }]} />}
+      {rounded && speaking && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { borderRadius: 20, borderWidth: 3, borderColor: '#4A90FF' }]} />}
     </View>
   );
 }
@@ -318,9 +325,9 @@ const s = StyleSheet.create({
   foot: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 14 },
   note: { position: 'absolute', alignSelf: 'center', bottom: 160, flexDirection: 'row', gap: 10, alignItems: 'center', borderRadius: 22, paddingHorizontal: 18, paddingVertical: 10 },
-  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#191A21' },
+  still: { alignItems: 'center', justifyContent: 'center', backgroundColor: '#101A35' },
   label: { position: 'absolute', left: 10, bottom: 10, maxWidth: '72%', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 12, paddingHorizontal: 10, paddingVertical: 4 },
   muted: { position: 'absolute', right: 8, bottom: 8, backgroundColor: '#e33c4c', borderRadius: 20, padding: 6 },
   miniTime: { position: 'absolute', top: 8, alignSelf: 'center', backgroundColor: 'rgba(0,0,0,0.5)', borderRadius: 10, paddingHorizontal: 8 },
-  float: { position: 'absolute', left: 0, top: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', backgroundColor: '#191A21' },
+  float: { position: 'absolute', left: 0, top: 0, borderRadius: 14, borderWidth: 1, borderColor: 'rgba(255,255,255,0.3)', overflow: 'hidden', backgroundColor: '#101A35' },
 });

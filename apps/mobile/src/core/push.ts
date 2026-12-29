@@ -14,7 +14,7 @@ Notifications.setNotificationHandler({
 });
 
 /** Un canal Android garde son réglage pour toujours : un canal par façon de prévenir. */
-export const msgChannel = () => { const { notif: n } = usePrefs.getState(); return n.silent || (!n.sound && !n.vibrate) ? 'msg-muet' : n.sound ? (usePrefs.getState().msgTone === 'tel' ? 'msg-tel' : 'msg-vynex') : 'msg-vibre'; };
+export const msgChannel = () => { const { notif: n } = usePrefs.getState(); return n.silent || (!n.sound && !n.vibrate) ? 'msg-muet' : n.sound ? `msg-${usePrefs.getState().msgTone}` : 'msg-vibre'; };
 let current = '';
 /** Vrai si ce téléphone peut être prévenu app fermée. Le serveur s'en charge alors, inutile de sonner deux fois. */
 export const pushOn = () => !!current && client.getQueryData<{ notifs?: boolean }>(['services'])?.notifs === true;

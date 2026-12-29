@@ -4,7 +4,7 @@ import { client } from './db';
 import { forgetPics, noToken } from './pic';
 
 /** Copie locale des discussions récentes : l'app s'ouvre tout de suite, même sans réseau, puis se met à jour. */
-const KEY = 'vynex.cache', KEEP = ['inbox', 'people', 'friends', 'conv', 'msgs', 'stories', 'requests', 'notices', 'suggestions', 'communities', 'calls', 'plans', 'role', 'ai-models', 'ai-chats', 'services', 'privacy', 'community', 'common', 'shared', 'blocked', 'sessions', 'logins', 'usage', 'directs'], CHAT = 'vynex.chat.', CHATS = 30, MAX = 1_200_000;
+const KEY = 'vynex.cache', KEEP = ['inbox', 'people', 'friends', 'conv', 'msgs', 'stories', 'requests', 'notices', 'suggestions', 'communities', 'calls', 'plans', 'role', 'ai-models', 'ai-chats', 'services', 'privacy', 'community', 'common', 'shared', 'blocked', 'sessions', 'logins', 'usage', 'directs', 'channels', 'channel'], CHAT = 'vynex.chat.', CHATS = 30, MAX = 1_200_000;
 type Entry = [key: unknown[], data: unknown];
 const pack = (k: string, v: unknown) => (v instanceof Map ? { __map: [...v] } : k === 'avatar_url' && typeof v === 'string' ? noToken(v) : v);
 const open = (_: string, v: unknown) => (v && typeof v === 'object' && '__map' in v ? new Map((v as { __map: [string, unknown][] }).__map) : v);

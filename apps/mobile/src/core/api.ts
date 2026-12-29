@@ -1,3 +1,4 @@
+import { dit } from './erreurs';
 import { heard, loaded } from './reseau';
 import { token } from './supabase';
 
@@ -15,6 +16,6 @@ export async function api<T>(method: 'GET' | 'POST' | 'DELETE', path: string, bo
     r = await fetch(BASE + path, { method, signal: timeout(ms), headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: sent }); heard();
   } catch { throw new Error('Connexion impossible. Vérifiez votre réseau.'); } finally { if (big) loaded(false); }
   const json = await r.json().catch(() => null);
-  if (!r.ok) throw new Error(typeof json?.message === 'string' ? json.message : 'Erreur du serveur. Réessayez dans un instant.');
+  if (!r.ok) throw new Error(typeof json?.message === 'string' ? dit(json.message) : 'Erreur du serveur. Réessayez dans un instant.');
   return json as T;
 }

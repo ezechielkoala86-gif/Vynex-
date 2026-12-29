@@ -3,12 +3,13 @@ import { client, known, ok, quick, rpc } from '../../core/db';
 import { fetchProfiles, type Profile } from '../../core/profiles';
 import { calm } from '../../core/reseau';
 import { supabase } from '../../core/supabase';
+import { chanOf } from '../channels/data';
 import { catchUp, catchUpInbox, change } from './direct';
 
 export type Kind = 'text' | 'image' | 'video' | 'voice' | 'file' | 'gif' | 'sticker' | 'contact' | 'location' | 'poll' | 'system';
-export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string };
+export type Payload = { call?: string; video?: boolean; path?: string; mime?: string; size?: number; name?: string | null; w?: number | null; h?: number | null; duration?: number | null; wave?: number[]; options?: string[]; user?: string; lat?: number; lng?: number; fwd?: boolean; thumb?: string; once?: boolean; live?: string; st?: string };
 export type Msg = {
-  id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null; thumb?: string | null;
+  id: string; conversation_id: string; sender_id: string | null; kind: Kind; body: string; payload: Payload; reply_to: string | null; created_at: string; edited_at: string | null; deleted_at: string | null; expires_at: string | null; pinned_at: string | null; thumb?: string | null; tally?: Record<string, number> | null;
   message_reactions: { user_id: string; emoji: string }[]; message_receipts: { user_id: string; delivered_at: string; read_at: string | null }[]; poll_votes: { user_id: string; choice: number }[];
 };
 export type Row = {
@@ -17,12 +18,15 @@ export type Row = {
 };
 export type Conv = {
   id: string; type: 'direct' | 'group' | 'channel'; title: string | null; description: string; avatar_path: string | null; only_admins_send: boolean; only_admins_add: boolean; ttl_seconds: number | null; created_by: string | null;
-  members: { user_id: string; role: 'owner' | 'admin' | 'member' }[]; channel: { id: string; community_id: string; kind: string; name: string } | null; cleared_at: string | null;
+  members: { user_id: string; role: 'owner' | 'admin' | 'member' }[]; channel: { id: string; community_id: string; kind: string; name: string; canal?: boolean } | null; cleared_at: string | null;
 };
 const LABEL: Record<Kind, string> = { text: '', image: 'Photo', video: 'Vidéo', voice: 'Message vocal', file: 'Document', gif: 'GIF', sticker: 'Autocollant', contact: 'Contact', location: 'Position', poll: 'Sondage', system: '' };
-export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : kind === 'sticker' ? body ?? '' : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
+/** Appel manqué, écrit par la base dans la discussion. Celui qui appelait lit « sans réponse ». */
+const isMissed = (body: string | null) => /^Appel \S+ manqué$/.test(body ?? '');
+const missed = (body: string | null, mine: boolean) => { const kind = /vidéo/.test(body ?? '') ? 'vidéo' : 'audio'; return mine ? `Appel ${kind} sans réponse` : `Appel ${kind} manqué`; };
+export const preview = (kind: Kind | null, body: string | null, deleted?: boolean) => (deleted ? 'Message supprimé' : !kind ? 'Aucun message' : kind === 'system' && isMissed(body) ? missed(body, false) : kind === 'sticker' ? `${body ?? ''} Autocollant`.trim() : [LABEL[kind], kind === 'text' || kind === 'poll' || !LABEL[kind] || body ? body : ''].filter(Boolean).join(' : '));
 /** Dernière ligne d'une discussion, vue par celui qui a appelé ou par l'autre. */
-export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && r.last_sender === me ? (r.last_body ?? '').replace(/^(Appel \S+) manqué$/, '$1 sans réponse') : preview(r.last_kind, r.last_body, r.last_deleted));
+export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && !r.last_deleted && r.last_sender === me && isMissed(r.last_body) ? missed(r.last_body, true) : preview(r.last_kind, r.last_body, r.last_deleted));
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
 export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => { const since = Date.now(); return rpc<Row[]>('inbox').then((r) => catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) })))); } });
@@ -31,17 +35,18 @@ export const directs = () => client.getQueryData<Record<string, string>>(['direc
 const remember = (person: string, conv: string) => { if (directs()[person] !== conv) client.setQueryData(['directs'], { ...directs(), [person]: conv }); return conv; };
 /** Discussion déjà connue : elle s'ouvre avec ce qu'on sait, puis se complète. */
 const guess = (me: string, id: string, r?: Row): Conv | undefined => {
+  const k = chanOf(id); if (k) return { id, type: 'channel', title: k.name, description: k.description, avatar_path: k.avatar_path, only_admins_send: false, only_admins_add: false, ttl_seconds: null, created_by: null, members: [], channel: { id: '', community_id: k.id, kind: 'announcement', name: k.name, canal: true }, cleared_at: null };
   const other = r ? r.other_id : Object.entries(directs()).find(([, c]) => c === id)?.[0]; if (!r && !other) return undefined;
   return { id, type: other ? 'direct' : 'group', title: r?.title ?? null, description: '', avatar_path: r?.avatar_path ?? null, only_admins_send: false, only_admins_add: false, ttl_seconds: r?.ttl_seconds ?? null, created_by: null, members: [{ user_id: me, role: 'member' }, ...(other ? [{ user_id: other, role: 'member' as const }] : [])], channel: null, cleared_at: r?.cleared_at ?? null };
 };
 export const useConv = (id: string, me: string, row?: Row) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
 const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
-    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name)').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
+    const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
     if (v.error) throw v.error;
     if (!v.data) return null;
     const { conversation_members: members, channels, ...d } = v.data as any, ch = Array.isArray(channels) ? channels[0] : channels;
-    return { ...d, members, channel: ch ?? null, cleared_at: s.data?.cleared_at ?? null };
+    return { ...d, members, channel: ch ? { ...ch, canal: ch.communities?.style === 'canal' } : null, cleared_at: s.data?.cleared_at ?? null };
   },
 });
 const FIELDS = '*, message_reactions(user_id, emoji), message_receipts(user_id, delivered_at, read_at), poll_votes(user_id, choice)', PAGE = 40;

@@ -32,7 +32,8 @@ jobs:
           sed -i "s/versionCode 1$/versionCode ${{ github.run_number }}/" android/app/build.gradle
           cd android && ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g"
       # Signée avec la clé d'essai : installable directement, mais pas publiable sur le Play Store.
-      - run: |
+      - if: github.ref == 'refs/heads/main' # une autre branche sert seulement à vérifier que tout se construit
+        run: |
           cp android/app/build/outputs/apk/release/app-release.apk Vynex.apk
           gh release create "essai-${{ github.run_number }}" Vynex.apk --prerelease --title "Vynex, version d'essai ${{ github.run_number }}" --notes "Ouvre Vynex.apk sur ton téléphone Android pour l'installer."
         env: { GH_TOKEN: "${{ github.token }}" }

@@ -34,7 +34,7 @@ export function useDictation(onEnd?: (heard: boolean) => void) {
   return { on, level, start, finish, cancel: cut };
 }
 const plain = (t: string) => t.replace(/```[\s\S]*?(```|$)/g, ' ').replace(/[*_`#>|]/g, '').replace(/\[([^\]]+)\]\([^)]+\)/g, '$1').replace(/https?:\/\/\S+/g, 'lien').trim();
-/** Lit un texte avec la voix et la vitesse choisies dans Paramètres, Voix. Les phrases se suivent. « bad » : le téléphone n'a pas pu lire. */
+/** Lit un texte avec la voix et la vitesse choisies dans Réglages, Voix. Les phrases se suivent. « bad » : le téléphone n'a pas pu lire. */
 export function say(t: string, done?: () => void, bad?: () => void) {
   const x = plain(t).slice(0, 3900); if (!x) return done?.();
   if (!natural() && !queued) return phone(x, done, bad);
@@ -55,7 +55,8 @@ export function sample(id: string) {
 let gen = 0, queued = 0, line: Promise<unknown> = Promise.resolve(), back: Promise<unknown> = line, loading: Promise<string | null> = Promise.resolve(null);
 function phone(x: string, done?: () => void, bad?: () => void, stopped?: () => void) {
   const { voice, rate } = usePrefs.getState();
-  Speech.speak(x, { language: 'fr-FR', ...(voice && { voice }), rate, onDone: done, onStopped: stopped, onError: () => { bad?.(); done?.(); } });
+  Speech.speak(x, { language: globalThis.__en ? 'en-US' : 'fr-FR', ...(voice && { voice }), rate, onDone: done, onStopped: stopped, onError: () => { bad?.(); done?.(); } });
 }
 export const quiet = () => { gen++; queued = 0; line = back = Promise.resolve(); loading = Promise.resolve(null); stopClip(); void Speech.stop(); };
-export async function frenchVoices() { return (await Promise.race([Speech.getAvailableVoicesAsync(), new Promise<Speech.Voice[]>((r) => setTimeout(() => r([]), 6000))])).filter((v) => /^fr/i.test(v.language)).sort((a, b) => Number(b.quality === 'Enhanced') - Number(a.quality === 'Enhanced') || a.identifier.localeCompare(b.identifier)); }
+/** Voix du téléphone dans la langue de l'app. */
+export async function phoneVoices() { const mine = globalThis.__en ? /^en/i : /^fr/i; return (await Promise.race([Speech.getAvailableVoicesAsync(), new Promise<Speech.Voice[]>((r) => setTimeout(() => r([]), 6000))])).filter((v) => mine.test(v.language)).sort((a, b) => Number(b.quality === 'Enhanced') - Number(a.quality === 'Enhanced') || a.identifier.localeCompare(b.identifier)); }

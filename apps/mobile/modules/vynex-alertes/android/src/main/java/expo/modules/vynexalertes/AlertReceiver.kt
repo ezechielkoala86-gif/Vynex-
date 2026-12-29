@@ -15,6 +15,7 @@ class AlertReceiver : BroadcastReceiver() {
     thread {
       try {
         when (intent.action) {
+          Alerts.ACTION_HANGUP -> Alerts.listener?.invoke("{\"type\":\"raccrocher\"}") ?: CallService.stop(c)
           Alerts.ACTION_REPLY -> if (!text.isNullOrEmpty()) Alerts.reply(c, intent.getStringExtra("conv") ?: "", text)
           Alerts.ACTION_DECLINE -> Alerts.decline(c, intent.getStringExtra("call") ?: "", intent.getStringExtra("cle") ?: "")
         }

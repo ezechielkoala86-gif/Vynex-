@@ -33,8 +33,9 @@
       ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
-        "monochromeImage": "./assets/adaptive.png",
-        "backgroundColor": "#0B0C11"
+        "monochromeImage": "./assets/mono.png",
+        "backgroundImage": "./assets/fond.png",
+        "backgroundColor": "#0B1738"
       },
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS"
@@ -65,11 +66,17 @@
             "./assets/sonnerie.wav",
             "./assets/sonnerie_video.wav",
             "./assets/message.wav",
-            "./assets/tonalite.wav"
+            "./assets/tonalite.wav",
+            "./assets/son_goutte.wav",
+            "./assets/son_cristal.wav",
+            "./assets/son_eclat.wav",
+            "./assets/appel_carillon.wav",
+            "./assets/appel_classique.wav",
+            "./assets/appel_douce.wav"
           ],
           "defaultChannel": "msg-vynex",
           "icon": "./assets/notif.png",
-          "color": "#C084FC"
+          "color": "#1463FF"
         }
       ],
       "expo-secure-store",
@@ -121,11 +128,12 @@
         "expo-splash-screen",
         {
           "image": "./assets/splash.png",
-          "imageWidth": 120,
+          "imageWidth": 132,
           "resizeMode": "contain",
-          "backgroundColor": "#0B0C11"
+          "backgroundColor": "#070D1F"
         }
-      ]
+      ],
+      "./plugins/fenetre"
     ],
     "extra": {
       "eas": {
@@ -133,6 +141,6 @@
       }
     },
     "icon": "./assets/icon.png",
-    "backgroundColor": "#0B0C11"
+    "backgroundColor": "#070D1F"
   }
 }

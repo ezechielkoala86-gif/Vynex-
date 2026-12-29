@@ -47,14 +47,22 @@ internal object Alerts {
   const val REPLY = "reponse"
   const val ACTION_REPLY = "com.vynex.app.REPONDRE"
   const val ACTION_DECLINE = "com.vynex.app.REFUSER"
+  const val ACTION_HANGUP = "com.vynex.app.RACCROCHER"
   const val EXTRA = "vynex"
-  private const val VIOLET = 0xFFC084FC.toInt()
+  private const val BLEU = 0xFF1463FF.toInt()
+
+  /** Sons en plus de ceux de Vynex et du téléphone. Les fichiers s'appellent « son_goutte », « appel_douce »… */
+  private val MSG_TONES = mapOf("goutte" to "Goutte", "cristal" to "Cristal", "eclat" to "Éclat")
+  private val CALL_TONES = mapOf("carillon" to "Carillon", "classique" to "Classique", "douce" to "Douce")
 
   /** App à l'écran : elle montre elle-même le message ou l'appel. */
   @Volatile var visible = false
   @Volatile var listener: ((String) -> Unit)? = null
 
   fun prefs(c: Context): SharedPreferences = c.getSharedPreferences("vynex.alertes", Context.MODE_PRIVATE)
+
+  /** Texte montré à la personne, dans la langue choisie dans Vynex. */
+  private fun t(c: Context, s: String): String = Langue.tr(c, s)
 
   /** Prouve qu'une demande d'ouverture vient bien d'une alerte de Vynex, et pas d'une autre app. */
   @Synchronized
@@ -100,7 +108,7 @@ internal object Alerts {
         if (info?.optBoolean("fini") == true) return
         if (info == null || info.has("refus")) {
           // Réseau trop lent : on prévient d'abord, le contenu suit
-          if (!visible) add(c, conv, JSONObject().put("id", data["tag"]).put("name", data["title"] ?: "Vynex").put("text", data["message"] ?: "Nouveau message").put("cle", key ?: "").put("direct", false).put("reply", false), data["channelId"], false)
+          if (!visible) add(c, conv, JSONObject().put("id", data["tag"]).put("name", data["title"] ?: "Vynex").put("text", t(c, data["message"] ?: "Nouveau message")).put("cle", key ?: "").put("direct", false).put("reply", false), data["channelId"], false)
           info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 13_000) else null
           if (info == null || info.has("refus") || info.optBoolean("fini")) return
           remember(c, info)
@@ -172,16 +180,16 @@ internal object Alerts {
     val body = m.optString("body").take(500)
     val what = when (m.optString("kind")) {
       "image" -> "📷 Photo"
-      "video" -> "🎬 Vidéo"
-      "voice" -> "🎤 Message vocal"
+      "video" -> "🎬 " + t(c, "Vidéo")
+      "voice" -> "🎤 " + t(c, "Message vocal")
       "file" -> "📄 Document"
       "gif" -> "GIF"
-      "location" -> "📍 Position"
+      "location" -> "📍 " + t(c, "Position")
       "contact" -> "👤 Contact"
-      "poll" -> "📊 Sondage"
+      "poll" -> "📊 " + t(c, "Sondage")
       else -> ""
     }
-    val text = if (!info.optBoolean("preview", true)) "Nouveau message" else listOf(what, body).filter { it.isNotBlank() }.joinToString(" : ").ifBlank { "Nouveau message" }
+    val text = if (!info.optBoolean("preview", true)) t(c, "Nouveau message") else listOf(what, body).filter { it.isNotBlank() }.joinToString(if (t(c, "Vidéo") == "Video") ": " else " : ").ifBlank { t(c, "Nouveau message") }
     return JSONObject().put("id", m.optString("id", data["tag"] ?: "")).put("name", info.optString("name", data["title"] ?: "Vynex")).put("text", text).put("cle", key ?: "")
       .put("from", info.optString("from")).put("photo", photo(c, info)?.name ?: "").put("direct", info.optBoolean("direct")).put("title", if (info.isNull("title")) "" else info.optString("title")).put("reply", info.optBoolean("reply"))
   }
@@ -224,13 +232,13 @@ internal object Alerts {
     return out
   }
 
-  /** Sans photo : l'initiale sur fond violet, comme dans l'app. */
+  /** Sans photo : l'initiale sur fond bleu, comme dans l'app. */
   private fun face(c: Context, file: String, name: String): Bitmap {
     if (file.isNotEmpty()) BitmapFactory.decodeFile(File(folder(c), file).path)?.let { return it }
     val n = 192
     val out = Bitmap.createBitmap(n, n, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(out)
-    canvas.drawCircle(n / 2f, n / 2f, n / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF5A3392.toInt() })
+    canvas.drawCircle(n / 2f, n / 2f, n / 2f, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF1A55DB.toInt() })
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 92f; textAlign = Paint.Align.CENTER; isFakeBoldText = true }
     canvas.drawText(name.trim().take(1).uppercase().ifEmpty { "V" }, n / 2f, n / 2f - (p.descent() + p.ascent()) / 2, p)
     return out
@@ -244,12 +252,12 @@ internal object Alerts {
     if (Build.VERSION.SDK_INT < 26) return
     val nm = c.getSystemService(NotificationManager::class.java) ?: return
     fun make(id: String, name: String, level: Int, sound: Uri?, usage: Int, buzz: LongArray?, public: Boolean = false) {
-      val ch = NotificationChannel(id, name, level)
+      val ch = NotificationChannel(id, t(c, name), level)
       ch.setSound(sound, if (sound == null) null else AudioAttributes.Builder().setUsage(usage).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
       ch.enableVibration(buzz != null)
       if (buzz != null) ch.vibrationPattern = buzz
       ch.enableLights(true)
-      ch.lightColor = VIOLET
+      ch.lightColor = BLEU
       if (public) ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
       nm.createNotificationChannel(ch)
     }
@@ -264,13 +272,19 @@ internal object Alerts {
     make("appel-audio", "Appels audio", NotificationManager.IMPORTANCE_HIGH, raw(c, "sonnerie"), phone, ring, true)
     make("appel-video", "Appels vidéo", NotificationManager.IMPORTANCE_HIGH, raw(c, "sonnerie_video"), phone, ring, true)
     make("appel-manque", "Appels manqués", NotificationManager.IMPORTANCE_HIGH, raw(c, "message"), note, soft)
+    // Un canal par son choisi, créé seulement quand on le choisit
+    val msg = prefs(c).getString("msgTone", "") ?: ""
+    MSG_TONES[msg]?.let { make("msg-$msg", "${t(c, "Messages")}, ${t(c, it)}", NotificationManager.IMPORTANCE_HIGH, raw(c, "son_$msg"), note, soft) }
+    val tone = prefs(c).getString("callTone", "") ?: ""
+    CALL_TONES[tone]?.let { make("appel-$tone", "${t(c, "Appels")}, ${t(c, it)}", NotificationManager.IMPORTANCE_HIGH, raw(c, "appel_$tone"), phone, ring, true) }
+    make("appel-cours", "Appel en cours", NotificationManager.IMPORTANCE_LOW, null, note, null, true)
     make("appel-tel", "Appels, sonnerie du téléphone", NotificationManager.IMPORTANCE_HIGH, RingtoneManager.getDefaultUri(RingtoneManager.TYPE_RINGTONE), phone, ring, true)
   }
 
   private fun channel(c: Context, asked: String?): String = when (asked) {
     "msg-vibre" -> "msg-vibre"
     "msg-muet" -> "msg-muet"
-    else -> if (prefs(c).getString("msgTone", "") == "tel") "msg-tel" else "msg-vynex"
+    else -> prefs(c).getString("msgTone", "").let { if (it == "tel" || it in MSG_TONES) "msg-$it" else "msg-vynex" }
   }
 
   private fun icon(c: Context): Int = c.resources.getIdentifier("notification_icon", "drawable", c.packageName).takeIf { it != 0 } ?: c.applicationInfo.icon
@@ -319,28 +333,28 @@ internal object Alerts {
     fun person(e: JSONObject): Person = people.getOrPut(e.optString("from") + e.optString("photo") + e.optString("name")) {
       Person.Builder().setName(e.optString("name", "Vynex")).setKey(e.optString("from").ifEmpty { null }).setIcon(IconCompat.createWithBitmap(face(c, e.optString("photo"), e.optString("name")))).build()
     }
-    val style = NotificationCompat.MessagingStyle(Person.Builder().setName("Vous").build())
+    val style = NotificationCompat.MessagingStyle(Person.Builder().setName(t(c, "Vous")).build())
     if (!direct && last.optString("title").isNotEmpty()) style.setConversationTitle(title).setGroupConversation(true)
     for (e in l) style.addMessage(e.optString("text"), e.optLong("at"), if (e.optBoolean("mine")) null else person(e))
     val tap = JSONObject().put("type", "discussion").put("conv", conv)
     val b = NotificationCompat.Builder(c, channelId)
-      .setSmallIcon(icon(c)).setColor(VIOLET).setStyle(style).setContentTitle(title).setContentText(last.optString("text"))
+      .setSmallIcon(icon(c)).setColor(BLEU).setStyle(style).setContentTitle(title).setContentText(last.optString("text"))
       .setLargeIcon(face(c, last.optString("photo"), name)).setContentIntent(opening(c, tap)).setAutoCancel(true)
       .setCategory(NotificationCompat.CATEGORY_MESSAGE).setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
       .setOnlyAlertOnce(quiet).setSilent(quiet).setWhen(last.optLong("at")).setShowWhen(true)
     if (last.optBoolean("reply")) {
-      val input = RemoteInput.Builder(REPLY).setLabel("Votre réponse").build()
+      val input = RemoteInput.Builder(REPLY).setLabel(t(c, "Votre réponse")).build()
       val send = Intent(c, AlertReceiver::class.java).setAction(ACTION_REPLY).putExtra("conv", conv).addFlags(Intent.FLAG_RECEIVER_FOREGROUND)
       val mutable = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
       b.addAction(
-        NotificationCompat.Action.Builder(0, "Répondre", PendingIntent.getBroadcast(c, ("r$conv").hashCode(), send, PendingIntent.FLAG_UPDATE_CURRENT or mutable))
+        NotificationCompat.Action.Builder(0, t(c, "Répondre"), PendingIntent.getBroadcast(c, ("r$conv").hashCode(), send, PendingIntent.FLAG_UPDATE_CURRENT or mutable))
           .addRemoteInput(input).setAllowGeneratedReplies(true).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_REPLY).setShowsUserInterface(false).build()
       )
     }
     if (direct && last.optString("from").isNotEmpty()) {
       for ((label, video) in listOf("Audio" to false, "Vidéo" to true)) {
         val go = JSONObject().put("type", "appeler").put("user", last.optString("from")).put("video", video).put("conv", conv)
-        b.addAction(NotificationCompat.Action.Builder(0, label, opening(c, go)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_CALL).build())
+        b.addAction(NotificationCompat.Action.Builder(0, t(c, label), opening(c, go)).setSemanticAction(NotificationCompat.Action.SEMANTIC_ACTION_CALL).build())
       }
     }
     try {
@@ -421,9 +435,10 @@ internal object Alerts {
       c, ("d$id").hashCode(), Intent(c, AlertReceiver::class.java).setAction(ACTION_DECLINE).putExtra("call", id).putExtra("cle", key).addFlags(Intent.FLAG_RECEIVER_FOREGROUND),
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    val channelId = if (prefs(c).getString("callTone", "") == "tel") "appel-tel" else if (video) "appel-video" else "appel-audio"
+    val tone = prefs(c).getString("callTone", "")
+    val channelId = if (tone == "tel" || tone in CALL_TONES) "appel-$tone" else if (video) "appel-video" else "appel-audio"
     fun base() = NotificationCompat.Builder(c, channelId)
-      .setSmallIcon(icon(c)).setColor(VIOLET).setContentTitle(name).setContentText(if (video) "Appel vidéo entrant" else "Appel audio entrant").setLargeIcon(pic)
+      .setSmallIcon(icon(c)).setColor(BLEU).setContentTitle(name).setContentText(t(c, if (video) "Appel vidéo entrant" else "Appel audio entrant")).setLargeIcon(pic)
       .setCategory(NotificationCompat.CATEGORY_CALL).setPriority(NotificationCompat.PRIORITY_MAX).setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setOngoing(true).setAutoCancel(false).setTimeoutAfter(40_000).setContentIntent(see).setFullScreenIntent(see, true)
     // La sonnerie tourne en boucle jusqu'à la réponse, le refus ou la fin de l'appel
@@ -431,7 +446,7 @@ internal object Alerts {
     try {
       ring(base().setStyle(NotificationCompat.CallStyle.forIncomingCall(who, no, take).setIsVideo(video)))
     } catch (e: Exception) {
-      ring(base().addAction(0, "Refuser", no).addAction(0, "Accepter", take))
+      ring(base().addAction(0, t(c, "Refuser"), no).addAction(0, t(c, "Accepter"), take))
     }
   }
 
@@ -444,11 +459,11 @@ internal object Alerts {
     val video = data["video"] == "1"
     val name = data["title"]?.ifEmpty { null } ?: "Vynex"
     val seen = (prefs(c).getString("photoAppel", "") ?: "").split("|")
-    val b = NotificationCompat.Builder(c, "appel-manque").setSmallIcon(icon(c)).setColor(VIOLET).setContentTitle(name).setContentText(if (video) "Appel vidéo manqué" else "Appel audio manqué")
+    val b = NotificationCompat.Builder(c, "appel-manque").setSmallIcon(icon(c)).setColor(BLEU).setContentTitle(name).setContentText(t(c, if (video) "Appel vidéo manqué" else "Appel audio manqué"))
       .setLargeIcon(face(c, if (seen.size == 2 && seen[0] == id) seen[1] else "", name)).setCategory(NotificationCompat.CATEGORY_MISSED_CALL).setPriority(NotificationCompat.PRIORITY_HIGH)
       .setAutoCancel(true).setShowWhen(true).setExtras(Bundle().apply { putString("conv", conv) })
       .setContentIntent(opening(c, if (conv.isEmpty()) JSONObject().put("type", "autre").put("person", who) else JSONObject().put("type", "discussion").put("conv", conv)))
-    if (who.isNotEmpty()) b.addAction(0, "Rappeler", opening(c, JSONObject().put("type", "appeler").put("user", who).put("video", video).put("conv", conv)))
+    if (who.isNotEmpty()) b.addAction(0, t(c, "Rappeler"), opening(c, JSONObject().put("type", "appeler").put("user", who).put("video", video).put("conv", conv)))
     if (conv.isNotEmpty()) b.addAction(0, "Message", opening(c, JSONObject().put("type", "discussion").put("conv", conv).put("depuis", "manque")))
     NotificationManagerCompat.from(c).notify("manque", id.hashCode(), b.build())
   }
@@ -460,14 +475,32 @@ internal object Alerts {
 
   fun endCall(c: Context, id: String) = NotificationManagerCompat.from(c).cancel("appel", id.hashCode())
 
-  // ── Le reste : amis, stories, essai ──
+  /** Notification présente pendant tout l'appel : revenir, ou raccrocher. */
+  fun ongoing(c: Context, name: String, video: Boolean, since: Long): Notification {
+    channels(c)
+    val end = PendingIntent.getBroadcast(c, 7342, Intent(c, AlertReceiver::class.java).setAction(ACTION_HANGUP).addFlags(Intent.FLAG_RECEIVER_FOREGROUND), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    fun base(): NotificationCompat.Builder {
+      val b = NotificationCompat.Builder(c, "appel-cours").setSmallIcon(icon(c)).setColor(BLEU).setContentTitle(name).setContentText(t(c, if (video) "Appel vidéo en cours" else "Appel audio en cours"))
+        .setCategory(NotificationCompat.CATEGORY_CALL).setOngoing(true).setSilent(true).setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setContentIntent(opening(c, JSONObject().put("type", "retour")))
+      if (since > 0) b.setUsesChronometer(true).setWhen(since).setShowWhen(true)
+      return b
+    }
+    return try {
+      base().setStyle(NotificationCompat.CallStyle.forOngoingCall(Person.Builder().setName(name).setImportant(true).build(), end)).build()
+    } catch (e: Exception) {
+      base().addAction(0, t(c, "Raccrocher"), end).build()
+    }
+  }
+
+  // ── Le reste : amis, stories, groupes, sécurité du compte, essai ──
 
   private fun simple(c: Context, data: Map<String, String>) {
     channels(c)
     val body = try { JSONObject(data["body"] ?: "{}") } catch (e: Exception) { JSONObject() }
-    val what = JSONObject().put("type", "autre")
-    if (body.has("person")) what.put("person", body.optString("person"))
-    val b = NotificationCompat.Builder(c, channel(c, data["channelId"])).setSmallIcon(icon(c)).setColor(VIOLET).setContentTitle(data["title"]).setContentText(data["message"])
+    val conv = body.optString("conv")
+    val what = if (conv.isNotEmpty()) JSONObject().put("type", "discussion").put("conv", conv) else JSONObject().put("type", "autre")
+    for (k in listOf("person", "page")) if (body.has(k)) what.put(k, body.optString(k))
+    val b = NotificationCompat.Builder(c, channel(c, data["channelId"])).setSmallIcon(icon(c)).setColor(BLEU).setContentTitle(t(c, data["title"] ?: "Vynex")).setContentText(t(c, data["message"] ?: ""))
       .setContentIntent(opening(c, what)).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_HIGH)
     NotificationManagerCompat.from(c).notify("autre", (data["tag"] ?: "x").hashCode(), b.build())
   }

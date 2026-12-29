@@ -1,4 +1,5 @@
 import { BlurView } from 'expo-blur';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Crown, type LucideIcon } from 'lucide-react-native';
 import { useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
@@ -9,16 +10,16 @@ import type { Profile } from '../../core/profiles';
 import { useTheme } from '../../core/theme';
 import { Logo } from '../../core/ui';
 
-export const C = { bg: '#0B0C11', accent: '#C084FC', red: '#EF4444', green: '#22C55E', dim: '#A1A1AA', line: 'rgba(255,255,255,0.14)' };
-const TINTS = [['#e6e4ff', '#4a42d6'], ['#cfe5e1', '#0a665b'], ['#f0ddd0', '#94431a'], ['#d3e0ed', '#1d5389'], ['#f0d3df', '#92154a']];
-const DEEP = [['#332F66', '#C9C5FF'], ['#173F3A', '#8FE0D0'], ['#4A2C1B', '#FFC59E'], ['#1D3A57', '#A6D0FA'], ['#4B2036', '#FFB3D1']]; // thème sombre : fonds profonds, lettres claires
+export const C = { bg: '#070D1F', accent: '#1F6BFF', red: '#EF4444', green: '#22C55E', dim: '#A9B8D8', line: 'rgba(255,255,255,0.14)' };
+const TINTS = [['#dbe7ff', '#1550c8'], ['#cfeae6', '#0a665b'], ['#f3dfd2', '#94431a'], ['#d5e9f7', '#125a86'], ['#e3e0ff', '#4a42d6']];
+const DEEP = [['#17357F', '#BCD4FF'], ['#0F4248', '#8FE6DC'], ['#4A2C24', '#FFC59E'], ['#0F4467', '#A6DBFA'], ['#332F6E', '#CBC7FF']]; // thème sombre : fonds profonds, lettres claires
 export const tint = (id: string, dark?: boolean) => (dark ? DEEP : TINTS)[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % TINTS.length];
 export const clock = (s: number) => {
   const h = Math.floor(s / 3600), m = String(Math.floor((s % 3600) / 60)).padStart(2, '0'), x = String(s % 60).padStart(2, '0');
   return h ? `${h}:${m}:${x}` : `${m}:${x}`;
 };
 /** Badge des abonnés, à côté du nom. L'état vient de la base. */
-export const PlusMark = ({ p, size = 15 }: { p?: Profile; size?: number }) => { const c = useTheme(); return p?.plus ? <View accessibilityLabel="Abonné Vynex Plus" style={{ width: size + 5, height: size + 5, borderRadius: size, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Crown size={size - 3} color={c.onMain} strokeWidth={2.4} /></View> : null; };
+export const PlusMark = ({ p, size = 15 }: { p?: Profile; size?: number }) => { const c = useTheme(); return p?.plus ? <View accessibilityLabel="Abonné Vynex Plus" style={{ width: size + 5, height: size + 5, borderRadius: size, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center' }}><Crown size={size - 3} color={c.onMain} strokeWidth={2.4} /></View> : null; };
 export const names = (p: Profile[]) => p.map((x) => x.name || 'Contact').join(', ') || 'Appel';
 
 export function T({ style, w = 400, ...p }: { style?: StyleProp<TextStyle>; w?: 400 | 600; children: ReactNode; numberOfLines?: number }) {
@@ -45,8 +46,8 @@ export function Round({ icon: Icon, label, onPress, active, color, size = 54, tu
 }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} hitSlop={4}
-      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(255,255,255,0.14)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
-      <Icon size={size * 0.43} color={active ? '#17161C' : '#fff'} strokeWidth={1.8} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
+      style={({ pressed }) => [s.center, { width: size, height: size, borderRadius: size / 2, backgroundColor: color ?? (active ? '#fff' : 'rgba(45,116,255,0.5)'), transform: [{ scale: pressed ? 0.92 : 1 }] }]}>
+      <Icon size={size * 0.43} color={active ? '#0A1633' : '#fff'} strokeWidth={1.8} style={turn ? { transform: [{ rotate: '135deg' }] } : undefined} />
     </Pressable>
   );
 }
@@ -57,15 +58,15 @@ function Ring({ delay }: { delay: number }) {
     v.value = withDelay(delay, withRepeat(withTiming(1, { duration: 2400, easing: Easing.out(Easing.quad) }), -1));
     return () => cancelAnimation(v);
   }, [delay, v]);
-  const st = useAnimatedStyle(() => ({ opacity: 0.7 * (1 - v.value), transform: [{ scale: 1 + v.value * 0.9 }] }));
-  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: C.accent }, st]} />;
+  const st = useAnimatedStyle(() => ({ opacity: 0.7 * (1 - v.value), transform: [{ scale: 1 + v.value * 0.42 }] }));
+  return <Animated.View style={[StyleSheet.absoluteFill, { borderRadius: 999, borderWidth: 2, borderColor: '#4A90FF' }, st]} />;
 }
 export const Pulse = ({ children }: { children: ReactNode }) => <View><Ring delay={0} /><Ring delay={1200} />{children}</View>;
 
-/** Fond sombre uniforme, avec le logo en haut. */
-export function Backdrop() { const top = useSafeAreaInsets().top; return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: C.bg, alignItems: 'center', paddingTop: top + 22 }]}><Logo size={34} color="#C084FC" /></View>; }
+/** Fond bleu nuit des appels, avec le logo en haut. */
+export function Backdrop() { const top = useSafeAreaInsets().top; return <LinearGradient pointerEvents="none" colors={['#12275F', '#0A1430', '#060B1C']} locations={[0, 0.5, 1]} style={[StyleSheet.absoluteFill, { alignItems: 'center', paddingTop: top + 20 }]}><Logo size={36} /></LinearGradient>; }
 
 const s = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center' },
-  glass: { overflow: 'hidden', backgroundColor: 'rgba(38,34,42,0.6)', borderWidth: 1, borderColor: C.line },
+  glass: { overflow: 'hidden', backgroundColor: 'rgba(13,22,48,0.6)', borderWidth: 1, borderColor: C.line },
 });

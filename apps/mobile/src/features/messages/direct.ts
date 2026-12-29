@@ -1,6 +1,7 @@
 import type { InfiniteData } from '@tanstack/react-query';
 import { client } from '../../core/db';
 import type { Msg, Row } from './data';
+import { chanArrive, chanRead } from '../channels/data';
 import { bump, known, place, reacted, received, row, ticks, touch, voted } from './directPlan';
 
 /**
@@ -27,6 +28,7 @@ export const rowOf = (conv: string) => client.getQueryData<Row[]>(['inbox'])?.fi
 export function arrive(m: Msg, me: string, seen: boolean) {
   if (!m.id || !m.conversation_id || !m.created_at) return;
   apply({ add: { ...m, payload: m.payload ?? {}, message_reactions: m.message_reactions ?? [], message_receipts: m.message_receipts ?? [], poll_votes: m.poll_votes ?? [] }, inbox: bump(m, me, seen) });
+  chanArrive(m, me, seen);
 }
 /** Aperçu ajouté, texte modifié, message supprimé ou épinglé. */
 export function change(m: Partial<Msg> & { id: string }) {
@@ -42,6 +44,6 @@ export function receipt(x: Parameters<typeof received>[1], me: string) {
 export const reaction = (message_id: string, user_id: string, emoji: string | null) => apply({ id: message_id, f: (m) => reacted(m, user_id, emoji) });
 export const vote = (message_id: string, user_id: string, choice: number | null) => apply({ id: message_id, f: (m) => voted(m, user_id, choice) });
 /** Lu : la pastille disparaît tout de suite, et une ancienne réponse du serveur ne la fait pas revenir. */
-export const readAll = (conv: string) => apply({ inbox: row((r) => (r.unread ? { ...r, unread: 0 } : r), (r) => r.id === conv) });
+export const readAll = (conv: string) => { chanRead(conv); apply({ inbox: row((r) => (r.unread ? { ...r, unread: 0 } : r), (r) => r.id === conv) }); };
 /** À la déconnexion : rien ne reste pour le compte suivant. */
 export const forgetRecent = () => { recent = []; };

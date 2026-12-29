@@ -52,4 +52,6 @@ export function dayName(d: string | number): string {
   const x = new Date(d), t = new Date(), n = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime() - new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()) / 864e5);
   return n <= 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : n < 7 ? DAYS[x.getDay()] : `${x.getDate()}${x.getDate() === 1 ? 'er' : ''} ${MONTHS[x.getMonth()]}${x.getFullYear() === t.getFullYear() ? '' : ` ${x.getFullYear()}`}`;
 }
-export const ago = (d: string) => { const n = dayName(d); return (n === "Aujourd'hui" ? '' : n.toLowerCase() + ' ') + 'à ' + hour(d); };
+// En anglais, les jours et les mois gardent leur majuscule
+const low = (n: string) => (globalThis.__en && !n.startsWith('Yest') ? n : n.toLowerCase());
+export const ago = (d: string) => { const n = dayName(d); return (n === "Aujourd'hui" ? '' : low(n) + ' ') + 'à ' + hour(d); };

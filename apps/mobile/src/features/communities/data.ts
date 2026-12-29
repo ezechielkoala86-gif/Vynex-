@@ -7,8 +7,8 @@ export type Channel = { id: string; conversation_id: string; name: string; categ
 export type Event = { id: string; title: string; details: string; starts_at: string; created_by: string };
 export type Community = { id: string; owner_id: string; name: string; description: string; avatar_path: string | null; category: Cat; is_public: boolean; channels: Channel[]; roles: Role[]; community_members: { user_id: string; muted_until: string | null }[]; member_roles: { user_id: string; role_id: string }[]; community_events: Event[] };
 export const PERMS: [string, string][] = [['send', 'Écrire'], ['invite', 'Inviter'], ['announce', 'Publier des annonces'], ['manage_channels', 'Gérer les salons'], ['manage_roles', 'Gérer les rôles'], ['manage_events', 'Gérer les événements'], ['moderate', 'Modérer les messages'], ['ban', 'Exclure et bannir']];
-export type Cat = 'tech' | 'design' | 'gaming' | 'autres';
-export const CATS: [Cat, string][] = [['tech', 'Tech'], ['design', 'Design'], ['gaming', 'Gaming'], ['autres', 'Autres']];
+export type Cat = 'actus' | 'business' | 'education' | 'musique' | 'sport' | 'tech' | 'design' | 'gaming' | 'autres';
+export const CATS: [Cat, string][] = [['actus', 'Actualités'], ['business', 'Affaires'], ['education', 'Éducation'], ['musique', 'Musique'], ['sport', 'Sport'], ['tech', 'Tech'], ['design', 'Design'], ['gaming', 'Jeux'], ['autres', 'Autres']];
 export type Found = { id: string; name: string; description: string; avatar_path: string | null; category: Cat; is_public: boolean; owner_id: string; members: number; joined: boolean };
 export const useExplore = (q: string, cat: Cat | '') => useQuery({ queryKey: ['communities', q, cat], placeholderData: (x) => x, queryFn: () => rpc<Found[]>('explore_communities', { q, cat }) });
 export const useCommunity = (id?: string) => useQuery(communityQ(id));

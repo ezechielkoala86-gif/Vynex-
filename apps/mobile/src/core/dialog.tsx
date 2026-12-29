@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
+import { dit } from './erreurs';
 import { useTheme } from './theme';
 import { Button, Txt } from './ui';
 
@@ -18,7 +19,7 @@ export const toast = (t: string) => useDialog.setState({ toast: t });
 
 /** Message d'erreur à montrer : nos refus sont déjà en français, le reste est traduit simplement. */
 export function why(e: unknown): string {
-  const x = e as { code?: string; message?: string }, m = x?.message ?? '';
+  const x = e as { code?: string; message?: string }, m = dit(x?.message ?? '');
   if (['42501', '22023', '23505', 'P0002', '54000'].includes(x?.code ?? '') && !/row-level|permission denied|violates|duplicate/i.test(m)) return m.charAt(0).toUpperCase() + m.slice(1) + (/[.!?]$/.test(m) ? '' : '.');
   if (/network|fetch|timeout|abort/i.test(m)) return 'Connexion impossible. Vérifiez votre réseau.';
   if (/^[A-ZÉÀT].*[.]$/.test(m) && !/error|failed|invalid/i.test(m)) return m;
@@ -29,7 +30,7 @@ export const attempt = async (f: () => unknown, done?: string) => { try { await 
 /** Petit message du bas. Répété dans chaque fenêtre par-dessus l'app, sinon il s'affiche derrière et le bouton semble mort. */
 export function Toast() {
   const c = useTheme(), t = useDialog((x) => x.toast), b = useSafeAreaInsets().bottom;
-  return t ? <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#191B25', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#191B25' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View> : null;
+  return t ? <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: b + 92, alignItems: 'center' }}><View accessibilityLiveRegion="polite" style={{ backgroundColor: c.isDark ? '#F6F6FA' : '#0A1633', borderRadius: 14, paddingHorizontal: 16, paddingVertical: 11, maxWidth: 480 }}><Txt style={{ color: c.isDark ? '#0A1633' : '#fff', textAlign: 'center' }}>{t}</Txt></View></View> : null;
 }
 export function Dialogs() {
   const c = useTheme(), { sheet: s, toast: t } = useDialog(), w = useWork((x) => x.work), b = useSafeAreaInsets().bottom;
@@ -39,7 +40,7 @@ export function Dialogs() {
       <Modal visible={!!s} transparent animationType="fade" onRequestClose={closeSheet} statusBarTranslucent>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
           <Pressable accessibilityLabel="Fermer" onPress={closeSheet} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', minHeight: 60 }} />
-          <View style={{ backgroundColor: c.isDark ? '#121319' : c.bg, borderTopLeftRadius: 16, borderTopRightRadius: 16, marginTop: -16, maxHeight: '82%' }}>
+          <View style={{ backgroundColor: c.panel, borderTopLeftRadius: 24, borderTopRightRadius: 24, marginTop: -24, maxHeight: '82%' }}>
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, paddingBottom: b + 20, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' }}>
               {!!s?.title && <Txt bold style={{ fontSize: 20, lineHeight: 26 }}>{s.title}</Txt>}{!!s?.text && <Txt dim style={{ marginBottom: 6 }}>{s.text}</Txt>}
               {s?.body?.(closeSheet)}
@@ -51,9 +52,9 @@ export function Dialogs() {
         <Toast />
       </Modal>
       <Modal visible={!!w} transparent animationType="fade" onRequestClose={() => {}} statusBarTranslucent>
-        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }}><View style={{ backgroundColor: c.isDark ? '#121319' : c.bg, borderRadius: 16, padding: 20, gap: 12, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }}><View style={{ backgroundColor: c.panel, borderRadius: 16, padding: 20, gap: 12, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
           <Txt bold style={{ fontSize: 19, lineHeight: 25 }}>{w?.title}</Txt><Txt dim>{w?.text}</Txt>
-          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: w?.pct ?? 0 }} style={{ height: 8, borderRadius: 4, backgroundColor: c.bg2, overflow: 'hidden' }}><View style={{ width: `${w?.pct ?? 0}%`, height: 8, borderRadius: 4, backgroundColor: c.main }} /></View><Txt bold style={{ textAlign: 'center' }}>{`${w?.pct ?? 0} %`}</Txt>
+          <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: w?.pct ?? 0 }} style={{ height: 8, borderRadius: 4, backgroundColor: c.bg2, overflow: 'hidden' }}><View style={{ width: `${w?.pct ?? 0}%`, height: 8, borderRadius: 4, backgroundColor: c.fill }} /></View><Txt bold style={{ textAlign: 'center' }}>{`${w?.pct ?? 0} %`}</Txt>
           <Button label="Annuler" kind="link" onPress={() => w?.cancel()} />
         </View></View>
       </Modal>

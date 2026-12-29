@@ -4,6 +4,9 @@
   <uses-permission android:name="android.permission.VIBRATE" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
 
   <application>
     <!-- Passe avant le service d'expo-notifications, dont la priorité est -1 -->
@@ -15,6 +18,8 @@
     <receiver android:name=".AlertReceiver" android:exported="false" />
     <!-- Termine l'envoi des messages en attente, app quittée -->
     <service android:name=".SendJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />
+    <!-- Appel en cours, app derrière une autre -->
+    <service android:name=".CallService" android:exported="false" android:foregroundServiceType="microphone|camera" />
     <!-- Réglages du réseau, posés avant la première demande -->
     <provider android:name=".Debut" android:authorities="${applicationId}.vynexalertes.debut" android:exported="false" />
   </application>

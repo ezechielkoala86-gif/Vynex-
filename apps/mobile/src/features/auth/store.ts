@@ -11,8 +11,8 @@ import { refreshOld } from '../../core/db';
 import { unregisterPush } from '../../core/push';
 import { savedSession, supabase } from '../../core/supabase';
 
-export type AuthStatus = 'loading' | 'signedOut' | 'mfa' | 'recovering' | 'onboarding' | 'suspended' | 'ready' | 'offline';
-type State = { status: AuthStatus; session: Session | null; recovering: boolean; start: () => () => void; refresh: () => Promise<void>; setRecovering: (v: boolean) => void; signOut: () => Promise<void> };
+export type AuthStatus = 'loading' | 'signedOut' | 'mfa' | 'onboarding' | 'suspended' | 'ready' | 'offline';
+type State = { status: AuthStatus; session: Session | null; start: () => () => void; refresh: () => Promise<void>; signOut: () => Promise<void> };
 const device = () => [Device.manufacturer && !Device.modelName?.toLowerCase().startsWith(Device.manufacturer.toLowerCase()) ? Device.manufacturer : '', Device.modelName ?? 'Appareil', Platform.OS === 'android' ? `, Android ${Device.osVersion ?? ''}` : Device.osName ? `, ${Device.osName} ${Device.osVersion ?? ''}` : ''].filter(Boolean).join(' ').replace(' ,', ',').trim();
 const READY = 'vynex.ready'; // dernier compte entré dans l'app sur ce téléphone
 let again: ReturnType<typeof setTimeout> | undefined, checked = '', filling = false;
@@ -35,14 +35,14 @@ export const useAuth = create<State>()((set, get) => {
   };
   const later = () => { clearTimeout(again); again = setTimeout(() => void get().refresh(), 5000); };
   return {
-    status: 'loading', session: null, recovering: false,
+    status: 'loading', session: null,
     /** Restaure la session gardée dans le téléphone, puis suit les changements. */
     start: () => {
       void quick();
       const { data } = supabase.auth.onAuthStateChange((event, session) => {
         // Sans réseau, Supabase annonce « pas de session » alors qu'elle est toujours là : on ne déconnecte personne pour ça
-        if (!session && event !== 'SIGNED_OUT') return void savedSession().then((s) => { if (!s) return set({ session: null, status: 'signedOut', recovering: false }); if (get().status === 'loading') set({ session: s, status: 'offline' }); later(); });
-        if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); forgetFiles(); forgetRecent(); return set({ session: null, status: 'signedOut', recovering: false }); }
+        if (!session && event !== 'SIGNED_OUT') return void savedSession().then((s) => { if (!s) return set({ session: null, status: 'signedOut' }); if (get().status === 'loading') set({ session: s, status: 'offline' }); later(); });
+        if (!session) { checked = ''; void AsyncStorage.removeItem(READY).catch(() => {}); void wipe(); forgetFiles(); forgetRecent(); return set({ session: null, status: 'signedOut' }); }
         set({ session });
         // Jeton renouvelé : ce qui a échoué en l'attendant est redemandé tout de suite
         if (event === 'TOKEN_REFRESHED') setTimeout(() => void refreshOld(), 0);
@@ -53,9 +53,8 @@ export const useAuth = create<State>()((set, get) => {
     },
     refresh: async () => {
       clearTimeout(again);
-      const { session, recovering } = get();
+      const { session } = get();
       if (!session) return set({ status: 'signedOut' });
-      if (recovering) return set({ status: 'recovering' });
       const id = session.user.id, { data: live } = await supabase.auth.getSession(); // renouvelle le jeton s'il est périmé
       const level = live.session ? (await supabase.auth.mfa.getAuthenticatorAssuranceLevel()).data : null;
       if (level?.nextLevel === 'aal2' && level.currentLevel !== 'aal2') return set({ status: 'mfa' });
@@ -70,7 +69,6 @@ export const useAuth = create<State>()((set, get) => {
       if (live.session) await supabase.realtime.setAuth().catch(() => {}); // sans cela, juste après une connexion, stories et appels n'arrivaient pas en direct
       set({ status });
     },
-    setRecovering: (recovering) => set({ recovering }),
     signOut: async () => { clearTimeout(again); checked = ''; await unregisterPush().catch(() => {}); await AsyncStorage.removeItem(READY).catch(() => {}); await wipe(); forgetFiles(); forgetRecent(); await supabase.auth.signOut({ scope: 'local' }); set({ session: null, status: 'signedOut' }); },
   };
 });

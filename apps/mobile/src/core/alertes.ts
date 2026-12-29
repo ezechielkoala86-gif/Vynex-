@@ -1,12 +1,14 @@
 import { requireOptionalNativeModule } from 'expo';
-import { AppState } from 'react-native';
+import { AppRegistry, AppState, Platform } from 'react-native';
 import { usePrefs } from './theme';
 
 /** Consigne d'une alerte touchée : discussion à montrer, appel à prendre ou à lancer. */
-export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'autre'; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
-export type Live = { type: 'message' | 'appel' | 'fin'; conv?: string; call?: string };
+export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'retour' | 'autre'; page?: string; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
+export type Live = { type: 'message' | 'appel' | 'fin' | 'raccrocher'; conv?: string; call?: string };
 type Sub = { remove(): void };
-type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; journal(): string; age(): number; opened(): string | null; calling(): boolean; ready(id: string): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; link?(): string; fresh?(hard: boolean): void; later?(on: boolean): void; unsent?(): string; addListener(e: 'alerte' | 'ouvert' | 'reseau', f: (x: { json: string }) => void): Sub };
+type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; journal(): string; age(): number; opened(): string | null; calling(): boolean; ready(id: string): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; link?(): string; fresh?(hard: boolean): void; later?(on: boolean): void; unsent?(): string; ongoing?(name: string, video: boolean, since: number): void; ongoingEnd?(): void; pip?(on: boolean): void; addListener(e: 'alerte' | 'ouvert' | 'reseau', f: (x: { json: string }) => void): Sub };
+// Tâche vide, tenue par le service d'appel : tant qu'elle dure, les minuteries de l'app continuent même hors de l'écran. Le service la termine avec l'appel
+if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VynexAppel', () => () => new Promise<void>(() => {}));
 export type Ready = { video: boolean; group: boolean; name: string; from: string; photo?: string; acces?: { callId: string; url: string; token: string } };
 /** Service Android de Vynex. Absent sur iPhone et dans le navigateur. */
 export const alertes = requireOptionalNativeModule<Native>('VynexAlertes');

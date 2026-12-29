@@ -68,7 +68,7 @@ export function Ai() {
                 : <TextInput ref={field} accessibilityLabel="Message pour Vynex AI" value={t} onChangeText={setT} placeholder="Demander à Vynex AI…" placeholderTextColor={c.dim} multiline maxLength={8000} style={{ flex: 1, minWidth: 0, minHeight: 46, maxHeight: 140, paddingLeft: 14, paddingVertical: 11, color: c.text, fontSize: 16 * c.size, fontFamily: 'Inter_400Regular' }} />}
               {!busy && !hear && <Ico icon={mic.on ? Square : Mic} label={mic.on ? 'Terminer la dictée' : 'Dicter'} on={() => void dictate()} color={mic.on ? c.danger : c.dim} />}
             </View>
-            {busy ? <Ico icon={Square} label="Arrêter" on={stop} color={c.onMain} bg={c.main} /> : t.trim() || pieces.length ? <Ico icon={Send} label="Envoyer" on={() => go(t)} color={c.onMain} bg={c.main} off={mic.on || hear} /> : <Ico icon={AudioLines} label="Mode vocal" on={() => n.navigate('AiVoice')} color={c.main} off={mic.on || hear} />}
+            {busy ? <Ico icon={Square} label="Arrêter" on={stop} color={c.onMain} bg={c.fill} /> : t.trim() || pieces.length ? <Ico icon={Send} label="Envoyer" on={() => go(t)} color={c.onMain} bg={c.fill} off={mic.on || hear} /> : <Ico icon={AudioLines} label="Mode vocal" on={() => n.navigate('AiVoice')} color={c.main} off={mic.on || hear} />}
           </View>
           <Pressable accessibilityRole="button" accessibilityLabel="Changer de modèle" onPress={() => pickModel()} style={{ alignSelf: 'center', minHeight: 32, justifyContent: 'center' }}><Txt dim style={{ fontSize: 12.5 }}>{`${now ? `Modèle ${now.name}. ` : ''}L'IA peut se tromper.`}</Txt></Pressable>
         </View></>}

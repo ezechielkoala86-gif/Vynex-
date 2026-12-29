@@ -2,13 +2,13 @@ import { useKeepAwake } from 'expo-keep-awake';
 import { MessageSquareText, Phone, Video } from 'lucide-react-native';
 import { useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
-import Animated, { FadeIn, FadeOut } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCalls } from './CallProvider';
 import { CallRoom } from './CallRoom';
 import { Avatar, Backdrop, C, clock, names, Pulse, Round, T } from './ui';
 
-const Awake = () => { useKeepAwake(); return null; };
+const Awake = () => { useKeepAwake('appel', { suppressDeactivateWarnings: true }); return null; };
 
 /** À placer une seule fois, au-dessus de la navigation de Vynex. */
 export function CallOverlay() {
@@ -20,10 +20,24 @@ export function CallOverlay() {
     <Animated.View entering={FadeIn.duration(220)} exiting={FadeOut.duration(180)} pointerEvents="box-none" style={[StyleSheet.absoluteFill, !minimized && { backgroundColor: C.bg }]}>
       <Awake />
       {call.phase === 'incoming' ? <Incoming /> : call.phase === 'ended' ? <Ended /> : <CallRoom />}
+      <SecondCall />
     </Animated.View>
   );
 }
 
+/** Double appel : la personne qui appelle s'affiche en haut, sans couper la conversation. */
+function SecondCall() {
+  const { second: s, takeSecond, dropSecond } = useCalls(), top = useSafeAreaInsets().top;
+  if (!s) return null;
+  return (
+    <Animated.View entering={FadeInUp.duration(220)} exiting={FadeOut.duration(150)} accessibilityLiveRegion="polite" style={{ position: 'absolute', top: top + 10, left: 12, right: 12, maxWidth: 520, alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 24, backgroundColor: '#16244C', borderWidth: 1, borderColor: 'rgba(255,255,255,0.16)', elevation: 12 }}>
+      <Avatar p={s.people[0]} size={48} />
+      <View style={{ flex: 1 }}><T w={600} numberOfLines={1}>{s.people[0]?.name || 'Contact'}</T><T style={{ color: C.dim, fontSize: 13 }} numberOfLines={3}>{s.video ? "Appel vidéo en attente. Répondre termine l'appel en cours." : "Appel audio en attente. Répondre termine l'appel en cours."}</T></View>
+      <Round icon={Phone} turn label="Refuser le second appel" onPress={dropSecond} color={C.red} size={48} />
+      <Round icon={s.video ? Video : Phone} label="Raccrocher et répondre" onPress={takeSecond} color={C.green} size={48} />
+    </Animated.View>
+  );
+}
 function Incoming() {
   const { call, accept, decline, replyByMessage } = useCalls();
   const b = useSafeAreaInsets().bottom;
@@ -59,7 +73,7 @@ function Ended() {
         <T style={[s.sub, call.missed && { color: '#FF7A88' }]}>{call.reason || 'Appel terminé'}</T>{!!call.seconds && <T style={s.sub}>{`Durée : ${clock(call.seconds)}`}</T>}
       </View>
       <View style={{ width: '100%', maxWidth: 380, gap: 10, paddingHorizontal: 24, paddingBottom: b + 28 }}>
-        <Btn t="Rappeler" on={again} bg={C.green} />
+        <Btn t="Rappeler" on={again} bg={C.accent} />
         <Btn t="Retourner à la conversation" on={openChat} bg="rgba(255,255,255,0.14)" />
         <Btn t="Fermer" on={dismiss} bg="transparent" />
       </View>

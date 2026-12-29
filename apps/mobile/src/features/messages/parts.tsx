@@ -1,5 +1,5 @@
+import { tallyOf } from '../channels/plan';
 import { useQuery } from '@tanstack/react-query';
-import { createAudioPlayer } from 'expo-audio';
 import { useVideoPlayer, VideoView } from 'expo-video';
 import { Download, FileText, MapPin, Pause, Play, Share2, X } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
@@ -10,7 +10,6 @@ import { Pic } from '../../core/pic';
 import { posterOf } from '../../core/video';
 import { attempt, confirm, Toast } from '../../core/dialog';
 import { useNav } from '../../core/nav';
-import { alertes } from '../../core/alertes';
 import { useNet } from '../../core/reseau';
 import { usePrefs, useTheme } from '../../core/theme';
 import { Calm, Ico, Txt } from '../../core/ui';
@@ -67,15 +66,16 @@ export function ContactCard({ m, fg }: { m: Msg; fg: string }) {
   return <Pressable accessibilityRole="button" onPress={() => m.payload.user && n.navigate('Person', { id: m.payload.user })} style={{ flexDirection: 'row', alignItems: 'center', gap: 11, minWidth: 190 }}><Avatar p={p} size={44} /><View style={{ flex: 1 }}><Txt bold style={{ color: fg }}>{p?.name ?? m.body}</Txt><Txt style={{ color: fg, fontSize: 14, opacity: 0.85 }}>{p?.username ? `@${p.username}` : 'Voir le contact'}</Txt></View></Pressable>;
 }
 export function Poll({ m, fg, me }: { m: Msg; fg: string; me: string }) {
-  const o = m.payload.options ?? [], n = m.poll_votes.length;
-  return <View style={{ gap: 8, width: 244 }}><Txt bold style={{ color: fg }}>{m.body}</Txt>{o.map((t, i) => { const v = m.poll_votes.filter((x) => x.choice === i).length, mine = m.poll_votes.some((x) => x.user_id === me && x.choice === i), k = n ? v / n : 0; return <Pressable key={i} accessibilityRole="radio" accessibilityState={{ checked: mine }} onPress={() => void attempt(() => quickMsg(m, { poll_votes: [...m.poll_votes.filter((x) => x.user_id !== me), { user_id: me, choice: i }] }, () => rpc('vote_poll', { m: m.id, p_choice: i })))} style={{ borderRadius: 13, overflow: 'hidden', backgroundColor: 'rgba(128,128,150,0.18)', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: mine ? 1.5 : 0, borderColor: fg }}><View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(k * 100)}%`, backgroundColor: 'rgba(128,128,150,0.3)' }} /><View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ color: fg, flex: 1, fontSize: 15 }}>{t}</Txt><Txt bold style={{ color: fg, fontSize: 15 }}>{`${Math.round(k * 100)} %`}</Txt></View></Pressable>; })}<Txt style={{ color: fg, fontSize: 13, opacity: 0.85 }}>{n ? `${n} vote${n > 1 ? 's' : ''}` : 'Aucun vote pour le moment'}</Txt></View>;
+  // Dans un canal, je ne vois que mon vote : les totaux viennent de la base
+  const o = m.payload.options ?? [], t_ = tallyOf(m.tally), count = (i: number) => Math.max(t_.votes(i), m.poll_votes.filter((x) => x.choice === i).length), n = o.reduce((a, _, i) => a + count(i), 0);
+  return <View style={{ gap: 8, width: 244 }}><Txt bold style={{ color: fg }}>{m.body}</Txt>{o.map((t, i) => { const v = count(i), mine = m.poll_votes.some((x) => x.user_id === me && x.choice === i), k = n ? v / n : 0; return <Pressable key={i} accessibilityRole="radio" accessibilityState={{ checked: mine }} onPress={() => void attempt(() => quickMsg(m, { poll_votes: [...m.poll_votes.filter((x) => x.user_id !== me), { user_id: me, choice: i }] }, () => rpc('vote_poll', { m: m.id, p_choice: i })))} style={{ borderRadius: 13, overflow: 'hidden', backgroundColor: 'rgba(128,128,150,0.18)', minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, borderWidth: mine ? 1.5 : 0, borderColor: fg }}><View style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: `${Math.round(k * 100)}%`, backgroundColor: 'rgba(128,128,150,0.3)' }} /><View style={{ flexDirection: 'row', gap: 8 }}><Txt style={{ color: fg, flex: 1, fontSize: 15 }}>{t}</Txt><Txt bold style={{ color: fg, fontSize: 15 }}>{`${Math.round(k * 100)} %`}</Txt></View></Pressable>; })}<Txt style={{ color: fg, fontSize: 13, opacity: 0.85 }}>{n ? `${n} vote${n > 1 ? 's' : ''}` : 'Aucun vote pour le moment'}</Txt></View>;
 }
 /** Progression d'un téléchargement, avec « Annuler ». */
 export function SaveBar({ top }: { top: number }) {
   const j = useSave((s) => s.job); if (!j) return null;
-  return <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}><View style={{ width: '100%', maxWidth: 420, backgroundColor: '#23242E', borderRadius: 14, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, gap: 4 }}>
+  return <View pointerEvents="box-none" style={{ position: 'absolute', top, left: 16, right: 16, alignItems: 'center' }}><View style={{ width: '100%', maxWidth: 420, backgroundColor: '#13203F', borderRadius: 14, paddingLeft: 14, paddingRight: 4, paddingVertical: 4, gap: 4 }}>
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}><Txt n={1} style={{ color: '#fff', fontSize: 14, flex: 1 }}>{`${j.goal === 'save' ? 'Enregistrement' : 'Préparation'} : ${j.pct} %`}</Txt><Pressable accessibilityRole="button" accessibilityLabel="Annuler le téléchargement" onPress={stopSave} style={{ minHeight: 44, paddingHorizontal: 12, justifyContent: 'center' }}><Txt bold style={{ color: '#D9B8FF', fontSize: 14 }}>Annuler</Txt></Pressable></View>
-    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: j.pct }} style={{ height: 4, borderRadius: 2, marginRight: 10, marginBottom: 6, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}><View style={{ width: `${j.pct}%`, height: 4, backgroundColor: '#C084FC' }} /></View>
+    <View accessibilityRole="progressbar" accessibilityValue={{ min: 0, max: 100, now: j.pct }} style={{ height: 4, borderRadius: 2, marginRight: 10, marginBottom: 6, backgroundColor: 'rgba(255,255,255,0.18)', overflow: 'hidden' }}><View style={{ width: `${j.pct}%`, height: 4, backgroundColor: '#4A90FF' }} /></View>
   </View></View>;
 }
 /** Même barre hors de la visionneuse : fermer la vidéo n'interrompt pas l'enregistrement. */
@@ -103,5 +103,4 @@ export function Film({ url, loop, onEnd, soft }: { url: string; loop?: boolean; 
   useEffect(() => { if (!onEnd) return; const s = p.addListener('playToEnd', onEnd); return () => s.remove(); }, [p, onEnd]);
   return <View style={{ width: '100%', height: '100%', justifyContent: 'center' }}><VideoView player={p} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={!onEnd} />{state === 'error' ? <View style={{ position: 'absolute', alignSelf: 'center' }}><Failed text="Lecture interrompue." on={() => { setState('loading'); void p.replaceAsync(url).then(() => p.play()).catch(() => setState('error')); }} /></View> : state === 'loading' ? <Still soft={began ? undefined : soft} /> : null}</View>;
 }
-/** Petit son à la réception d'un message, app ouverte. */
-export function ding() { const { notif } = usePrefs.getState(); if (!notif.sound || notif.silent) return; if (alertes && usePrefs.getState().msgTone === 'tel') return alertes.ring(false); const p = createAudioPlayer(require('../../../assets/message.wav')); p.volume = 0.5; p.play(); setTimeout(() => p.remove(), 2500); }
+
