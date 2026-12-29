@@ -1,0 +1,52 @@
+# Fichier .aab pour Google Play. À lancer à la main (Actions, « Fichier pour Google Play », Run workflow).
+# Il faut quatre secrets dans le dépôt : PLAY_CLE (la clé de signature, en base64), PLAY_MOT_DE_PASSE, PLAY_ALIAS, PLAY_MOT_DE_PASSE_CLE.
+name: Fichier pour Google Play
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  aab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      SIGNE: ${{ secrets.PLAY_CLE != '' }}
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm, cache-dependency-path: apps/mobile/package-lock.json }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - run: npm ci
+      - run: npm run verif && npm test
+      # EXPO_PUBLIC_STORE=play : ni prix ni autre moyen de payer dans la version de Google Play.
+      - run: |
+          grep '^EXPO_PUBLIC_' .env.example > .env
+          echo 'EXPO_PUBLIC_STORE=play' >> .env
+      - run: npx expo prebuild --platform android --no-install
+        env: { CI: 1 }
+      - name: Construire
+        env:
+          CLE: ${{ secrets.PLAY_CLE }}
+          MOT: ${{ secrets.PLAY_MOT_DE_PASSE }}
+          ALIAS: ${{ secrets.PLAY_ALIAS }}
+          MOT_CLE: ${{ secrets.PLAY_MOT_DE_PASSE_CLE }}
+        run: |
+          # Un numéro toujours plus grand, à part de celui des versions d'essai
+          sed -i "s/versionCode 1$/versionCode $((1000 + ${{ github.run_number }}))/" android/app/build.gradle
+          signature=()
+          if [ "$SIGNE" = true ]; then
+            echo "$CLE" | base64 -d > "$RUNNER_TEMP/cle.jks"
+            signature=("-Pandroid.injected.signing.store.file=$RUNNER_TEMP/cle.jks" "-Pandroid.injected.signing.store.password=$MOT" "-Pandroid.injected.signing.key.alias=$ALIAS" "-Pandroid.injected.signing.key.password=$MOT_CLE")
+          fi
+          cd android && ./gradlew bundleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64 -Dorg.gradle.jvmargs="-Xmx5g -XX:MaxMetaspaceSize=1g" "${signature[@]}"
+          rm -f "$RUNNER_TEMP/cle.jks"
+      - if: env.SIGNE != 'true'
+        run: echo "::warning::Construit avec la clé d'essai, car les secrets PLAY_ manquent. Google Play refusera ce fichier."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Vynex-Google-Play
+          path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab

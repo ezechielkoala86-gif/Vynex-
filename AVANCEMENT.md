@@ -2,30 +2,27 @@
 
 | Partie | État |
 | --- | --- |
-| Inscription, connexion | Terminée. SMS : à relier à de bonnes clés Twilio |
-| Messagerie, fichiers, vocaux, sondages | Terminée |
-| Groupes, communautés, stories, contacts, QR code | Terminée |
-| Profil, réglages, confidentialité, administration | Terminée |
-| Appels audio et vidéo | Terminés, inactifs sans les secrets LiveKit |
-| Vynex AI | Terminé, inactif sans le secret OpenAI |
-| Offres | Affichées. Aucun paiement relié |
+| Inscription par numéro et code SMS | Terminée. Twilio est à l'essai : seuls les numéros déclarés reçoivent un code |
+| Messages, fichiers, vocaux, sondages, vue unique, position en direct, listes de diffusion | Terminés |
+| Groupes, liens d'invitation, communautés, canaux, stories, contacts, QR code | Terminés |
+| Appels audio et vidéo, double appel, petite fenêtre, partage d'écran | Terminés |
+| Vynex AI : questions, images, traduction, mode vocal en direct | Terminé |
+| Alertes, app fermée | Terminées |
+| Neuf langues, dont l'arabe de droite à gauche | Terminées. Traductions non relues par des personnes dont c'est la langue |
+| Règles, signalement avec copie, modération, ménage du serveur | Terminés. Il faut une personne qui traite les signalements |
+| Vynex Plus | Affiché. Paiement non relié |
+| Chiffrement de bout en bout | Pas encore fait, et dit clairement dans l'app |
+| iPhone, ordinateur | Pas commencés |
 
-Pas encore faits, et signalés comme tels dans l'app : double authentification, alertes de connexion, salons vocaux, autres langues, paiement.
-
-Essais : deux comptes simulés, avec une vraie base PostgreSQL et la vraie fonction serveur. Pas encore essayé avec deux vrais téléphones.
+## À faire par le responsable
+- Compte Twilio payant (codes SMS pour tout le monde), offre payante de Supabase, compte Google Play et ses 12 testeurs.
+- Adresse de contact des règles, et publication de ces règles sur une page web.
+- Nommer la personne qui modère (rôle `moderator`).
 
 ## Choix à connaître
 - Âge minimum 13 ans. Avant 18 ans, seuls les amis peuvent contacter la personne, et elle n'apparaît qu'avec son identifiant exact. L'âge est déclaré, pas vérifié.
 - Par défaut, seuls les amis peuvent écrire et appeler.
-- Les messages ne sont **pas** chiffrés de bout en bout : la personne qui gère Supabase peut techniquement les lire. À traiter avec une bibliothèque reconnue avant de le promettre.
+- Les messages ne sont **pas** chiffrés de bout en bout : la personne qui gère Supabase peut techniquement les lire. Ne jamais écrire le contraire.
 - La taille maximale des fichiers est de 50 Mo, la limite de l'offre gratuite de Supabase.
-- Un abonnement vendu dans l'app doit passer par Google Play et l'App Store.
-- Version ordinateur (React) : à créer.
-
-## Version 1.3.0 : nouvelle interface
-- Identité sombre violette, 5 onglets (Accueil, Amis, Vynex AI, Explorer, Profil), connexion par e-mail et mot de passe.
-- Navigation conservée (React Navigation) au lieu d'Expo Router, pour ne pas modifier l'architecture existante.
-- Vynex AI : réponses progressives, Markdown, images, PDF, dictée, mode vocal, choix du modèle.
-- Communautés publiques, salons vocaux, suggestions d'amis, appareils connectés, double authentification imposée par la base.
-- Ordre de mise en ligne : migration 0011, puis fonction `serveur`, puis l'app.
-- À configurer : SMTP (e-mails), prix de Vynex Plus (table `plans`).
+- Un abonnement vendu dans une app installée depuis Google Play doit passer par le paiement de Google.
+- Ordre de mise en ligne : migration, puis fonction `serveur`, puis l'app.

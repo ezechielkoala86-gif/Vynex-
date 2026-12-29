@@ -60,7 +60,7 @@ function Change({ close }: { close: () => void }) {
   }); setBusy(false); if (good) await reload('people'); };
   return sent ? <><Txt dim>{`Entrez le code envoyé au ${phonePretty(sent)}.`}</Txt><Field label="Code" value={code} onChangeText={(x) => setCode(x.replace(/\D/g, '').slice(0, 6))} keyboardType="number-pad" autoComplete="sms-otp" /><Button label="Valider" busy={busy} disabled={code.length < 6} onPress={() => void go()} /></> : <><PhoneField label="Nouveau numéro" value={tel} on={setTel} error={tel.text.length > 5 && !phone ? 'Numéro incorrect.' : ''} /><Button label="Recevoir le code" busy={busy} disabled={!phone} onPress={() => void go()} /></>;
 }
-const TABLES = ['profiles', 'user_settings', 'privacy_settings', 'friendships', 'friend_requests', 'blocked_users', 'conversations', 'stories', 'calls', 'subscriptions', 'payments', 'reports', 'ai_conversations'];
+const TABLES = ['profiles', 'user_settings', 'privacy_settings', 'friendships', 'friend_requests', 'blocked_users', 'conversations', 'stories', 'calls', 'subscriptions', 'payments', 'reports', 'ai_reports', 'ai_conversations'];
 /** Export lu avec mes propres droits : la base ne donne que ce qui m'appartient ou que je peux voir. */
 async function exportAll(me: string) {
   const out: Record<string, unknown> = { exporte_le: new Date().toISOString() };

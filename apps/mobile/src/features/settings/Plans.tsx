@@ -14,6 +14,8 @@ import { useCalls } from '../calls/CallProvider';
 import { Choice } from '../profile/ProfileSetup';
 
 type Plan = { id: string; name: string; price_fcfa: number | null; pay_info: string | null; ai_daily_limit: number; voice_chars: number; images_month: number; features: string[] };
+/** Version de Google Play : une offre numérique doit y passer par le paiement de Google, pas encore relié. On n'y montre donc ni prix ni autre moyen de payer. */
+const PLAY = process.env.EXPO_PUBLIC_STORE === 'play';
 export const fcfa = (n: number) => `${n.toLocaleString('fr-FR')} FCFA`;
 export const dayText = (d: string) => new Date(d).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' });
 const NOW = { pending: 'en vérification', accepted: 'accepté', refused: 'refusé, paiement introuvable' } as Record<string, string>;
@@ -22,13 +24,13 @@ export function Plans({ navigation: n }: S<'Plans'>) {
   const c = useTheme(), { me } = useCalls(), ai = useModels().data, q = useQuery(plansQ());
   const live = q.data?.subs.find((s) => s.status !== 'expired' && Date.parse(s.current_period_end) > Date.now()), now = live?.plan_id ?? 'free', voix = !!ai?.voix.on;
   const follow = (on: boolean) => attempt(async () => { const { error } = on ? await supabase.from('plus_waitlist').insert({ user_id: me }) : await supabase.from('plus_waitlist').delete().eq('user_id', me); if (error) throw error; await q.refetch(); }, on ? 'Votre intérêt est enregistré' : 'Retiré de la liste');
-  const discover = (p: Plan) => (p.price_fcfa && p.pay_info ? sheet({ title: dit(p.name), body: (close) => <Buy p={p} close={close} /> })
-    : sheet({ title: dit(p.name), text: 'Vynex Plus n\'est pas encore en vente : son prix n\'est pas fixé et aucun paiement n\'est possible. Rien ne vous sera demandé.', body: () => <Card style={{ padding: 14 }}><List p={p} voix={voix} /></Card>, actions: [q.data?.wait ? { label: 'Ne plus suivre Vynex Plus', on: () => follow(false) } : { label: 'Ça m\'intéresse', main: true, on: () => follow(true) }] }));
+  const discover = (p: Plan) => (p.price_fcfa && p.pay_info && !PLAY ? sheet({ title: dit(p.name), body: (close) => <Buy p={p} close={close} /> })
+    : sheet({ title: dit(p.name), text: PLAY ? 'Vynex Plus n\'est pas en vente dans cette version de l\'app. Rien ne vous sera demandé.' : 'Vynex Plus n\'est pas encore en vente : son prix n\'est pas fixé et aucun paiement n\'est possible. Rien ne vous sera demandé.', body: () => <Card style={{ padding: 14 }}><List p={p} voix={voix} /></Card>, actions: [q.data?.wait ? { label: 'Ne plus suivre Vynex Plus', on: () => follow(false) } : { label: 'Ça m\'intéresse', main: true, on: () => follow(true) }] }));
   return <Screen title="Abonnement" onBack={() => n.goBack()} scroll>{!q.data ? <Empty q={q} title="" /> : <>
     {!!ai && <Card style={{ padding: 16, gap: 12 }}><Txt bold>Mon utilisation</Txt>{ai.limit < 100_000 && <Bar label="Demandes à Vynex AI aujourd'hui" used={ai.used} max={ai.limit} />}{!!ai.images?.limit && <Bar label="Images créées ce mois-ci" used={ai.images.used} max={ai.images.limit} />}{voix && <Bar label="Voix naturelle ce mois-ci, en caractères" used={ai.voix.used} max={ai.voix.limit} />}{live && <Txt dim style={{ fontSize: 14 }}>{`Vynex Plus actif jusqu'au ${dayText(live.current_period_end)}. Rien n'est prélevé automatiquement : à cette date, votre compte repasse en gratuit.`}</Txt>}</Card>}
     {q.data.plans.map((p) => { const plus = p.id !== 'free'; return <View key={p.id} style={{ borderRadius: 16, borderWidth: plus ? 1.5 : 1, borderColor: plus ? c.main : c.line, backgroundColor: c.bg2, padding: 16, gap: 10 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>{plus && <Crown size={22} color={c.main} strokeWidth={1.8} />}<Txt bold style={{ fontSize: 19, flex: 1 }}>{dit(p.name)}</Txt>{p.id === now && <Txt bold style={{ color: c.main, fontSize: 14 }}>Offre actuelle</Txt>}</View>
-      {plus && <Txt dim style={{ fontSize: 15 }}>{p.price_fcfa ? `${fcfa(p.price_fcfa)} par mois` : 'Prix annoncé à l\'ouverture'}</Txt>}{plus && <Txt style={{ fontSize: 15 }}>Tout ce qui est gratuit, et en plus :</Txt>}<List p={p} voix={voix} />
+      {plus && <Txt dim style={{ fontSize: 15 }}>{p.price_fcfa && !PLAY ? `${fcfa(p.price_fcfa)} par mois` : 'Prix annoncé à l\'ouverture'}</Txt>}{plus && <Txt style={{ fontSize: 15 }}>Tout ce qui est gratuit, et en plus :</Txt>}<List p={p} voix={voix} />
       {plus && <Button label={p.id === now ? 'Prolonger' : 'Découvrir Plus'} onPress={() => discover(p)} style={{ marginTop: 4 }} />}</View>; })}
     {q.data.wait && now === 'free' && <Txt dim style={{ fontSize: 14 }}>Votre intérêt pour Vynex Plus est enregistré.</Txt>}
     {!!q.data.asks.length && <><Head>Mes demandes</Head><Card>{q.data.asks.map((x) => <Item key={x.id} label={`${x.months} mois, ${fcfa(x.amount)}`} sub={`Référence ${x.ref}, ${NOW[x.status]}`} />)}</Card></>}

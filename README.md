@@ -1,6 +1,6 @@
 # Vynex
 
-Messagerie pour Android : messages, vocaux, photos, groupes, canaux, stories, appels audio et vidéo, assistant IA. En français et en anglais.
+Messagerie pour Android : messages, vocaux, photos, groupes, canaux, stories, appels audio et vidéo, assistant IA. En neuf langues : français, anglais, espagnol, portugais du Brésil, arabe, hindi, indonésien, swahili et haoussa.
 
 ## Contenu
 
@@ -13,7 +13,11 @@ Messagerie pour Android : messages, vocaux, photos, groupes, canaux, stories, ap
 ## Règles
 
 - Aucune clé privée dans l'application ni dans ce dépôt. `apps/mobile/.env.example` contient seulement des valeurs publiques ; les secrets sont dans Supabase, Edge Functions, Secrets.
-- Le code s'écrit avec les textes français. La version anglaise est dans `apps/mobile/outils/en.json` ; un texte absent de ce fichier reste en français.
+- Le code s'écrit avec les textes français. Les traductions sont dans `apps/mobile/outils/langues/xx.json` ; après un changement, `npm run langues` refait les tables lues par l'app (`src/core/tables`). Un texte absent d'une langue s'affiche en anglais ; absent partout, il reste en français. `npm test` refuse une langue incomplète.
+- Pluriels : `{0} [voto|votos]` ; quatre formes en arabe. L'arabe s'affiche de droite à gauche : une icône qui montre une direction est dans `SENS` (`outils/icones.py`), et l'écran d'appel garde le sens gauche-droite.
+- Règles (confidentialité, conditions, protection des enfants, suppression) : `src/features/legal/textes.ts`, à garder vraies quand l'app change. L'adresse de contact y est vide tant que le responsable ne l'a pas choisie.
+- La modération ne voit d'une discussion privée que la copie jointe par la personne qui signale (`0026_confiance.sql`).
+- Le ménage (`old_files` et `menage.ts`) efface chaque heure les stories finies, les photos à vue unique ouvertes et les fichiers sans message.
 - Les messages ne sont pas chiffrés de bout en bout : ne jamais l'écrire dans l'app.
 - L'app doit répondre tout de suite sur un téléphone modeste. Une icône est une lettre d'une police (`outils/icones.py`), jamais un dessin SVG. Un panneau s'ouvre dans l'app (`src/core/layer.tsx`), pas dans une fenêtre `Modal`. Une ligne de liste ne se redessine que si elle change (`src/core/same.ts`, `src/core/seen.ts`).
 - Un message s'affiche avant que son fichier soit prêt (`wait` dans `src/features/messages/outbox.ts`) : le vocal ou la photo se termine derrière, puis part.

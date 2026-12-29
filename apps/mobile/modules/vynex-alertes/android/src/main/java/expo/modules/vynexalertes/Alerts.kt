@@ -182,14 +182,14 @@ internal object Alerts {
       "image" -> "📷 Photo"
       "video" -> "🎬 " + t(c, "Vidéo")
       "voice" -> "🎤 " + t(c, "Message vocal")
-      "file" -> "📄 Document"
+      "file" -> "📄 " + t(c, "Document")
       "gif" -> "GIF"
       "location" -> "📍 " + t(c, "Position")
-      "contact" -> "👤 Contact"
+      "contact" -> "👤 " + t(c, "Contact")
       "poll" -> "📊 " + t(c, "Sondage")
       else -> ""
     }
-    val text = if (!info.optBoolean("preview", true)) t(c, "Nouveau message") else listOf(what, body).filter { it.isNotBlank() }.joinToString(if (t(c, "Vidéo") == "Video") ": " else " : ").ifBlank { t(c, "Nouveau message") }
+    val text = if (!info.optBoolean("preview", true)) t(c, "Nouveau message") else listOf(what, body).filter { it.isNotBlank() }.joinToString(if (Langue.current(c) == "fr") " : " else ": ").ifBlank { t(c, "Nouveau message") }
     return JSONObject().put("id", m.optString("id", data["tag"] ?: "")).put("name", info.optString("name", data["title"] ?: "Vynex")).put("text", text).put("cle", key ?: "")
       .put("from", info.optString("from")).put("photo", photo(c, info)?.name ?: "").put("direct", info.optBoolean("direct")).put("title", if (info.isNull("title")) "" else info.optString("title")).put("reply", info.optBoolean("reply"))
   }
@@ -464,7 +464,7 @@ internal object Alerts {
       .setAutoCancel(true).setShowWhen(true).setExtras(Bundle().apply { putString("conv", conv) })
       .setContentIntent(opening(c, if (conv.isEmpty()) JSONObject().put("type", "autre").put("person", who) else JSONObject().put("type", "discussion").put("conv", conv)))
     if (who.isNotEmpty()) b.addAction(0, t(c, "Rappeler"), opening(c, JSONObject().put("type", "appeler").put("user", who).put("video", video).put("conv", conv)))
-    if (conv.isNotEmpty()) b.addAction(0, "Message", opening(c, JSONObject().put("type", "discussion").put("conv", conv).put("depuis", "manque")))
+    if (conv.isNotEmpty()) b.addAction(0, t(c, "Message"), opening(c, JSONObject().put("type", "discussion").put("conv", conv).put("depuis", "manque")))
     NotificationManagerCompat.from(c).notify("manque", id.hashCode(), b.build())
   }
 
