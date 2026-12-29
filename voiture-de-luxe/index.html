@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orvane Nocturne</title>
-<meta name="claude:search" content="Une voiture de luxe en 3D, un coupé grand tourisme imaginaire appelé Orvane Nocturne. On la fait tourner, on change la peinture et les jantes, on allume les phares, on la fait rouler et on écoute son moteur.">
+<meta name="claude:search" content="Une voiture de luxe en 3D, le coupé imaginaire Orvane Nocturne, et un jeu de course. Dans le showroom on la fait tourner et on change la peinture et les jantes. En mode course on la conduit sur un circuit contre trois adversaires, sur trois tours chronométrés.">
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -36,6 +36,31 @@
   .admire .barre{opacity:0;visibility:hidden}
   .admire header{opacity:.55}
   .admire #retour{display:block}
+  #course{border-color:var(--laiton);background:var(--laiton);color:var(--nuit);font-weight:500}
+  .course header,.course .barre,.course #retour{display:none}
+  #jeu{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-variant-numeric:tabular-nums}
+  .course #jeu{display:block}
+  #jeu button,#arrivee{pointer-events:auto}
+  #infos{position:absolute;left:12px;top:12px;background:var(--panneau);border-radius:14px;padding:10px 14px;min-width:148px}
+  #infos div{display:flex;justify-content:space-between;gap:14px}
+  #infos dt{color:var(--brume)} #infos dd{font-size:17px;font-weight:500}
+  #dernier{color:var(--laiton);font-size:12px}
+  #carte{position:absolute;right:12px;top:12px;width:130px;height:130px;background:var(--panneau);border-radius:14px}
+  #menu{position:absolute;right:12px;top:150px;display:flex;flex-direction:column;align-items:flex-end;gap:6px}
+  #menu button{background:var(--panneau)}
+  #decompte{position:absolute;left:0;right:0;top:22%;text-align:center;font:400 clamp(56px,14vw,130px) var(--titre);text-shadow:0 4px 24px rgba(0,0,0,.6)}
+  #compteur{position:absolute;left:50%;bottom:34px;transform:translateX(-50%);background:var(--panneau);border-radius:18px;padding:6px 18px;text-align:center;white-space:nowrap}
+  #compteur strong{display:block;font:500 40px/1.1 var(--texte)}
+  #compteur span{color:var(--brume);margin:0 5px;font-size:12px} #compteur b{color:var(--laiton)}
+  #aide{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;text-shadow:0 1px 4px #000}
+  .pedales{position:absolute;bottom:18px;display:none;gap:8px}
+  .pedales.gauche{left:10px} .pedales.droite{right:10px}
+  #jeu .pedales button{width:66px;height:72px;border-radius:18px;background:var(--panneau);border-color:rgba(236,231,220,.25);font-size:17px;touch-action:none}
+  #jeu .pedales button:active{background:var(--laiton);color:var(--nuit)}
+  #arrivee{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,90vw);background:var(--panneau);border:1px solid var(--laiton);border-radius:18px;padding:22px;text-align:center}
+  #arrivee h2{font:400 34px var(--titre);margin-bottom:8px}
+  #arrivee p{margin-bottom:14px}
+  @media (pointer:coarse){ .pedales{display:flex} #aide{display:none} #compteur{bottom:104px} }
   #erreur{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px}
   @media (max-width:520px){ .groupe span{display:none} .barre{gap:6px;bottom:10px} button{padding:5px 9px} }
 </style>
@@ -57,6 +82,7 @@
   <div class="groupe" id="jantes"><span>Jantes</span></div>
   <div class="groupe" id="vues"><span>Vue</span></div>
   <div class="groupe">
+    <button id="course">Lancer la course</button>
     <button id="tourner" aria-pressed="true">Tourner</button>
     <button id="admirer">Admirer</button>
   </div>
@@ -67,6 +93,37 @@
   </div>
 </div>
 <button id="retour">Revenir aux réglages</button>
+<div id="jeu">
+  <dl id="infos">
+    <div><dt>Tour</dt><dd id="tour">1/3</dd></div>
+    <div><dt>Place</dt><dd id="rang">4/4</dd></div>
+    <div><dt>Temps</dt><dd id="temps">0:00.00</dd></div>
+    <p id="dernier"></p>
+  </dl>
+  <canvas id="carte" width="140" height="140" aria-label="Plan du circuit"></canvas>
+  <div id="menu">
+    <button id="camera">Caméra : Poursuite</button>
+    <button id="son" aria-pressed="true">Son</button>
+    <button id="quitter">Quitter</button>
+  </div>
+  <div id="decompte" role="status"></div>
+  <div id="compteur"><strong id="vitesse">0</strong><span>km/h</span><span>rapport <b id="rapport">1</b></span></div>
+  <div class="pedales gauche">
+    <button data-touche="gauche" aria-label="Tourner à gauche">◀</button>
+    <button data-touche="droite" aria-label="Tourner à droite">▶</button>
+  </div>
+  <div class="pedales droite">
+    <button data-touche="frein">Frein</button>
+    <button data-touche="gaz">Gaz</button>
+  </div>
+  <p id="aide">Flèches ou ZQSD pour conduire, C pour la caméra, Échap pour quitter</p>
+  <div id="arrivee" hidden>
+    <h2 id="titre-arrivee"></h2>
+    <p id="bilan"></p>
+    <button id="rejouer">Rejouer</button>
+    <button id="retour-showroom">Retour au showroom</button>
+  </div>
+</div>
 <div id="erreur"><p>La scène 3D n'a pas pu se charger. Vérifiez la connexion et que WebGL est activé, puis rechargez la page.</p></div>
 
 <script>
@@ -76,6 +133,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -467,6 +525,584 @@ $('moteur').onclick = () => {
   regime.forEach(([dt, f], i) => i ? filtre.frequency.linearRampToValueAtTime(f*6, t + dt) : filtre.frequency.setValueAtTime(f*6, t));
 };
 
+/* ---------- Mode course ---------- */
+const TOURS = 3, LARGEUR = 7, MUR = 12.5, N = 1200;
+let course = null;            // construit au premier lancement
+let enCourse = false;
+
+function toileTexture(l, h, dessiner, repX = 1, repY = 1) {
+  const c = document.createElement('canvas'); c.width = l; c.height = h;
+  dessiner(c.getContext('2d'), l, h);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repX, repY);
+  t.anisotropy = rendu.capabilities.getMaxAnisotropy();
+  return t;
+}
+// hasard reproductible : le décor est le même à chaque visite
+let graine = 7;
+const hasard = () => (graine = (graine * 16807) % 2147483647) / 2147483647;
+function grain(g, l, h, base, ecart, nb) {
+  g.fillStyle = `rgb(${base})`; g.fillRect(0, 0, l, h);
+  for (let i = 0; i < nb; i++) {
+    const d = (hasard() - .5) * ecart;
+    g.fillStyle = `rgb(${base.map(v => v + d | 0)})`;
+    g.fillRect(hasard() * l, hasard() * h, 2, 2);
+  }
+}
+
+// fusionne les pièces par matériau : 4 voitures restent fluides
+function compacter(objets, repere) {
+  repere.updateMatrixWorld(true);
+  const inverse = repere.matrixWorld.clone().invert(), parMatiere = new Map();
+  for (const objet of objets) objet.traverse(o => {
+    if (!o.isMesh) return;
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry.clone();
+    geo.applyMatrix4(inverse.clone().multiply(o.matrixWorld));
+    if (!o.material.map) for (const a of Object.keys(geo.attributes))
+      if (a !== 'position' && a !== 'normal') geo.deleteAttribute(a);
+    if (!parMatiere.has(o.material)) parMatiere.set(o.material, []);
+    parMatiere.get(o.material).push(geo);
+  });
+  const groupe = new THREE.Group();
+  for (const [mat, liste] of parMatiere) {
+    const m = new THREE.Mesh(mergeGeometries(liste), mat);
+    m.castShadow = true;
+    groupe.add(m);
+  }
+  return groupe;
+}
+
+// version « course » de la voiture : aileron, numéro, roues qui tournent et braquent
+function voitureDeCourse(carrosserie, numero) {
+  const auto = new THREE.Group(), caisse = new THREE.Group();
+  auto.add(caisse);
+  const supports = roues.map(r => r.parent);
+  const corps = compacter(voiture.children.filter(o => !supports.includes(o)), voiture);
+  const feux = feuArriere.clone();
+  feux.emissiveIntensity = 1.2;
+  corps.children.forEach(m => {
+    if (m.material === peinture) m.material = carrosserie;
+    if (m.material === feuArriere) m.material = feux;
+  });
+  caisse.add(corps);
+  const piece = (geo, mat, x, y, z) => { const m = ajouter(geo, mat, x, y, z, caisse); m.castShadow = true; return m; };
+  const carbone = std(0x141518, .6, .35);
+  piece(new THREE.BoxGeometry(.34, .035, 1.72), carbone, -2.2, 1.24, 0).rotation.z = -.08;
+  const pastille = new THREE.MeshStandardMaterial({ roughness: .4, transparent: true, map: toileTexture(128, 128, g => {
+    g.fillStyle = '#f4f1e8'; g.beginPath(); g.arc(64, 64, 62, 0, 7); g.fill();
+    g.fillStyle = '#111'; g.font = 'bold 76px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(numero, 64, 70);
+  }) });
+  for (const c of [1, -1]) {
+    piece(new THREE.BoxGeometry(.09, .32, .04), carbone, -2.17, 1.08, .55 * c);
+    piece(new THREE.BoxGeometry(.4, .17, .03), carbone, -2.2, 1.23, .87 * c);
+    const p = piece(new THREE.CircleGeometry(.2, 32), pastille, .15, .62, .957 * c);
+    p.rotation.y = c > 0 ? 0 : Math.PI;
+    p.castShadow = false;
+  }
+  const trains = supports.map(s => {
+    const support = new THREE.Group(), [roue, etrier] = s.children;
+    support.position.copy(s.position);
+    support.scale.copy(s.scale);
+    const jenteTournante = compacter([roue], roue);
+    support.add(jenteTournante, compacter([etrier], s));
+    auto.add(support);
+    return { support, roue: jenteTournante, avant: s.position.x > 0 };
+  });
+  return { auto, caisse, trains, feux };
+}
+
+function construireCourse() {
+  const monde = new THREE.Scene();
+  const soleil = V(.45, .62, .35).normalize();
+
+  // ciel peint : sert de fond et de reflets sur la carrosserie
+  const ciel = toileTexture(2048, 1024, (g, l, h) => {
+    const d = g.createLinearGradient(0, 0, 0, h);
+    d.addColorStop(0, '#2e62b0'); d.addColorStop(.36, '#7fb0e6'); d.addColorStop(.5, '#dbe9f4');
+    d.addColorStop(.52, '#8d9a86'); d.addColorStop(1, '#3c4634');
+    g.fillStyle = d; g.fillRect(0, 0, l, h);
+    for (let n = 0; n < 70; n++) {
+      const cx = hasard() * l, cy = h * (.2 + hasard() * .26), r = 20 + hasard() * 50;
+      for (let i = 0; i < 14; i++) {
+        const x = cx + (hasard() - .5) * r * 4, y = cy + (hasard() - .5) * r * .6, rr = r * (.4 + hasard() * .7);
+        const b = g.createRadialGradient(x, y, 0, x, y, rr);
+        b.addColorStop(0, 'rgba(255,255,255,.3)'); b.addColorStop(1, 'rgba(255,255,255,0)');
+        g.fillStyle = b; g.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+      }
+    }
+  });
+  ciel.mapping = THREE.EquirectangularReflectionMapping;
+  monde.background = ciel;
+  monde.environment = new THREE.PMREMGenerator(rendu).fromEquirectangular(ciel).texture;
+  monde.fog = new THREE.Fog(0xc9dcec, 220, 900);
+
+  const lumiere = new THREE.DirectionalLight(0xfff0d6, 2.4);
+  lumiere.castShadow = true;
+  lumiere.shadow.mapSize.set(2048, 2048);
+  Object.assign(lumiere.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 160 });
+  lumiere.shadow.bias = -.0004;
+  lumiere.shadow.normalBias = .03;
+  monde.add(lumiere, lumiere.target, new THREE.HemisphereLight(0xbcd4ff, 0x4a5236, .5));
+
+  const trace = new THREE.CatmullRomCurve3([
+    [0,0],[50,0],[105,0],[150,0],[215,-25],[240,-95],[200,-150],[125,-140],[70,-190],[92,-270],
+    [20,-325],[-80,-295],[-95,-210],[-180,-185],[-232,-100],[-200,-30],[-130,0],[-85,0],[-45,0]
+  ].map(([x, z]) => V(x, 0, z)), true, 'centripetal');
+  const pts = trace.getSpacedPoints(N).slice(0, N);
+  const longueur = trace.getLength(), pas = longueur / N;
+  const tangentes = pts.map((p, i) => pts[(i + 1) % N].clone().sub(pts[(i - 1 + N) % N]).normalize());
+  const normales = tangentes.map(t => V(-t.z, 0, t.x));              // vers la droite
+  const courbure = tangentes.map((t, i) => tangentes[(i + 4) % N].angleTo(tangentes[(i - 4 + N) % N]) / (8 * pas));
+  const bord = (i, ecart, y = 0) => pts[i % N].clone().addScaledVector(normales[i % N], ecart).setY(y);
+
+  // bande qui suit le circuit, entre deux décalages
+  function bande(g1, y1, g2, y2, mat, repeter, garder) {
+    const pos = [], uv = [], idx = [];
+    for (let i = 0; i <= N; i++) {
+      const a = bord(i, g1, y1), b = bord(i, g2, y2);
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z);
+      uv.push(0, i * pas / repeter, 1, i * pas / repeter);
+      if (i < N && (!garder || garder(i))) idx.push(i*2, i*2+1, i*2+2, i*2+1, i*2+3, i*2+2);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    monde.add(m);
+    return m;
+  }
+  const mat = (options) => new THREE.MeshStandardMaterial({ roughness: .9, side: THREE.DoubleSide, ...options });
+
+  bande(-LARGEUR, .04, LARGEUR, .04, mat({ roughness: .8, map: toileTexture(512, 512, (g, l, h) => {
+    grain(g, l, h, [62, 63, 66], 50, 26000);
+    for (const x of [.3, .7]) { g.fillStyle = 'rgba(15,15,16,.22)'; g.fillRect(l*x - 34, 0, 68, h); }  // trajectoires
+    g.fillStyle = '#e9e7df'; g.fillRect(10, 0, 9, h); g.fillRect(l - 19, 0, 9, h); g.fillRect(l/2 - 3, 0, 6, h/2);
+  }) }), 14);
+  const vibreur = mat({ map: toileTexture(16, 64, g => {
+    g.fillStyle = '#c81d25'; g.fillRect(0, 0, 16, 32); g.fillStyle = '#f2f0ea'; g.fillRect(0, 32, 16, 32);
+  }) });
+  const virage = i => courbure[i % N] > .009;
+  for (const c of [1, -1]) {
+    bande(c * LARGEUR, .05, c * (LARGEUR + 1.2), .09, vibreur, 5, virage);
+    const panneau = toileTexture(128, 512, (g, l, h) => {
+      g.fillStyle = '#d9dde2'; g.fillRect(0, 0, l, h);
+      g.fillStyle = '#0f1f45'; g.fillRect(0, 0, l, h / 2);
+      g.save(); g.translate(l / 2, h / 4); g.rotate(Math.PI / 2);
+      g.fillStyle = '#d8c58c'; g.font = '54px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.fillText('ORVANE', 0, 0); g.restore();
+    }, 1, c);
+    bande(c * MUR, 0, c * MUR, 1.05, mat({ roughness: .5, metalness: .3, map: panneau }), 12);
+  }
+
+  const herbe = new THREE.Mesh(new THREE.PlaneGeometry(2400, 2400), mat({ roughness: 1,
+    map: toileTexture(256, 256, (g, l, h) => grain(g, l, h, [80, 112, 52], 60, 9000), 260, 260) }));
+  herbe.rotation.x = -Math.PI / 2;
+  herbe.receiveShadow = true;
+  monde.add(herbe);
+
+  // arbres, placés loin de la piste
+  const ARBRES = 700, objet = new THREE.Object3D(), teinte = new THREE.Color();
+  const troncs = new THREE.InstancedMesh(new THREE.CylinderGeometry(.35, .5, 3, 6).translate(0, 1.5, 0), mat({ color: 0x5a4030 }), ARBRES);
+  const feuillages = new THREE.InstancedMesh(new THREE.ConeGeometry(2.6, 7, 8).translate(0, 5.8, 0), mat({ flatShading: true }), ARBRES);
+  for (let n = 0; n < ARBRES;) {
+    const x = -380 + hasard() * 760, z = -470 + hasard() * 620;
+    if (pts.some((p, i) => i % 4 === 0 && (p.x - x)**2 + (p.z - z)**2 < 24*24)) continue;
+    objet.position.set(x, 0, z);
+    objet.scale.setScalar(.6 + hasard() * .9);
+    objet.updateMatrix();
+    troncs.setMatrixAt(n, objet.matrix);
+    feuillages.setMatrixAt(n, objet.matrix);
+    feuillages.setColorAt(n, teinte.setHSL(.26 + hasard() * .09, .45, .17 + hasard() * .12));
+    n++;
+  }
+  troncs.castShadow = feuillages.castShadow = true;
+  monde.add(troncs, feuillages);
+
+  // collines à l'horizon
+  for (let i = 0; i < 26; i++) {
+    const a = i / 26 * Math.PI * 2, h = 50 + hasard() * 80;
+    const colline = new THREE.Mesh(new THREE.ConeGeometry(110 + hasard() * 70, h, 9), mat({ color: 0x5d7486, flatShading: true }));
+    colline.position.set(Math.cos(a) * 720, h / 2 - 4, -130 + Math.sin(a) * 720);
+    monde.add(colline);
+  }
+
+  // portique de départ, damier et tribune
+  const boite = (l, h, p, matiere, x, y, z) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(l, h, p), matiere);
+    m.position.set(x, y, z);
+    m.castShadow = m.receiveShadow = true;
+    monde.add(m);
+    return m;
+  };
+  const acier = mat({ color: 0x23262d, metalness: .7, roughness: .4 });
+  for (const z of [-9, 9]) boite(.6, 7, .6, acier, 0, 3.5, z);
+  const enseigne = mat({ map: toileTexture(1024, 96, g => {
+    g.fillStyle = '#0f1f45'; g.fillRect(0, 0, 1024, 96);
+    g.fillStyle = '#d8c58c'; g.font = '60px Georgia'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('GRAND PRIX ORVANE', 512, 50);
+  }) });
+  boite(.5, 1.7, 18.6, [enseigne, enseigne, acier, acier, acier, acier], 0, 7, 0);
+  const damier = new THREE.Mesh(new THREE.PlaneGeometry(2.4, LARGEUR * 2), mat({ map: toileTexture(64, 64, g => {
+    g.fillStyle = '#eee'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#111'; g.fillRect(0, 0, 32, 32); g.fillRect(32, 32, 32, 32);
+  }, 1, 6) }));
+  damier.rotation.x = -Math.PI / 2;
+  damier.position.y = .06;
+  damier.receiveShadow = true;
+  monde.add(damier);
+  for (let r = 0; r < 6; r++) boite(70, 1, 2, mat({ color: 0x8d9096 }), 0, .5 + r, 17 + r * 2);
+  const corps = new THREE.InstancedMesh(new THREE.CapsuleGeometry(.2, .35, 3, 8), mat({}), 480);
+  const tetes = new THREE.InstancedMesh(new THREE.SphereGeometry(.16, 8, 6), mat({}), 480);
+  objet.scale.setScalar(1);
+  for (let i = 0; i < 480; i++) {
+    const r = i % 6, place = Math.floor(i / 6);
+    const x = -34 + place * .85 + (hasard() - .5) * .3;
+    objet.position.set(x, 1.38 + r, 16.6 + r * 2);
+    objet.updateMatrix();
+    corps.setMatrixAt(i, objet.matrix);
+    corps.setColorAt(i, teinte.setHSL(hasard(), .5, .3 + hasard() * .35));
+    objet.position.y += .55;
+    objet.updateMatrix();
+    tetes.setMatrixAt(i, objet.matrix);
+    tetes.setColorAt(i, teinte.setHSL(.07, .45, .3 + hasard() * .4));
+  }
+  monde.add(corps, tetes);
+  boite(72, .3, 14, mat({ color: 0xd9d4c7 }), 0, 10, 23);
+  for (const x of [-35, 0, 35]) boite(.4, 10, .4, acier, x, 5, 29);
+
+  const joueur = voitureDeCourse(peinture, 1);
+  monde.add(joueur.auto);
+  const adversaires = [[0x8a0c14, 7, 62, 27], [0xd9a514, 9, 59, 30], [0xdfe2e6, 4, 65, 25]]
+    .map(([couleur, numero, vmax, adherence]) => {
+      const teint = peinture.clone();
+      teint.color.setHex(couleur);
+      const v = voitureDeCourse(teint, numero);
+      monde.add(v.auto);
+      return { ...v, vmax, adherence };
+    });
+
+  // mini-carte : contour du circuit
+  const xs_ = pts.map(p => p.x), zs = pts.map(p => p.z);
+  const carte = { x: Math.min(...xs_), z: Math.min(...zs),
+    echelle: 116 / Math.max(Math.max(...xs_) - Math.min(...xs_), Math.max(...zs) - Math.min(...zs)) };
+
+  return { monde, lumiere, soleil, pts, tangentes, normales, courbure, pas, joueur, adversaires, carte,
+    camera: new THREE.PerspectiveCamera(62, 1, .3, 2500) };
+}
+
+/* --- état d'une manche --- */
+let etat;
+const touches = { gauche: false, droite: false, gaz: false, frein: false };
+const relacher = () => { for (const t in touches) touches[t] = false; };
+
+function nouvelleManche() {
+  const c = course, depart = (i, ecart) => c.pts[i].clone().addScaledVector(c.normales[i], ecart);
+  const cap = i => Math.atan2(-c.tangentes[i].z, c.tangentes[i].x);
+  const iJ = N - 22, p = depart(iJ, 3);
+  etat = { pos: p, cap: cap(iJ), dir: cap(iJ), capCamera: cap(iJ), v: 0, volant: 0, i: iJ, tour: -1,
+    attente: 3.6, temps: 0, debutTour: 0, meilleur: 0, fini: false, rang: 4, annonce: '' };
+  c.adversaires.forEach((a, k) => {
+    const i = [N - 8, N - 15, N - 29][k];
+    a.voie = [-3, 3, -3][k];
+    a.d = (i - N) * c.pas;        // distance parcourue depuis la ligne
+    a.v = 0;
+  });
+  relacher();
+  $('arrivee').hidden = true;
+  $('dernier').textContent = '';
+  placerAutos(0);
+}
+
+function placerAutos(dt) {
+  const c = course, j = c.joueur;
+  j.auto.position.copy(etat.pos);
+  j.auto.rotation.y = etat.cap;
+  for (const a of c.adversaires) {
+    const s = ((a.d / c.pas) % N + N) % N, i = Math.floor(s), f = s - i;
+    const p = c.pts[i].clone().lerp(c.pts[(i + 1) % N], f).addScaledVector(c.normales[i], a.voie);
+    a.auto.position.copy(p);
+    a.auto.rotation.y = Math.atan2(-c.tangentes[i].z, c.tangentes[i].x);
+    a.trains.forEach(t => t.roue.rotation.z -= a.v * dt / ROUE_R);
+  }
+}
+
+// une image de physique, à pas fixe
+function simuler(dt) {
+  const c = course, e = etat;
+  if (e.attente > 0) {
+    const avant = Math.ceil(e.attente - .6);
+    e.attente -= dt;
+    const apres = Math.ceil(e.attente - .6);
+    if (apres !== avant) bip(apres > 0 ? 440 : 880);
+  }
+  const depart = e.attente <= .6;
+  if (depart && !e.fini) e.temps += dt;
+
+  // pilotage
+  const gaz = depart && !e.fini && touches.gaz, frein = touches.frein || e.fini;
+  const consigne = (touches.gauche ? 1 : 0) - (touches.droite ? 1 : 0);
+  e.volant += (consigne - e.volant) * Math.min(1, dt * 7);
+  const ecartPiste = c.pts[e.i].clone().sub(e.pos).negate().dot(c.normales[e.i]);
+  const herbe = Math.abs(ecartPiste) > LARGEUR + 1.2;
+  if (gaz) e.v += 28 * (1 - e.v / 95) * dt;
+  if (frein) e.v = e.v > 0 && !(touches.frein && e.v < .5) ? Math.max(0, e.v - 38 * dt)
+                 : (touches.frein && !e.fini ? Math.max(-9, e.v - 9 * dt) : 0);
+  e.v -= Math.sign(e.v) * Math.min(Math.abs(e.v), (.6 + .0014 * e.v * e.v + (herbe ? e.v * e.v * .012 : 0)) * dt);
+  e.cap += e.volant * Math.sign(e.v) * Math.min(Math.abs(e.v) / 8, 1) * 2.1 / (1 + Math.abs(e.v) / 35) * dt;
+  let glisse = Math.atan2(Math.sin(e.cap - e.dir), Math.cos(e.cap - e.dir));
+  e.dir += glisse * Math.min(1, dt * (herbe ? 3 : 7));
+  e.pos.x += Math.cos(e.dir) * e.v * dt;
+  e.pos.z -= Math.sin(e.dir) * e.v * dt;
+
+  // position sur le circuit, murs et compte des tours
+  let meilleur = e.i, dMin = Infinity;
+  for (let k = -12; k <= 12; k++) {
+    const i = (e.i + k + N) % N, d = c.pts[i].distanceToSquared(e.pos);
+    if (d < dMin) { dMin = d; meilleur = i; }
+  }
+  const avant = e.i;
+  e.i = meilleur;
+  const ecart = e.pos.clone().sub(c.pts[e.i]).dot(c.normales[e.i]);
+  if (Math.abs(ecart) > MUR - 1.2) {
+    e.pos.addScaledVector(c.normales[e.i], Math.sign(ecart) * (MUR - 1.2) - ecart);
+    const axe = Math.atan2(-c.tangentes[e.i].z, c.tangentes[e.i].x);
+    const angle = Math.atan2(Math.sin(e.dir - axe), Math.cos(e.dir - axe));
+    e.v *= 1 - Math.min(.5, Math.abs(Math.sin(angle)) * .7) - dt * .5;
+    const cible = Math.cos(angle) >= 0 ? axe : axe + Math.PI;       // le rail redresse la voiture
+    const corr = Math.atan2(Math.sin(cible - e.dir), Math.cos(cible - e.dir));
+    e.dir += corr * .5;
+    e.cap += corr * .3;
+  }
+  if (avant > N * .75 && e.i < N * .25) franchir();
+  else if (avant < N * .25 && e.i > N * .75) e.tour--;
+
+  // adversaires : freinent avant les virages
+  for (const a of c.adversaires) {
+    const i = ((Math.floor(a.d / c.pas) % N) + N) % N;
+    let cible = a.vmax;
+    for (let m = 0; m < 70; m += 5) {
+      const k = c.courbure[(i + Math.round(m / c.pas)) % N];
+      cible = Math.min(cible, Math.sqrt(a.adherence / Math.max(k, .001) + 2 * 26 * m));
+    }
+    if (depart) a.v += Math.max(-30 * dt, Math.min(16 * (1 - a.v / 90) * dt, cible - a.v));
+    a.d += a.v * dt;
+
+    // contact entre voitures
+    const dx = e.pos.x - a.auto.position.x, dz = e.pos.z - a.auto.position.z;
+    const long = dx * Math.cos(a.auto.rotation.y) - dz * Math.sin(a.auto.rotation.y);
+    const lat = dx * Math.sin(a.auto.rotation.y) + dz * Math.cos(a.auto.rotation.y);
+    if (Math.abs(long) < 4.7 && Math.abs(lat) < 2.1) {
+      const pousse = (2.1 - Math.abs(lat)) * (Math.sign(lat) || 1);
+      e.pos.x += Math.sin(a.auto.rotation.y) * pousse;
+      e.pos.z += Math.cos(a.auto.rotation.y) * pousse;
+      e.v *= 1 - dt * 2;
+    }
+  }
+  placerAutos(dt);
+
+  // roues, roulis et tangage de la caisse
+  const j = c.joueur;
+  j.trains.forEach(t => {
+    t.roue.rotation.z -= e.v * dt / ROUE_R;
+    if (t.avant) t.support.rotation.y = e.volant * .42 / (1 + Math.abs(e.v) / 30);
+  });
+  const roulis = e.volant * Math.min(1, Math.abs(e.v) / 40) * .045;
+  const tangage = frein && e.v > 2 ? -.025 : gaz ? .012 : 0;
+  j.caisse.rotation.x += (roulis - j.caisse.rotation.x) * Math.min(1, dt * 6);
+  j.caisse.rotation.z += (tangage - j.caisse.rotation.z) * Math.min(1, dt * 5);
+  j.caisse.position.y = herbe && Math.abs(e.v) > 3 ? (Math.random() - .5) * .05 : 0;
+  j.feux.emissiveIntensity = touches.frein ? 4 : 1.2;
+
+  const total = e.tour * N + e.i;
+  if (!e.fini) e.rang = 1 + c.adversaires.filter(a => a.d / c.pas > total).length;
+}
+
+function franchir() {
+  const e = etat;
+  e.tour++;
+  if (e.tour >= 1 && !e.fini) {
+    const t = e.temps - e.debutTour;
+    e.debutTour = e.temps;
+    e.meilleur = e.meilleur ? Math.min(e.meilleur, t) : t;
+    $('dernier').textContent = 'Dernier tour ' + chrono(t);
+    if (e.tour >= TOURS) terminer();
+  }
+}
+const chrono = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`;
+const ordinal = r => r === 1 ? '1re' : r + 'e';
+
+function terminer() {
+  const e = etat;
+  e.fini = true;
+  let record = 0;
+  try { record = +localStorage.getItem('orvane-record') || 0; } catch {}
+  const nouveau = !record || e.temps < record;
+  if (nouveau) try { localStorage.setItem('orvane-record', e.temps); } catch {}
+  $('titre-arrivee').textContent = e.rang === 1 ? 'Victoire !' : `Arrivée en ${ordinal(e.rang)} place`;
+  $('bilan').textContent = `Temps ${chrono(e.temps)}. Meilleur tour ${chrono(e.meilleur)}. ` +
+    (nouveau ? 'Nouveau record.' : `Record ${chrono(record)}.`);
+  $('arrivee').hidden = false;
+  $('rejouer').focus();
+}
+
+/* --- son : moteur continu avec passage des rapports --- */
+let moteurSon = null, muet = false;
+function allumerSon() {
+  try { audio ??= new AudioContext(); audio.resume(); } catch { return; }
+  const gain = audio.createGain(), filtre = audio.createBiquadFilter();
+  gain.gain.value = 0;
+  filtre.type = 'lowpass';
+  filtre.connect(gain).connect(audio.destination);
+  const oscs = [[1, 'sawtooth'], [1.5, 'square'], [.5, 'sawtooth']].map(([mult, type]) => {
+    const o = audio.createOscillator();
+    o.type = type;
+    o.connect(filtre);
+    o.start();
+    return [o, mult];
+  });
+  moteurSon = { gain, filtre, oscs };
+}
+function couperSon() {
+  moteurSon?.oscs.forEach(([o]) => o.stop());
+  moteurSon?.gain.disconnect();
+  moteurSon = null;
+}
+function bip(freq) {
+  if (!audio || muet) return;
+  const o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(.2, audio.currentTime);
+  g.gain.exponentialRampToValueAtTime(.001, audio.currentTime + .35);
+  o.connect(g).connect(audio.destination);
+  o.start();
+  o.stop(audio.currentTime + .4);
+}
+const RAPPORTS = [0, 17, 29, 41, 52, 62, 99];
+function regime(v) {
+  let r = 1;
+  while (r < 6 && v > RAPPORTS[r]) r++;
+  return { rapport: r, tours: .25 + .75 * (v - RAPPORTS[r-1]) / (RAPPORTS[r] - RAPPORTS[r-1]) };
+}
+
+/* --- affichage --- */
+const VUES = ['Poursuite', 'Capot', 'Hélico'];
+let vueCourse = 0, reste = 0;
+function filmer(dt) {
+  const c = course, e = etat, cam = c.camera;
+  const d = Math.atan2(Math.sin(e.cap - e.capCamera), Math.cos(e.cap - e.capCamera));
+  e.capCamera += d * Math.min(1, dt * 5);
+  const h = vueCourse === 1 ? e.cap : e.capCamera, devant = V(Math.cos(h), 0, -Math.sin(h));
+  const [recul, haut, vise] = [[8.6, 3.1, 7], [-.9, 1.4, 14], [17, 13, 6]][vueCourse];
+  cam.position.copy(e.pos).addScaledVector(devant, -recul).setY(haut);
+  cam.lookAt(e.pos.x + devant.x * vise, vueCourse === 1 ? 1.1 : .9, e.pos.z + devant.z * vise);
+  const fov = (cam.aspect < 1 ? 80 : 60) + Math.abs(e.v) * .2;     // sensation de vitesse
+  cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+  cam.updateProjectionMatrix();
+  c.lumiere.position.copy(e.pos).addScaledVector(c.soleil, 70);
+  c.lumiere.target.position.copy(e.pos);
+}
+function tableau() {
+  const c = course, e = etat;
+  $('vitesse').textContent = Math.round(Math.abs(e.v) * 3.6);
+  $('rapport').textContent = e.v < -.5 ? 'R' : regime(Math.abs(e.v)).rapport;
+  $('tour').textContent = `${Math.min(TOURS, Math.max(1, e.tour + 1))}/${TOURS}`;
+  $('rang').textContent = `${e.rang}/4`;
+  $('temps').textContent = chrono(e.temps);
+  const n = Math.ceil(e.attente - .6);
+  $('decompte').textContent = e.attente <= 0 ? '' : n > 0 ? Math.min(3, n) : 'Partez !';
+
+  const g = $('carte').getContext('2d'), { x, z, echelle } = c.carte;
+  const px = p => 12 + (p.x - x) * echelle, pz = p => 12 + (p.z - z) * echelle;
+  g.clearRect(0, 0, 140, 140);
+  g.strokeStyle = 'rgba(255,255,255,.85)'; g.lineWidth = 4; g.beginPath();
+  for (let i = 0; i < N; i += 8) i ? g.lineTo(px(c.pts[i]), pz(c.pts[i])) : g.moveTo(px(c.pts[i]), pz(c.pts[i]));
+  g.closePath(); g.stroke();
+  const point = (p, couleur, r) => { g.fillStyle = couleur; g.beginPath(); g.arc(px(p), pz(p), r, 0, 7); g.fill(); };
+  c.adversaires.forEach(a => point(a.auto.position, '#ff5a5a', 3.5));
+  point(e.pos, '#e8c25a', 5);
+
+  if (moteurSon) {
+    const { tours } = regime(Math.abs(e.v)), t = audio.currentTime;
+    const f = 42 + tours * (touches.gaz ? 120 : 95);
+    moteurSon.oscs.forEach(([o, mult]) => o.frequency.setTargetAtTime(f * mult, t, .05));
+    moteurSon.filtre.frequency.setTargetAtTime(f * (touches.gaz ? 8 : 4), t, .08);
+    moteurSon.gain.gain.setTargetAtTime(muet ? 0 : touches.gaz ? .13 : .06, t, .1);
+  }
+}
+
+function animerCourse(dt) {
+  reste += Math.min(dt, .1);
+  while (reste >= 1 / 90) { simuler(1 / 90); reste -= 1 / 90; }
+  filmer(dt);
+  tableau();
+  rendu.render(course.monde, course.camera);
+}
+
+function cadrerCourse() {
+  if (!course) return;
+  course.camera.aspect = $('scene').clientWidth / $('scene').clientHeight;
+  course.camera.updateProjectionMatrix();
+}
+
+function entrerCourse() {
+  if (enCourse) return;
+  admirer(false);
+  course ??= construireCourse();
+  enCourse = true;
+  orbite.enabled = false;
+  rendu.shadowMap.enabled = true;
+  rendu.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.classList.add('course');
+  document.activeElement?.blur();
+  horloge.getDelta();
+  reste = 0;
+  cadrerCourse();
+  allumerSon();
+  nouvelleManche();
+}
+function quitterCourse() {
+  if (!enCourse) return;
+  enCourse = false;
+  orbite.enabled = true;
+  couperSon();
+  relacher();
+  document.body.classList.remove('course');
+  $('course').focus();
+}
+
+$('course').onclick = entrerCourse;
+$('quitter').onclick = $('retour-showroom').onclick = quitterCourse;
+$('rejouer').onclick = () => { $('rejouer').blur(); nouvelleManche(); };
+const changerVue = () => { vueCourse = (vueCourse + 1) % 3; $('camera').textContent = 'Caméra : ' + VUES[vueCourse]; };
+$('camera').onclick = e => { changerVue(); e.target.blur(); };
+$('son').onclick = e => { muet = !muet; e.target.setAttribute('aria-pressed', !muet); e.target.blur(); };
+
+// clavier : flèches, ou ZQSD (WASD)
+const CLAVIER = { ArrowUp: 'gaz', KeyW: 'gaz', ArrowDown: 'frein', KeyS: 'frein', Space: 'frein',
+  ArrowLeft: 'gauche', KeyA: 'gauche', ArrowRight: 'droite', KeyD: 'droite' };
+addEventListener('keydown', e => {
+  if (!enCourse) return;
+  if (e.code === 'Escape') return quitterCourse();
+  if (e.code === 'KeyC' && !e.repeat) return changerVue();
+  const t = CLAVIER[e.code];
+  if (t && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { touches[t] = true; e.preventDefault(); }
+});
+addEventListener('keyup', e => { if (CLAVIER[e.code]) touches[CLAVIER[e.code]] = false; });
+addEventListener('blur', relacher);
+
+// tactile : plusieurs doigts à la fois
+for (const b of document.querySelectorAll('[data-touche]')) {
+  const appui = oui => e => { e.preventDefault(); touches[b.dataset.touche] = oui; };
+  b.addEventListener('pointerdown', appui(true));
+  for (const fin of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(fin, appui(false));
+  b.addEventListener('contextmenu', e => e.preventDefault());
+}
+
 /* ---------- Boucle ---------- */
 // en mode portrait, on remonte la voiture au-dessus des réglages
 function decaler() {
@@ -487,13 +1123,15 @@ function cadrer() {
   scene.fog.near = distance() + 6;
   scene.fog.far = distance() + 22;
 }
-addEventListener('resize', cadrer);
+addEventListener('resize', () => { cadrer(); cadrerCourse(); });
 cadrer();
 
 const horloge = new THREE.Clock();
 let vitesse = 0;
 rendu.setAnimationLoop(() => {
-  const dt = Math.min(horloge.getDelta(), .05);
+  const ecoule = horloge.getDelta();
+  if (enCourse) return animerCourse(ecoule);
+  const dt = Math.min(ecoule, .05);
   vitesse += ((roule ? 1 : 0) - vitesse) * dt * 1.5;
   roues.forEach(r => r.rotation.z -= vitesse * dt * 14);
   traits.forEach(t => {
