@@ -109,14 +109,17 @@ export const Card = ({ children, style }: { children: ReactNode; style?: StylePr
 export const Head = ({ children }: { children: string }) => <Txt dim bold style={{ fontSize: 14, marginTop: 8, marginHorizontal: 4 }}>{children}</Txt>;
 /** Ligne de menu : ouvre quelque chose, coche une option, ou explique pourquoi c'est indisponible. */
 export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { icon?: LucideIcon; label: string; sub?: string; on?: () => void; right?: ReactNode; danger?: boolean; off?: boolean; picked?: boolean }) {
-  const c = useTheme();
-  return (
-    <Pressable accessibilityRole="button" accessibilityState={{ disabled: off || !on, selected: picked }} disabled={off || !on} onPress={on} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9, opacity: off ? 0.6 : pressed ? 0.6 : 1 })}>
+  const c = useTheme(), box = { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9 } as const;
+  const inside = (
+    <>
       {I && <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: `${danger ? c.danger : c.main}1F` }}><I size={19} color={danger ? c.danger : c.main} strokeWidth={1.9} /></View>}
       <View style={{ flex: 1 }}><Txt style={danger ? { color: c.danger } : undefined}>{label}</Txt>{!!sub && <Txt dim style={{ fontSize: 14 }}>{sub}</Txt>}</View>
       {right ?? (picked ? <Check size={20} color={c.main} /> : on && !off && picked === undefined && !danger ? <ChevronRight size={19} color={c.dim} /> : null)}
-    </Pressable>
+    </>
   );
+  // Sans action, c'est une simple ligne : un lecteur d'écran ne doit pas annoncer un bouton mort
+  if (!on) return <View style={[box, off && { opacity: 0.6 }]}>{inside}</View>;
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!off, selected: picked }} disabled={off} onPress={on} style={({ pressed }) => [box, { opacity: off || pressed ? 0.6 : 1 }]}>{inside}</Pressable>;
 }
 /** Interrupteur identique sur tous les téléphones. */
 function Knob({ label, value, on, off }: { label: string; value: boolean; on: (v: boolean) => void; off?: boolean }) {
