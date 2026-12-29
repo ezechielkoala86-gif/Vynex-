@@ -1,0 +1,197 @@
+/* Un seul monde : la signalisation routière française posée sur la ville. */
+:root {
+  --bitume: #171c27;
+  --blanc: #fbfaf5;
+  --rouge: #d7261e;
+  --bleu: #1c4f9c;
+  --jaune: #ffc933;
+  --vert: #1f9d55;
+  --police: 'Overpass', 'Highway Gothic', system-ui, sans-serif;
+  --haut: env(safe-area-inset-top, 0px);
+  --bas: env(safe-area-inset-bottom, 0px);
+  --gauche: env(safe-area-inset-left, 0px);
+  --droit: env(safe-area-inset-right, 0px);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; overflow: hidden; background: var(--bitume); }
+body {
+  font-family: var(--police);
+  font-weight: 500;
+  color: var(--blanc);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#vue { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+button { font: inherit; color: inherit; border: 0; cursor: pointer; touch-action: manipulation; }
+button:disabled { cursor: default; opacity: 0.45; }
+button:focus-visible { outline: 3px solid var(--jaune); outline-offset: 2px; }
+
+.erreur {
+  position: fixed; inset: auto 16px 40% 16px; margin: auto; max-width: 420px;
+  padding: 16px; border-radius: 10px; background: var(--rouge); text-align: center;
+}
+
+/* ---------- Menu ---------- */
+#menu { position: fixed; inset: 0; pointer-events: none; }
+#menu > * { pointer-events: auto; }
+
+#panneau-ville {
+  position: absolute; top: calc(14px + var(--haut)); left: 50%; transform: translateX(-50%);
+  padding: 5px; background: var(--blanc); border-radius: 10px; box-shadow: 0 6px 18px #0006;
+}
+#panneau-ville h1 {
+  padding: 6px 22px 2px; border: 5px solid var(--rouge); border-radius: 7px;
+  font-size: clamp(26px, 7vw, 46px); font-weight: 900; line-height: 1.15;
+  color: #111; white-space: nowrap; letter-spacing: 0.01em;
+}
+
+#fiche {
+  position: absolute; left: calc(10px + var(--gauche)); right: calc(10px + var(--droit)); bottom: calc(10px + var(--bas));
+  max-height: 62%; overflow-y: auto; overscroll-behavior: contain;
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 14px; border-radius: 14px; background: #171c27eb; border: 2px solid #ffffff24;
+}
+#fiche > * { flex-shrink: 0; }
+
+.choix { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 8px; text-align: center; }
+.choix h2 { font-size: 22px; font-weight: 900; line-height: 1.2; }
+.choix p { font-size: 13px; opacity: 0.75; }
+.fleche { height: 44px; border-radius: 9px; background: #ffffff1c; font-size: 28px; line-height: 1; }
+
+.jauges { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; align-items: center; font-size: 12px; }
+.jauges dd { height: 7px; border-radius: 4px; background: #ffffff1f; overflow: hidden; }
+.jauges i { display: block; height: 100%; background: var(--jaune); transition: width 0.25s; }
+
+#couleurs { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
+#couleurs button { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #ffffff55; }
+#couleurs button[aria-pressed='true'] { border-color: var(--blanc); box-shadow: 0 0 0 3px var(--jaune); }
+
+#acheter { padding: 10px; border-radius: 9px; background: var(--jaune); color: #1a1400; font-weight: 900; }
+
+/* Les modes sont des panneaux de direction. */
+.modes { display: flex; flex-direction: column; gap: 6px; }
+.modes button {
+  display: flex; flex-direction: column; text-align: left; padding: 7px 34px 6px 12px;
+  border-radius: 8px; background: var(--bleu); box-shadow: inset 0 0 0 2px var(--bleu), inset 0 0 0 4px var(--blanc);
+  position: relative;
+}
+.modes button:not(#reprendre)::after { content: '➜'; position: absolute; right: 14px; top: 50%; translate: 0 -50%; font-size: 18px; }
+.modes b { font-size: 17px; font-weight: 900; }
+.modes span { font-size: 12px; opacity: 0.85; }
+.modes #reprendre {
+  background: var(--vert); box-shadow: inset 0 0 0 2px var(--vert), inset 0 0 0 4px var(--blanc);
+  align-items: center; padding: 11px; font-weight: 900; font-size: 17px;
+}
+
+.pied { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+#solde { color: var(--jaune); font-weight: 900; font-size: 20px; font-variant-numeric: tabular-nums; }
+#menu-nuit { padding: 6px 16px; border-radius: 8px; background: #ffffff1c; font-weight: 700; }
+.aide { font-size: 12px; line-height: 1.45; opacity: 0.65; }
+@media (pointer: coarse) { .aide { display: none; } }
+
+@media (min-width: 720px), (orientation: landscape) and (max-height: 520px) {
+  #fiche {
+    right: auto; width: min(360px, 46vw); top: calc(10px + var(--haut)); max-height: none;
+  }
+  #panneau-ville { left: calc(min(360px, 46vw) + (100% - min(360px, 46vw)) / 2 + 5px); }
+  #panneau-ville h1 { font-size: clamp(24px, 4.4vw, 46px); }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  #fiche { gap: 6px; padding: 9px; }
+  .choix p, .jauges, .modes span { display: none; }
+  .fleche { height: 34px; }
+  .modes { gap: 4px; }
+  .modes button { padding-block: 8px 6px; }
+  .modes #reprendre { padding: 7px; }
+}
+
+/* ---------- En jeu ---------- */
+#hud { position: fixed; inset: 0; pointer-events: none; }
+#hud button, #carte { pointer-events: auto; }
+
+#mission {
+  position: absolute; top: calc(10px + var(--haut)); left: calc(10px + var(--gauche));
+  width: min(300px, calc(100% - 170px)); padding: 9px 12px;
+  border-radius: 8px; background: var(--bleu); box-shadow: inset 0 0 0 2px var(--bleu), inset 0 0 0 4px var(--blanc), 0 4px 12px #0005;
+  display: flex; flex-direction: column; gap: 1px;
+}
+#mission strong { font-weight: 900; font-size: 15px; }
+#mission span { font-size: 12px; line-height: 1.35; }
+#chrono { font-size: 24px; font-weight: 900; color: var(--jaune); font-variant-numeric: tabular-nums; }
+#chrono:empty { display: none; }
+
+#barre {
+  position: absolute; top: calc(116px + var(--haut)); left: calc(10px + var(--gauche));
+  display: flex; flex-direction: column; gap: 5px; align-items: flex-start;
+}
+#barre button {
+  min-width: 70px; padding: 5px 9px; border-radius: 7px; background: #171c27b8;
+  font-size: 12px; font-weight: 700; border: 1px solid #ffffff38;
+}
+
+#droite {
+  position: absolute; top: calc(10px + var(--haut)); right: calc(10px + var(--droit));
+  display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+}
+#carte { width: 136px; height: 136px; border-radius: 50%; border: 4px solid var(--blanc); box-shadow: 0 4px 14px #0006; }
+.porte-monnaie {
+  display: flex; align-items: center; gap: 7px; padding: 4px 12px 2px 6px; border-radius: 20px;
+  background: #171c27cc; font-size: 18px; font-weight: 900; font-variant-numeric: tabular-nums;
+}
+.porte-monnaie i { width: 18px; height: 18px; border-radius: 50%; background: var(--jaune); box-shadow: inset 0 0 0 3px #d99a00; margin-bottom: 2px; }
+
+#compteur {
+  position: absolute; left: calc(14px + var(--gauche)); bottom: calc(14px + var(--bas));
+  width: 92px; height: 92px; border-radius: 50%; background: var(--blanc); border: 10px solid var(--rouge);
+  outline: 2px solid var(--blanc); color: #111;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+}
+#compteur b { font-size: 30px; font-weight: 900; font-variant-numeric: tabular-nums; margin-top: 4px; }
+#compteur small { font-size: 10px; font-weight: 700; }
+
+/* Boutons tactiles : visibles seulement avec un doigt. */
+#tactile { display: none; }
+@media (pointer: coarse) {
+  #tactile { display: block; }
+  .volant, .pedales { position: absolute; bottom: calc(14px + var(--bas)); touch-action: none; }
+  .volant { left: calc(12px + var(--gauche)); display: flex; gap: 10px; }
+  .pedales { right: calc(12px + var(--droit)); display: grid; grid-template-columns: repeat(2, 76px); gap: 10px; }
+  #tactile button {
+    width: 76px; height: 76px; border-radius: 50%; background: #171c279e; border: 2px solid #ffffff66;
+    display: grid; place-items: center; touch-action: none;
+  }
+  #tactile svg { width: 38px; height: 38px; fill: var(--blanc); pointer-events: none; }
+  #tactile .petit { height: 50px; border-radius: 12px; font-size: 12px; font-weight: 700; line-height: 1.15; }
+  #tactile [data-cmd='gaz'] { background: #1f9d55cc; }
+  #tactile [data-cmd='frein'] { background: #d7261eb8; }
+  #tactile button.appuie { transform: scale(0.93); background: var(--jaune); }
+  #tactile button.appuie svg { fill: #1a1400; }
+  #tactile button.petit.appuie { color: #1a1400; }
+  #compteur { bottom: calc(106px + var(--bas)); width: 74px; height: 74px; border-width: 8px; }
+  #compteur b { font-size: 24px; }
+}
+@media (pointer: coarse) and (orientation: landscape) {
+  #compteur { left: 50%; translate: -50% 0; bottom: calc(10px + var(--bas)); }
+  #barre { flex-direction: row; top: calc(8px + var(--haut)); left: calc(min(300px, 100% - 170px) + 18px + var(--gauche)); flex-wrap: wrap; max-width: calc(100% - min(300px, 100% - 170px) - 190px); }
+  #carte { width: 112px; height: 112px; }
+}
+
+#annonce {
+  position: fixed; left: 50%; top: 27%; translate: -50% 0; width: max-content; max-width: calc(100% - 32px);
+  padding: 8px 18px 6px; border-radius: 10px; background: var(--jaune); color: #1a1400;
+  font-size: 22px; font-weight: 900; text-align: center; pointer-events: none;
+  opacity: 0; scale: 0.8; transition: opacity 0.18s, scale 0.18s;
+}
+#annonce.visible { opacity: 1; scale: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}

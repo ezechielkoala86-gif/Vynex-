@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Turbo Ville</title>
+  <meta name="claude:search" content="Jeu de voiture en 3D dans une ville, à jouer au clavier ou au doigt. On conduit en balade libre, on fait le taxi ou un contre-la-montre, on saute sur des tremplins et on achète de nouvelles voitures avec les pièces ramassées.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <canvas id="vue" aria-label="Vue de la ville"></canvas>
+
+  <p id="erreur" class="erreur" hidden>Le moteur 3D n'a pas pu être chargé. Vérifie ta connexion à Internet puis recharge la page.</p>
+
+  <main id="menu">
+    <!-- Titre en forme de panneau d'entrée d'agglomération. -->
+    <header id="panneau-ville">
+      <h1>TURBO VILLE</h1>
+    </header>
+
+    <section id="fiche">
+      <div class="choix">
+        <button type="button" id="precedente" class="fleche" aria-label="Voiture précédente">‹</button>
+        <div>
+          <h2 id="nom-voiture">La Puce</h2>
+          <p id="desc-voiture">Petite citadine, facile à conduire.</p>
+        </div>
+        <button type="button" id="suivante" class="fleche" aria-label="Voiture suivante">›</button>
+      </div>
+
+      <dl class="jauges">
+        <dt>Vitesse</dt><dd><i id="jauge-vitesse"></i></dd>
+        <dt>Accélération</dt><dd><i id="jauge-accel"></i></dd>
+        <dt>Tenue de route</dt><dd><i id="jauge-route"></i></dd>
+      </dl>
+
+      <div id="couleurs" role="group" aria-label="Couleur de la voiture"></div>
+      <button type="button" id="acheter" hidden></button>
+
+      <div class="modes">
+        <button type="button" id="reprendre" hidden>Reprendre la partie</button>
+        <button type="button" data-mode="balade"><b>Balade libre</b><span>Explore, saute, ramasse les pièces</span></button>
+        <button type="button" data-mode="taxi"><b>Taxi</b><span>Emmène des clients avant la fin du temps</span></button>
+        <button type="button" data-mode="course"><b>Contre-la-montre</b><span>Huit points de passage, bats ton record</span></button>
+      </div>
+
+      <div class="pied">
+        <p><span id="solde">0</span> pièces</p>
+        <button type="button" id="menu-nuit">Nuit</button>
+      </div>
+      <p class="aide">Clavier : ZQSD ou flèches pour conduire, Espace frein à main, H klaxon, C caméra, N nuit, R remettre sur la route, P menu.</p>
+    </section>
+  </main>
+
+  <div id="hud" hidden>
+    <div id="mission">
+      <strong id="mission-titre"></strong>
+      <span id="mission-texte"></span>
+      <b id="chrono"></b>
+    </div>
+    <nav id="barre">
+      <button type="button" id="retour">Menu</button>
+      <button type="button" id="camera">Caméra</button>
+      <button type="button" id="replacer">Replacer</button>
+      <button type="button" id="nuit">Nuit</button>
+      <button type="button" id="son">Son</button>
+    </nav>
+    <div id="droite">
+      <canvas id="carte" width="320" height="320" aria-label="Plan du quartier"></canvas>
+      <p class="porte-monnaie"><i></i><span id="argent">0</span></p>
+    </div>
+    <!-- Compteur dessiné comme un panneau de limitation de vitesse. -->
+    <div id="compteur"><b id="vitesse">0</b><small>km/h</small></div>
+
+    <div id="tactile">
+      <div class="volant">
+        <button type="button" data-cmd="gauche" aria-label="Tourner à gauche"><svg viewBox="0 0 24 24"><path d="M15 4 6 12l9 8z"/></svg></button>
+        <button type="button" data-cmd="droite" aria-label="Tourner à droite"><svg viewBox="0 0 24 24"><path d="m9 4 9 8-9 8z"/></svg></button>
+      </div>
+      <div class="pedales">
+        <button type="button" data-cmd="klaxon" class="petit">Klaxon</button>
+        <button type="button" data-cmd="main" class="petit">Frein à main</button>
+        <button type="button" data-cmd="frein" aria-label="Freiner ou reculer"><svg viewBox="0 0 24 24"><path d="m4 9 8 9 8-9z"/></svg></button>
+        <button type="button" data-cmd="gaz" aria-label="Accélérer"><svg viewBox="0 0 24 24"><path d="m4 15 8-9 8 9z"/></svg></button>
+      </div>
+    </div>
+  </div>
+
+  <p id="annonce" role="status" aria-live="polite"></p>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="js/base.js"></script>
+  <script src="js/formes.js"></script>
+  <script src="js/voiture.js"></script>
+  <script src="js/ville.js"></script>
+  <script src="js/trafic.js"></script>
+  <script src="js/jeu.js"></script>
+  <script src="js/son.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>
