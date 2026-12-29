@@ -4,10 +4,10 @@ import Animated, { useAnimatedProps, useFrameCallback, useSharedValue, type Shar
 import Svg, { Defs, Path, RadialGradient, Stop } from 'react-native-svg';
 import { usePrefs, useTheme } from '../../core/theme';
 
-export type Mood = 'idle' | 'listen' | 'think' | 'speak';
+export type Mood = 'idle' | 'listen' | 'hear' | 'think' | 'speak';
 const Shape = Animated.createAnimatedComponent(Path), N = 10, MID = 100;
 /** Pour chaque moment : déformation, vitesse, taille. */
-const FEEL: Record<Mood, [number, number, number]> = { idle: [0.05, 0.5, 52], listen: [0.1, 1, 56], think: [0.17, 2.1, 50], speak: [0.2, 1.5, 60] };
+const FEEL: Record<Mood, [number, number, number]> = { idle: [0.05, 0.5, 52], listen: [0.1, 1, 56], hear: [0.24, 2, 62], think: [0.17, 2.1, 50], speak: [0.2, 1.5, 60] };
 /** Contour fermé et lisse. La déformation monte puis redescend : la boule redevient ronde, puis recommence. */
 export function outline(t: number, amp: number, r: number, shift: number): string {
   'worklet';
@@ -30,7 +30,7 @@ function Layer({ t, amp, r, shift, grow, fill, opacity }: { t: SharedValue<numbe
 /** Boule vivante du mode vocal. « level » : volume du micro, de 0 à 1. */
 export function Blob({ mood, level, size = 230 }: { mood: Mood; level: number; size?: number }) {
   const c = useTheme(), motion = usePrefs((s) => s.motion), t = useSharedValue(0), amp = useSharedValue(FEEL.idle[0]), r = useSharedValue(FEEL.idle[2]), goal = useSharedValue({ amp: 0.05, speed: 0.5, r: 52, talk: false }), skip = useSharedValue(0);
-  useEffect(() => { const [a, speed, s] = FEEL[mood], v = mood === 'listen' ? level : 0; goal.value = { amp: a + v * 0.22, speed: speed + v, r: s + v * 13, talk: mood === 'speak' }; }, [mood, level]);
+  useEffect(() => { const [a, speed, s] = FEEL[mood], v = mood === 'listen' ? level : 0; goal.value = { amp: a + v * 0.22, speed: speed + v, r: s + v * 13, talk: mood === 'speak' || mood === 'hear' }; }, [mood, level]);
   const loop = useFrameCallback((f) => {
     // 30 images par seconde suffisent, et ménagent les petits téléphones
     skip.value += f.timeSincePreviousFrame ?? 16; if (skip.value < 30) return;

@@ -136,6 +136,19 @@ const EN: Record<string, string> = {
   "Réponses immédiates : messages, traductions, questions du quotidien.": "Instant answers: messages, translations, everyday questions.",
   "Prend plus de temps pour raisonner : calculs, code, sujets complexes.": "Takes more time to reason: calculations, code, complex topics.",
   "Le modèle le plus capable, pour les travaux longs et précis.": "The most capable model, for long and precise work.",
+  "Liaison vocale invalide.": "Invalid voice link.",
+  "Discussion trop longue ou invalide.": "This conversation is too long or invalid.",
+  "Le mode vocal a été ouvert trop de fois aujourd'hui. Réessayez demain.": "Voice mode was opened too many times today. Try again tomorrow.",
+  "Féminine, claire et naturelle": "Female, clear and natural",
+  "Masculine, posée et chaleureuse": "Male, steady and warm",
+  "Féminine, enjouée": "Female, cheerful",
+  "Masculine, assurée": "Male, confident",
+  "Féminine, douce et calme": "Female, soft and calm",
+  "Masculine, vive": "Male, lively",
+  "Féminine, lumineuse": "Female, bright",
+  "Masculine, grave": "Male, deep",
+  "Masculine, expressive": "Male, expressive",
+  "Neutre et équilibrée": "Neutral and balanced",
 };
 /** Texte venu de la base ou du serveur, dans la langue de l'app. Inconnu : rendu tel quel. */
 export const dit = (m: string): string => (globalThis.__en ? EN[m] : VOUS[m]) ?? m;

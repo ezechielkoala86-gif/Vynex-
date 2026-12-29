@@ -13,10 +13,11 @@ export async function noteError(e: unknown) {
   await AsyncStorage.setItem(ERRORS, JSON.stringify([...old, { at: Date.now(), reason: 101, text: `${x?.message ?? String(e)}\n${x?.stack ?? ''}`.slice(0, 900) }].slice(-5))).catch(() => {});
 }
 const phone = () => `${Device.modelName ?? ''}, Android ${Device.osVersion ?? ''}`.slice(0, 80);
+const note = async (reason: number, text: string) => { try { await supabase.from('app_journal').insert({ version: Constants.expoConfig?.version ?? '', device: phone(), entries: [{ at: Date.now(), reason, text }] }); } catch { /* sans réseau : tant pis */ } };
 /** Résultat de l'IA vidéo sur ce téléphone, pour savoir à distance si elle tourne : état, durée par image, taille traitée. */
-export async function noteImage(text: string) {
-  try { await supabase.from('app_journal').insert({ version: Constants.expoConfig?.version ?? '', device: phone(), entries: [{ at: Date.now(), reason: 102, text }] }); } catch { /* sans réseau : tant pis */ }
-}
+export const noteImage = (text: string) => note(102, text);
+/** Discussion vocale terminée : temps d'ouverture et de réponse, nombre de coupures. Jamais un mot de ce qui s'est dit. */
+export const noteVoice = (text: string) => note(103, text);
 let opened = -1, done = false;
 /** À appeler quand le premier écran est là. Au-delà de 30 s, l'app avait été lancée par une alerte : ce n'est pas une ouverture. */
 export function noteStart() { if (opened >= 0) return; try { const ms = alertes?.age?.() ?? -1; opened = ms > 0 && ms < 30_000 ? Math.round(ms) : 0; } catch { opened = 0; } }

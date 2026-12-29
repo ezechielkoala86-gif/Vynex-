@@ -32,7 +32,7 @@ Crée un projet sur livekit.io et note l'URL, la clé et le secret.
 `npx supabase functions deploy serveur`, déjà fait pour le projet Vynex. Ajoute ensuite les secrets dans Supabase > Edge Functions > Secrets :
 - Appels : `LIVEKIT_URL`, `LIVEKIT_API_KEY`, `LIVEKIT_API_SECRET`
 - Alertes app fermée : `FIREBASE_SERVICE_ACCOUNT` (le fichier JSON entier), et `google-services.json` dans `apps/mobile`
-- Vynex AI : `OPENAI_API_KEY`, et au choix `OPENAI_MODEL`, `OPENAI_TRANSCRIBE_MODEL`
+- Vynex AI : `OPENAI_API_KEY`, et au choix `OPENAI_MODEL`, `OPENAI_TRANSCRIBE_MODEL`, `OPENAI_REALTIME_MODEL` (mode vocal, `gpt-realtime-2.1-mini` si rien n'est mis). `VYNEX_DIRECT` à `non` coupe la discussion en direct : l'app garde l'ancien mode vocal
 
 ### 4. Application
 ```

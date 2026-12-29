@@ -17,6 +17,7 @@ Messagerie pour Android : messages, vocaux, photos, groupes, canaux, stories, ap
 - Les messages ne sont pas chiffrés de bout en bout : ne jamais l'écrire dans l'app.
 - L'app doit répondre tout de suite sur un téléphone modeste. Une icône est une lettre d'une police (`outils/icones.py`), jamais un dessin SVG. Un panneau s'ouvre dans l'app (`src/core/layer.tsx`), pas dans une fenêtre `Modal`. Une ligne de liste ne se redessine que si elle change (`src/core/same.ts`, `src/core/seen.ts`).
 - Un message s'affiche avant que son fichier soit prêt (`wait` dans `src/features/messages/outbox.ts`) : le vocal ou la photo se termine derrière, puis part.
+- Le mode vocal de l'IA est une liaison directe entre le téléphone et OpenAI (WebRTC, `src/features/ai/oral.ts`). Le serveur la règle (route `ai/direct`) et garde la clé. Les règles de la discussion sont dans `oralPlan.ts`, testées seules. Si la liaison est impossible, `Relay.tsx` prend la suite : enregistrer, envoyer, lire la réponse. Rien n'est écrit ni gardé, sauf si la personne active « Garder le texte ».
 
 ## Vérifier
 

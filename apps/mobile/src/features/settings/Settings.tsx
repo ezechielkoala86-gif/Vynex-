@@ -29,7 +29,7 @@ import { Button, Card, Empty, Field, Head, Item, Line, Screen, Toggle, Txt } fro
 import { ModelList } from '../ai/Ai';
 import { useModels, useServices } from '../ai/api';
 import { retryNatural } from '../ai/natural';
-import { VoiceList } from '../ai/VoiceList';
+import { LiveVoices, VoiceList } from '../ai/VoiceList';
 import { phoneVoices, quiet, sample, say } from '../ai/speech';
 import { useAuth } from '../auth/store';
 import { authMessage, phoneE164, phonePretty } from '../auth/validation';
@@ -158,13 +158,15 @@ function Lang() {
 }
 /* ── Voix ── */
 function VoicePage() {
-  const v = useModels().data?.voix, p = usePrefs(), nat = !!v?.on && p.nat, q = useQuery(voicesQ()), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice, ...(v?.on && { nat: false }) }); test(); };
-  return <><Txt dim style={{ fontSize: 14 }}>{nat ? 'La voix naturelle lit les réponses de Vynex AI. Si elle est indisponible, celle du téléphone prend la suite.' : 'Ces voix sont celles de votre téléphone. Elles lisent les réponses de Vynex AI.'}</Txt>
-    <Head>Voix naturelle</Head><Card><Toggle label="Voix naturelle" sub={!v ? 'Vérification…' : !v.on ? 'Pas encore activée par le responsable' : `${v.used.toLocaleString('fr-FR')} caractères lus sur ${v.limit.toLocaleString('fr-FR')} ce mois-ci`} value={nat} off={!v?.on} on={(x) => p.set({ nat: x })} /></Card>{nat && <VoiceList onPick={(x) => { retryNatural(); sample(x); }} />}{!!v?.on && <Txt dim style={{ fontSize: 14 }}>Seul le texte de la réponse à lire est envoyé à ElevenLabs, quand vous l'écoutez. Les exemples ne comptent pas dans la limite.</Txt>}
-    <Head>Voix du téléphone</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!nat && !p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={!nat && p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}
-    <Choice label="Vitesse de lecture" value={String(p.rate)} onChange={(x) => p.set({ rate: Number(x) })} options={[['0.8', 'Lente'], ['1', 'Normale'], ['1.25', 'Rapide'], ['1.5', 'Très rapide']]} /><Button label="Écouter un exemple" kind="soft" onPress={test} />
-    <Head>Microphone</Head><Card><Toggle label="Réduction du bruit" sub="Pendant les appels et les salons vocaux" value={p.noise} on={(noise) => p.set({ noise })} /></Card>
-    <Choice label="Sensibilité du microphone" value={String(p.sens)} onChange={(x) => p.set({ sens: Number(x) })} options={[['1', 'Faible'], ['2', 'Normale'], ['3', 'Forte']]} /><Txt dim style={{ fontSize: 14 }}>Pour le mode vocal de Vynex AI. Faible dans un endroit bruyant, forte si vous parlez doucement.</Txt></>;
+  const m = useModels().data, v = m?.voix, p = usePrefs(), nat = !!v?.on && p.nat, q = useQuery(voicesQ()), test = () => { quiet(); say('Bonjour, je suis Vynex AI. Voici ma voix.'); }, choose = (voice: string) => { p.set({ voice, ...(v?.on && { nat: false }) }); test(); };
+  return <><Head>Mode vocal</Head><Txt dim style={{ fontSize: 14 }}>{m?.direct?.on === false ? 'La discussion en direct n\'est pas encore activée par le responsable. Le mode vocal répond un peu plus lentement.' : 'Pour parler avec Vynex AI comme au téléphone. Touchez une voix pour l\'entendre.'}</Txt>{m?.direct?.on !== false && <LiveVoices />}
+    <Card><Toggle label="Interrompre en parlant" sub="Sinon, touchez la boule. À couper si l'IA s'arrête toute seule" value={p.cutIn} on={(cutIn) => p.set({ cutIn })} /><Line inset={16} /><Toggle label="Garder le texte" sub="Ce qui se dit s'ajoute à l'historique de Vynex AI" value={p.keepText} on={(keepText) => p.set({ keepText })} /></Card>
+    <Choice label="Sensibilité du microphone" value={String(p.sens)} onChange={(x) => p.set({ sens: Number(x) })} options={[['1', 'Faible'], ['2', 'Normale'], ['3', 'Forte']]} /><Txt dim style={{ fontSize: 14 }}>Faible dans un endroit bruyant, forte si vous parlez doucement.</Txt>
+    <Choice label="Vitesse de la voix" value={String(p.rate)} onChange={(x) => p.set({ rate: Number(x) })} options={[['0.8', 'Lente'], ['1', 'Normale'], ['1.25', 'Rapide'], ['1.5', 'Très rapide']]} />
+    <Head>Lecture des réponses écrites</Head><Txt dim style={{ fontSize: 14 }}>{nat ? 'La voix naturelle lit les réponses de Vynex AI. Si elle est indisponible, celle du téléphone prend la suite.' : 'Ces voix sont celles de votre téléphone. Elles lisent les réponses de Vynex AI.'}</Txt>
+    <Card><Toggle label="Voix naturelle" sub={!v ? 'Vérification…' : !v.on ? 'Pas encore activée par le responsable' : `${v.used.toLocaleString('fr-FR')} caractères lus sur ${v.limit.toLocaleString('fr-FR')} ce mois-ci`} value={nat} off={!v?.on} on={(x) => p.set({ nat: x })} /></Card>{nat && <VoiceList onPick={(x) => { retryNatural(); sample(x); }} />}{!!v?.on && <Txt dim style={{ fontSize: 14 }}>Seul le texte de la réponse à lire est envoyé à ElevenLabs, quand vous l'écoutez. Les exemples ne comptent pas dans la limite.</Txt>}
+    <Head>Voix du téléphone</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!nat && !p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={!nat && p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}<Button label="Écouter un exemple" kind="soft" onPress={test} />
+    <Head>Appels</Head><Card><Toggle label="Réduction du bruit" sub="Pendant les appels et les salons vocaux" value={p.noise} on={(noise) => p.set({ noise })} /></Card></>;
 }
 /* ── Intégrations ── */
 type Ask = [string, string, () => Promise<{ granted: boolean }>];
@@ -174,7 +176,7 @@ function Links() {
   useFocusEffect(useCallback(() => { void q.refetch(); }, []));
   const flip = () => (p.ai ? confirm('Déconnecter Vynex AI ?', 'Rien ne sera plus envoyé à OpenAI. Vos conversations avec l\'IA restent enregistrées.', 'Déconnecter', () => p.set({ ai: false })) : p.set({ ai: true }));
   return <><Head>Applications connectées</Head><Card><Toggle label="OpenAI, pour Vynex AI" sub={!s.data ? 'Vérification…' : !s.data.ia ? 'Pas encore activé par le responsable' : p.ai ? `Connecté${m ? `, ${m.used} demande${m.used > 1 ? 's' : ''} aujourd'hui` : ''}` : 'Déconnecté'} value={p.ai && !!s.data?.ia} off={!s.data?.ia} on={flip} /></Card>
-    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
+    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris votre voix en mode vocal et les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
     <Head>Autorisations du téléphone</Head><Card>{ASKS.map(([l, d], i) => <View key={l}>{i > 0 && <Line inset={14} />}<Item label={l} sub={d} right={<Txt dim style={{ fontSize: 14 }}>{q.data ? (q.data[i] ? 'Autorisé' : 'Non autorisé') : ''}</Txt>} /></View>)}</Card><Button label="Gérer les autorisations" kind="soft" onPress={() => void Linking.openSettings()} /></>;
 }
 /* ── Stockage et données ── */

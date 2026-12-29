@@ -1,55 +1,110 @@
-import { AudioLines, Mic, Settings2, X } from '../../core/icones';
 import { randomUUID } from 'expo-crypto';
+import { useKeepAwake } from 'expo-keep-awake';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { AppState, Pressable, useWindowDimensions, Vibration, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { client, reload } from '../../core/db';
-import { sheet, why } from '../../core/dialog';
+import { api } from '../../core/api';
+import { reload } from '../../core/db';
+import { sheet, toast, why } from '../../core/dialog';
+import { AudioLines, Mic, MicOff, Settings2, Volume2, X, type IconType } from '../../core/icones';
+import { noteVoice } from '../../core/journal';
 import type { S } from '../../core/nav';
+import { level as speed } from '../../core/reseau';
 import { usePrefs, useTheme } from '../../core/theme';
-import { Button, Ico, Txt } from '../../core/ui';
+import { Ico, Txt } from '../../core/ui';
 import { useCalls } from '../calls/CallProvider';
-import { streamAi, transcribeAudio, useModels, type AiMsg, type Catalogue } from './api';
-import { VoiceList } from './VoiceList';
+import { useModels } from './api';
+import { Blob, type Mood } from './Blob';
+import { natural } from './natural';
+import { asking, giveSound, talk, type Talk } from './oral';
+import { kept, type Line, type State, type Step } from './oralPlan';
+import { Relay, type Spare } from './Relay';
 import { trouble } from './trouble';
-import { Blob } from './Blob';
-import { natural, retryNatural } from './natural';
-import { quiet, sample, say, useDictation } from './speech';
+import { LiveVoices } from './VoiceList';
 
-type Step = 'idle' | 'listen' | 'think' | 'speak';
-const SAY: Record<Step, string> = { idle: 'Touchez la boule pour parler', listen: 'Parlez, je réponds dès que vous vous arrêtez', think: 'Vynex AI réfléchit…', speak: 'Vynex AI parle' };
-/** Mode vocal : écoute, comprend, répond à voix haute, puis écoute de nouveau. */
+const SAY: Record<Step, string> = { idle: 'Touchez la boule pour parler', connect: 'Un instant…', listen: 'Parlez, je vous écoute', hear: 'Je vous écoute', think: 'Vynex AI réfléchit…', speak: 'Vynex AI parle' };
+const TOUCH: Record<Step, string> = { idle: 'Parler', connect: 'Annuler', listen: 'À l\'écoute', hear: 'J\'ai fini de parler', think: 'Arrêter', speak: 'Interrompre' };
+const MOOD: Record<Step, Mood> = { idle: 'idle', connect: 'idle', listen: 'listen', hear: 'hear', think: 'think', speak: 'speak' };
+const Awake = () => { useKeepAwake('vocal', { suppressDeactivateWarnings: true }); return null; };
+/** La liaison directe n'a pas pu s'ouvrir sur ce réseau : inutile de la faire attendre de nouveau avant dix minutes. */
+let blocked = 0;
+/** Mode vocal : on parle normalement, l'IA répond aussitôt et se tait dès qu'on lui coupe la parole. Rien ne s'écrit à l'écran. */
 export function AiVoice({ navigation: n }: S<'AiVoice'>) {
-  const c = useTheme(), { call } = useCalls(), models = useModels(), nvoice = usePrefs((x) => x.nvoice), [step, setStep] = useState<Step>('idle'), [m, setM] = useState<AiMsg[]>([]), [bad, setBad] = useState(''), id = useRef<string>(randomUUID()), all = useRef<AiMsg[]>([]), run = useRef(0), blank = useRef(0), ctl = useRef<AbortController>(undefined), list = useRef<React.ComponentRef<typeof ScrollView>>(null);
-  const mic = useDictation((heard) => void (heard ? turn() : deaf()));
-  // Limite atteinte : le dire tout de suite, sans faire parler la personne pour rien
-  const full = () => { const d = client.getQueryData<Catalogue>(['ai-models']); const day = new Date(client.getQueryState(['ai-models'])?.dataUpdatedAt ?? 0).toDateString(); if (!d || d.used < d.limit || day !== new Date().toDateString()) return false; run.current++; quiet(); setStep('idle'); setBad(`Vous avez utilisé vos ${d.limit} demandes à Vynex AI aujourd'hui. Le compteur repart à minuit.`); return true; };
-  const show = (x: AiMsg[]) => { all.current = x; setM(x); };
-  const fail = (at: string, e: unknown) => { setBad(why(e)); setStep('idle'); if (/limite/.test(why(e))) void models.refetch(); else void trouble(at, e); };
-  const listen = async () => { if (full()) return; const k = ++run.current; setBad(''); quiet(); try { const ok = await mic.start(true); if (k !== run.current) return void mic.cancel(); setStep(ok ? 'listen' : 'idle'); if (!ok) setBad('Le micro n\'est pas autorisé. Ouvrez les réglages du téléphone, puis autorisez-le pour Vynex.'); } catch (e) { if (k === run.current) fail('micro', e); } };
-  const pause = () => { run.current++; ctl.current?.abort(); quiet(); void mic.cancel(); setStep('idle'); };
-  // Rien entendu : on réécoute tout seul, trois fois, avant de se mettre en veille pour la batterie
-  const deaf = () => { if (++blank.current < 3) return void mic.cancel().then(listen); blank.current = 0; pause(); setBad('Je n\'ai rien entendu. Touchez la boule et parlez plus près du téléphone.'); };
-  const turn = async () => {
-    const k = ++run.current; let at = 'enregistrement'; setStep('think');
-    try {
-      const audio = await mic.finish(); if (!audio) throw new Error('Aucun son enregistré. Réessayez.'); at = 'transcription'; const t = audio ? await transcribeAudio(audio) : ''; if (k !== run.current) return;
-      if (!t) return deaf();
-      const base: AiMsg[] = [...all.current, { role: 'user', content: t }]; blank.current = 0; show(base); ctl.current = new AbortController(); at = 'réponse'; let told = 0, left = 0, over = false;
-      const next = () => { left--; if (k === run.current && over && left <= 0) setTimeout(() => { if (k === run.current) void listen(); }, 300); }, tell = (x: string) => { if (!x.trim() || k !== run.current) return; left++; setStep('speak'); say(x, next, () => setBad('Votre téléphone n\'a pas pu lire la réponse. Installez une voix française dans ses réglages de synthèse vocale.')); };
-      const r = await streamAi(base.slice(-20), { voice: true, model: 'rapide', conversation: id.current, stop: ctl.current.signal, on: (x) => { if (k !== run.current) return; show([...base, { role: 'assistant', content: x }]); const e = Math.max(...['. ', '! ', '? ', '\n'].map((s) => x.lastIndexOf(s))); if (e >= told) { tell(x.slice(told, e + 1)); told = e + 1; } } });
-      if (k !== run.current) return; void reload('ai-chats', 'ai-models'); over = true; if (r.text.slice(told).trim()) tell(r.text.slice(told)); else if (left <= 0) void listen();
-    } catch (e) { if (k === run.current) fail(at, e); }
+  const c = useTheme(), { height } = useWindowDimensions(), { call } = useCalls(), models = useModels().data, lvoice = usePrefs((x) => x.lvoice), keep = usePrefs((x) => x.keepText);
+  const [step, setStep] = useState<Step>('idle'), [relay, setRelay] = useState<'' | 'lent' | 'bloqué'>(''), [guard, setGuard] = useState(false), [bad, setBad] = useState(''), [info, setInfo] = useState(''), [muted, setMuted] = useState(false), [loud, setLoud] = useState(true), [level, setLevel] = useState(0), [slow, setSlow] = useState(false);
+  const live = useRef<Talk | null>(null), spare = useRef<Spare | null>(null), lines = useRef<Line[]>([]), last = useRef<State | null>(null), tries = useRef(0), id = useRef<string>(randomUUID()), saved = useRef(0), born = useRef(0), closed = useRef(false), route = useRef(false);
+  /** Fin d'une discussion en direct : le texte est gardé si la personne l'a choisi, et le journal technique reçoit les temps, jamais les mots. */
+  const close = () => {
+    const me = live.current, s = last.current; live.current = null; last.current = null; if (!me) return; const ready = me.ready(); me.stop();
+    if (s && ready) void noteVoice(JSON.stringify({ vocal: 'direct', pret: ready, attentes: s.gaps, coupures: s.cuts, echo: s.echo, jetons: s.used, duree: Math.round((Date.now() - born.current) / 1000) }));
+    const text = kept(lines.current); if (!usePrefs.getState().keepText || text.length <= saved.current) return; saved.current = text.length;
+    void api('POST', '/ai/garder', { conversation: id.current, messages: text }).then(() => reload('ai-chats')).catch(() => { saved.current = 0; });
   };
-  useEffect(() => { void listen(); return () => { run.current++; ctl.current?.abort(); quiet(); }; }, []);
-  useEffect(() => { if (!['idle', 'ended'].includes(call.phase)) { pause(); n.goBack(); } }, [call.phase]);
-  const voix = models.data?.voix, picked = voix?.list.find((x) => x.id === nvoice) ?? voix?.list[0], choose = () => { pause(); sheet({ title: 'Voix de Vynex AI', body: (close) => <><VoiceList onPick={(x) => { retryNatural(); sample(x); }} /><Button label="Reprendre la discussion" onPress={() => { close(); void listen(); }} /></> }); };
+  const rest = (wrong = '', calm = '') => { close(); spare.current?.stop(); route.current = closed.current = false; setStep('idle'); setMuted(false); setBad(wrong); setInfo(calm); };
+  const helper = (reason: 'lent' | 'bloqué') => { close(); setMuted(false); setInfo(''); setRelay(reason); }; // il écoute dès qu'il est là
+  const start = (hello?: string) => {
+    close(); setBad(''); setInfo(''); setMuted(false); if (relay) return spare.current?.start();
+    if (speed() === 2) return helper('lent'); if (models?.direct?.on === false || Date.now() < blocked) return helper('bloqué');
+    setStep('connect'); born.current = Date.now();
+    const me: Talk = talk({ before: lines.current, hello }, {
+      state: (s) => {
+        if (live.current !== me) return; if (last.current?.step === 'connect' || (!last.current && s.step === 'listen')) Vibration.vibrate(20); // prêt : on peut parler sans regarder
+        last.current = s; lines.current = s.lines; if (s.step === 'speak') tries.current = 0; setStep(s.step); setGuard(s.guard); if (s.step === 'hear') setBad('');
+        if (s.echo) setInfo('Votre téléphone entend la voix de l\'IA. Avec des écouteurs, vous pourrez lui couper la parole.');
+      },
+      loud: (x) => { if (!route.current) setLoud(x); }, // la personne a peut-être déjà choisi
+      weak: (x) => { if (live.current === me) setInfo(x ? 'La connexion faiblit, un instant…' : ''); },
+      bad: (what, code) => { if (live.current !== me) return; void trouble('direct', { message: code }); if (what === 'quota') rest('Vynex AI est très demandé ou son crédit est épuisé. Réessayez plus tard.'); else setBad('Vynex AI n\'a pas pu répondre. Parlez de nouveau.'); },
+      note: (code) => void trouble('direct', { message: code }),
+      lost: (what, e) => {
+        if (live.current !== me) return; const never = !me.ready(); if (e && what !== 'refus') void trouble(`direct, ${what}`, e);
+        if (what === 'veille') return rest('', 'Vynex AI s\'est mis en veille.');
+        if (what === 'longue') return rest('', 'Trente minutes de discussion : petite pause.');
+        if (what === 'micro') return rest(e ? 'Le micro est occupé par une autre application. Fermez-la, puis touchez la boule.' : 'Le micro n\'est pas autorisé. Ouvrez les réglages du téléphone, puis autorisez-le pour Vynex.');
+        if (what === 'refus') return rest(why(e));
+        // Jamais ouverte : ce réseau la bloque. Coupée en route : deux nouveaux essais, puis l'ancien mode vocal, qui supporte mieux une connexion faible
+        if (what === 'repli' || never) { blocked = Date.now() + (what === 'repli' ? 60_000 : 600_000); return helper('bloqué'); }
+        if (closed.current) return rest('La connexion a été coupée. Touchez la boule pour reprendre.'); // micro coupé par la personne : on ne le rouvre pas dans son dos
+        if (++tries.current <= 2) start(); else helper('lent');
+      },
+    });
+    live.current = me;
+  };
+  const tap = () => { if (step === 'idle') start(); else if (relay) spare.current?.tap(); else if (step === 'connect') rest(); else live.current?.tap(); };
+  const mute = () => { if (relay) return step === 'idle' ? start() : rest(); closed.current = !muted; live.current?.mute(!muted); setMuted(!muted); };
+  const aloud = () => { const x = !loud; route.current = true; setLoud(x); live.current?.aloud(x).catch(() => { setLoud(!x); toast('Sortie indisponible'); }); };
+  useEffect(() => { start(); return close; }, []);
+  useEffect(() => { if (!['idle', 'ended'].includes(call.phase)) { rest(); giveSound(); n.goBack(); } }, [call.phase]);
+  // App quittée ou écran verrouillé : le micro se ferme
+  useEffect(() => { const x = AppState.addEventListener('change', (a) => { if (a === 'background' && !asking() && (live.current || spare.current)) rest(); }); return () => x.remove(); }, []);
+  // Une phrase qui n'en finit pas : souvent, c'est le bruit autour
+  useEffect(() => { setSlow(false); if (step !== 'hear') return; const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, [step]);
+  const picked = models?.direct?.list.find((x) => x.id === lvoice) ?? models?.direct?.list[0], size = Math.round(Math.min(240, height * 0.32));
+  const choose = () => { rest(); sheet({ title: 'Voix de Vynex AI', body: (done) => <LiveVoices onPick={() => { done(); start('Bonjour, voici ma voix. On continue ?'); }} /> }); };
+  const shut = muted && (step === 'listen' || step === 'hear');
+  const hint = shut ? 'Touchez le micro pour le rouvrir' : muted ? 'Micro coupé' : step === 'speak' ? (guard || relay ? 'Touchez la boule pour l\'interrompre' : 'Parlez pour l\'interrompre') : slow ? 'Touchez la boule quand vous avez fini' : relay && step !== 'idle' ? (relay === 'lent' ? 'Connexion faible : les réponses prennent un peu plus de temps' : 'Direct indisponible : les réponses prennent un peu plus de temps') : '';
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><Ico icon={X} label="Fermer le mode vocal" on={() => n.goBack()} /><Txt bold style={{ flex: 1, textAlign: 'center' }}>Mode vocal</Txt><Ico icon={Settings2} label="Réglages de la voix" on={() => { pause(); n.navigate('Settings', { page: 'voix' }); }} /></View>
-      <ScrollView ref={list} onContentSizeChange={() => list.current?.scrollToEnd()} contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end', padding: 16, gap: 12 }}>{m.map((x, i) => <View key={i} style={{ alignSelf: x.role === 'user' ? 'flex-end' : 'flex-start', maxWidth: '88%', borderRadius: 16, paddingHorizontal: x.role === 'user' ? 13 : 0, paddingVertical: x.role === 'user' ? 9 : 0, backgroundColor: x.role === 'user' ? c.fill : 'transparent' }}><Txt style={{ color: x.role === 'user' ? c.onMain : c.text }}>{x.content}</Txt></View>)}{!!bad && <Txt style={{ color: c.danger }}>{bad}</Txt>}</ScrollView>
-      <View style={{ alignItems: 'center', gap: 14, paddingBottom: 26 }}><Pressable accessibilityRole="button" accessibilityLabel={{ idle: 'Parler', listen: 'Envoyer', think: 'Arrêter', speak: 'Arrêter la lecture' }[step]} onPress={() => void (step === 'idle' ? listen() : step === 'listen' ? turn() : pause())} style={{ width: 230, height: 230, alignItems: 'center', justifyContent: 'center' }}><Blob mood={step} level={step === 'listen' ? mic.level : 0} />{step === 'idle' && <View pointerEvents="none" style={{ position: 'absolute' }}><Mic size={36} color={c.onMain} strokeWidth={2} /></View>}</Pressable>
-        <Txt>{SAY[step]}</Txt>{natural() && !!picked && <Pressable accessibilityRole="button" accessibilityLabel="Changer de voix" onPress={choose} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: c.bg2, opacity: pressed ? 0.6 : 1 })}><AudioLines size={18} color={c.main} /><Txt bold style={{ fontSize: 15 }}>{`Voix : ${picked.name}`}</Txt></Pressable>}<Txt dim style={{ fontSize: 13, textAlign: 'center', paddingHorizontal: 24 }}>{`Votre voix est envoyée à OpenAI pour être comprise, sans être gardée par Vynex.${natural() ? ' La réponse est lue par ElevenLabs.' : ''} Chaque échange compte pour une demande.`}</Txt></View>
+      {step !== 'idle' && <Awake />}{relay && <Relay hold={spare} before={kept(lines.current)} conversation={id.current} on={{ step: setStep, bad: setBad, level: setLevel }} />}
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><View style={{ width: 46 }} /><Txt bold style={{ flex: 1, textAlign: 'center' }}>Mode vocal</Txt><Ico icon={Settings2} label="Réglages de la voix" on={() => { rest(); n.navigate('Settings', { page: 'voix' }); }} /></View>
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 28 }}>
+        <Pressable accessibilityRole="button" accessibilityLabel={TOUCH[step]} onPress={tap} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}><Blob mood={muted ? 'idle' : MOOD[step]} level={step === 'listen' ? level : 0} size={size} />{step === 'idle' && <View pointerEvents="none" style={{ position: 'absolute' }}><Mic size={36} color={c.onMain} strokeWidth={2} /></View>}</Pressable>
+        <View style={{ alignItems: 'center', gap: 5, minHeight: 58 }}><Txt bold style={{ fontSize: 19, lineHeight: 25, textAlign: 'center' }}>{shut ? 'Micro coupé' : SAY[step]}</Txt>{!!hint && <Txt dim style={{ textAlign: 'center' }}>{hint}</Txt>}</View>
+        {!!(bad || info) && <Txt style={{ color: bad ? c.danger : c.dim, textAlign: 'center' }}>{bad || info}</Txt>}
+      </View>
+      <View style={{ alignItems: 'center', gap: 16, paddingBottom: 18 }}>
+        {!relay && !!picked && <Pressable accessibilityRole="button" accessibilityLabel="Changer de voix" onPress={choose} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: c.bg2, opacity: pressed ? 0.6 : 1 })}><AudioLines size={18} color={c.main} /><Txt bold style={{ fontSize: 15 }}>{`Voix : ${picked.name}`}</Txt></Pressable>}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 26 }}>
+          <Round icon={muted ? MicOff : Mic} label={muted ? 'Rouvrir le micro' : 'Couper le micro'} on={mute} lit={muted} off={!relay && ['idle', 'connect'].includes(step)} />
+          <Round icon={X} label="Fermer le mode vocal" on={() => n.goBack()} end />
+          <Round icon={Volume2} label={loud ? 'Couper le haut-parleur' : 'Haut-parleur'} on={aloud} lit={loud} off={!!relay || ['idle', 'connect'].includes(step)} />
+        </View>
+        <Txt dim style={{ fontSize: 13, lineHeight: 18, textAlign: 'center', paddingHorizontal: 28 }}>{[!relay ? 'Votre voix va directement à OpenAI.' : natural() ? 'Votre voix est envoyée à OpenAI. ElevenLabs lit la réponse.' : 'Votre voix est envoyée à OpenAI.', keep ? 'Vynex garde le texte dans l\'historique, jamais le son.' : 'Vynex ne garde ni le son, ni le texte.'].join(' ')}</Txt>
+      </View>
     </SafeAreaView>
   );
+}
+function Round({ icon: I, label, on, lit, end, off }: { icon: IconType; label: string; on: () => void; lit?: boolean; end?: boolean; off?: boolean }) {
+  const c = useTheme();
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off, selected: !!lit }} disabled={off} onPress={on} hitSlop={6} style={({ pressed }) => ({ width: end ? 66 : 58, height: end ? 66 : 58, borderRadius: 33, alignItems: 'center', justifyContent: 'center', backgroundColor: end ? '#E5383B' : lit ? c.fill : c.bg2, opacity: off ? 0.4 : pressed ? 0.65 : 1 })}><I size={end ? 28 : 24} color={end || lit ? '#FFFFFF' : c.text} strokeWidth={2} /></Pressable>;
 }
