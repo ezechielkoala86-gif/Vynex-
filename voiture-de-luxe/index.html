@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Orvane Nocturne</title>
-<meta name="claude:search" content="Une voiture de luxe en 3D, le coupé imaginaire Orvane Nocturne, avec un mafieux de film noir adossé à la portière, et un jeu de course. Dans le showroom on la fait tourner et on change la peinture et les jantes. En mode course on la conduit sur un circuit contre trois adversaires, sur trois tours chronométrés.">
+<meta name="claude:search" content="Une voiture de luxe en 3D, le coupé imaginaire Orvane Nocturne, avec un mafieux de film noir adossé à la portière, et un jeu de course. Dans le showroom on la fait tourner, on change la peinture et les jantes, et le mafieux peut monter à bord pour prendre le volant. En mode course on la conduit sur un circuit contre trois adversaires, sur trois tours chronométrés.">
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -36,8 +36,14 @@
   .admire .barre{opacity:0;visibility:hidden}
   .admire header{opacity:.55}
   .admire #retour{display:block}
-  #course{border-color:var(--laiton);background:var(--laiton);color:var(--nuit);font-weight:500}
-  .course header,.course .barre,.course #retour{display:none}
+  #montage{border-color:var(--laiton);background:var(--laiton);color:var(--nuit);font-weight:500}
+  #course{border-color:var(--laiton)}
+  #passer{position:fixed;right:16px;bottom:18px;display:none;background:var(--panneau)}
+  .cine .barre{opacity:0;visibility:hidden}
+  .cine header{opacity:.55}
+  .cine #passer{display:block}
+  #fondu{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .6s}
+  .course header,.course .barre,.course #retour,.course #passer{display:none}
   #jeu{display:none;position:fixed;inset:0;pointer-events:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;font-variant-numeric:tabular-nums}
   .course #jeu{display:block}
   #jeu button,#arrivee{pointer-events:auto}
@@ -82,7 +88,10 @@
   <div class="groupe" id="jantes"><span>Jantes</span></div>
   <div class="groupe" id="vues"><span>Vue</span></div>
   <div class="groupe">
+    <button id="montage">Don au volant</button>
     <button id="course">Lancer la course</button>
+  </div>
+  <div class="groupe">
     <button id="don" aria-pressed="true">Mafieux</button>
     <button id="tourner" aria-pressed="true">Tourner</button>
     <button id="admirer">Admirer</button>
@@ -94,6 +103,8 @@
   </div>
 </div>
 <button id="retour">Revenir aux réglages</button>
+<button id="passer">Passer</button>
+<div id="fondu"></div>
 <div id="jeu">
   <dl id="infos">
     <div><dt>Tour</dt><dd id="tour">1/3</dd></div>
@@ -104,6 +115,7 @@
   <canvas id="carte" width="140" height="140" aria-label="Plan du circuit"></canvas>
   <div id="menu">
     <button id="camera">Caméra : Poursuite</button>
+    <button id="pilote">Pilote : toi</button>
     <button id="son" aria-pressed="true">Son</button>
     <button id="quitter">Quitter</button>
   </div>
@@ -117,7 +129,7 @@
     <button data-touche="frein">Frein</button>
     <button data-touche="gaz">Gaz</button>
   </div>
-  <p id="aide">Flèches ou ZQSD pour conduire, C pour la caméra, Échap pour quitter</p>
+  <p id="aide">Flèches ou ZQSD pour conduire ou reprendre le volant, C pour la caméra, Échap pour quitter</p>
   <div id="arrivee" hidden>
     <h2 id="titre-arrivee"></h2>
     <p id="bilan"></p>
@@ -135,6 +147,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const $ = id => document.getElementById(id);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -176,7 +189,8 @@ const std = (color, metalness, roughness, extra = {}) =>
 const peinture = new THREE.MeshPhysicalMaterial({
   color: 0x0f1f45, metalness: 0.65, roughness: 0.32,
   clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
-const verre  = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: 0.4, roughness: 0.03, clearcoat: 1, side: THREE.DoubleSide });
+const verre  = new THREE.MeshPhysicalMaterial({ color: 0x0a0e14, metalness: 0.4, roughness: 0.03, clearcoat: 1, side: THREE.DoubleSide,
+  transparent: true, opacity: .36, depthWrite: false });
 const chrome = std(0xe8e8ea, 1, 0.12);
 const noir   = std(0x0a0a0c, 0.3, 0.6, { side: THREE.DoubleSide });
 const gomme  = std(0x101011, 0, 0.88);
@@ -193,8 +207,8 @@ const ajouter = (geo, mat, x = 0, y = 0, z = 0, parent = voiture) => {
   parent.add(m);
   return m;
 };
-const tube = (points, rayon, mat) =>
-  ajouter(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), Math.max(24, points.length * 2), rayon, 8, false), mat);
+const tube = (points, rayon, mat, parent) =>
+  ajouter(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), Math.max(24, points.length * 2), rayon, 8, false), mat, 0, 0, 0, parent);
 
 /* ---------- Carrosserie (lissage des profils) ---------- */
 // courbe monotone passant par les points [x, y] : pas de bosses parasites
@@ -244,7 +258,7 @@ function surface(x, u, cote = 1, ecart = 0) {
   if (u > 0.6) p.y += ecart;
   return p;
 }
-function nappe(anneaux, mat, filtre) {
+function nappe(anneaux, mat, filtre, parent) {
   const pos = [], idx = [], k = anneaux[0].length;
   anneaux.forEach(a => a.forEach(p => pos.push(p.x, p.y, p.z)));
   for (let i = 0; i < anneaux.length - 1; i++)
@@ -257,12 +271,11 @@ function nappe(anneaux, mat, filtre) {
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  return ajouter(g, mat);
+  return ajouter(g, mat, 0, 0, 0, parent);
 }
 const stations = Array.from({ length: 241 }, (_, i) => -2.45 + 4.9 * i / 240);
 const miroir = pts => pts.concat(pts.slice(0, -1).reverse().map(p => V(p.x, p.y, -p.z)));
 const dessusAnneaux = stations.map(x => miroir(flanc(x).getPoints(30)));
-nappe(dessusAnneaux, peinture);
 
 // soubassement et passages de roue
 const dessous = x => {
@@ -292,36 +305,123 @@ function arceau(x) {
   ], false, 'centripetal').getPoints(24);
 }
 const xs = Array.from({ length: 101 }, (_, i) => -1.62 + 2.62 * i / 100);
+
+// la portière conducteur (côté z < 0) s'articule à l'avant
+const PORTE_AR = -.55, PORTE_AV = .82;
+const portiere = new THREE.Group(), battant = new THREE.Group();
+portiere.position.set(PORTE_AV, 0, -.93);
+battant.position.set(-PORTE_AV, 0, .93);       // son contenu reste dessiné en coordonnées de la voiture
+portiere.add(battant);
+voiture.add(portiere);
+
+// le dessus de caisse est ouvert sous les vitres pour loger l'habitacle
+const trou = (i, j) => {
+  const x = (stations[i] + stations[i+1]) / 2, z = (dessusAnneaux[i][j].z + dessusAnneaux[i][j+1].z) / 2;
+  return x > -1.08 && x < .6 && Math.abs(z) < demi(x) - .05;
+};
+const tolePorte = (i, j) => {
+  const x = (stations[i] + stations[i+1]) / 2, z = (dessusAnneaux[i][j].z + dessusAnneaux[i][j+1].z) / 2;
+  return x > PORTE_AR && x < PORTE_AV && j >= 30 && j <= 57 && Math.abs(z) >= demi(x) - .05;
+};
+nappe(dessusAnneaux, peinture, (i, j) => !trou(i, j) && !tolePorte(i, j));
+nappe(dessusAnneaux, peinture, tolePorte, battant);
 const cabine = xs.map(x => miroir(arceau(x)));
 const estToit = (i, j) => xs[i] > -1.12 && xs[i] < 0.16 && j >= 13 && j < 35;
-nappe(cabine, verre, (i, j) => !estToit(i, j));
+const vitrePorte = (i, j) => xs[i] > PORTE_AR - .014 && xs[i+1] < PORTE_AV + .014 && j >= 35;
+nappe(cabine, verre, (i, j) => !estToit(i, j) && !vitrePorte(i, j));
+nappe(cabine, verre, vitrePorte, battant);
 nappe(cabine, peinture, estToit);
 
+// une ligne qui traverse la portière est coupée en trois : le milieu la suit
+function filet(points, rayon, mat, c) {
+  const morceaux = c > 0 ? [[points, voiture]] : [
+    [points.filter(p => p.x <= PORTE_AR + .01), voiture],
+    [points.filter(p => p.x >= PORTE_AR - .01 && p.x <= PORTE_AV + .01), battant],
+    [points.filter(p => p.x >= PORTE_AV - .01), voiture]];
+  for (const [bouts, parent] of morceaux) if (bouts.length > 1) tube(bouts, rayon, mat, parent);
+}
 for (const c of [1, -1]) {
+  const cote = c > 0 ? voiture : battant;        // ce qui est monté sur la portière
   const ligne = (de, a, j) => xs.filter(x => x >= de && x <= a)
     .map(x => { const p = arceau(x)[j]; return V(p.x, p.y + .004, (p.z + .006) * c); });
-  tube(ligne(-1.55, .97, 1), .013, chrome);       // ceinture de vitrage
+  filet(ligne(-1.55, .97, 1), .013, chrome, c);   // ceinture de vitrage
   tube(ligne(-1.35, .9, 13), .012, chrome);       // jonc de toit
-  tube(arceau(-.42).slice(0, 14).map(p => V(p.x, p.y, (p.z + .008) * c)), .026, noir); // montant central
+  tube(arceau(PORTE_AR).slice(0, 14).map(p => V(p.x, p.y, (p.z + .008) * c)), .026, noir); // montant central
 
   // ligne de caisse, bas de caisse, portières, poignée
-  tube(stations.filter(x => x > -2.3 && x < 2.3).map(x => surface(x, .46, c, .004)), .008, chrome);
+  filet(stations.filter(x => x > -2.3 && x < 2.3).map(x => surface(x, .46, c, .004)), .008, chrome, c);
   tube(stations.filter(x => Math.abs(x) < 1.02).map(x => surface(x, .06, c, .008)), .022, chrome);
   for (const x of [.82, -.55])
     tube([.08, .2, .35, .5, .62].map((u, i) => surface(x - (x > 0 ? 0 : i*.012), u, c, .002)), .005, noir);
-  tube([-.36, -.24, -.12].map(x => surface(x, .55, c, .018)), .017, chrome);
+  tube([-.36, -.24, -.12].map(x => surface(x, .55, c, .018)), .017, chrome, cote);
 
   // arches
   for (const cx of [-ROUE_X, ROUE_X])
     tube(stations.filter(x => Math.abs(x - cx) <= ARCHE_R + .01).map(x => surface(x, 0, c, .004)), .016, noir);
 
   // rétroviseur
-  tube([V(.72, .97, .76*c), V(.7, 1.03, .93*c), V(.68, 1.06, 1.0*c)], .022, chrome);
-  const coque = ajouter(new THREE.SphereGeometry(1, 24, 16), peinture, .67, 1.08, 1.05*c);
+  tube([V(.72, .97, .76*c), V(.7, 1.03, .93*c), V(.68, 1.06, 1.0*c)], .022, chrome, cote);
+  const coque = ajouter(new THREE.SphereGeometry(1, 24, 16), peinture, .67, 1.08, 1.05*c, cote);
   coque.scale.set(.11, .068, .13);
-  ajouter(new THREE.CircleGeometry(1, 24), chrome, .575, 1.08, 1.05*c)
+  ajouter(new THREE.CircleGeometry(1, 24), chrome, .575, 1.08, 1.05*c, cote)
     .rotateY(-Math.PI/2).scale.set(.095, .052, 1);
 }
+
+/* ---------- Intérieur ---------- */
+const sellerie = std(0x5c3320, .15, .52), garniture = std(0x151419, .2, .62);
+const SIEGE = { x: -.42, z: -.40, hanche: .44 };            // le conducteur, à gauche
+const VOLANT = { x: .05, y: .83, z: -.40, rayon: .17, incline: .42 };
+const boite = (l, h, p, mat, x, y, z, parent, r = 0) =>
+  ajouter(r ? new RoundedBoxGeometry(l, h, p, 4, r) : new THREE.BoxGeometry(l, h, p), mat, x, y, z, parent);
+boite(1.7, .02, 1.7, garniture, -.23, .245, 0);              // plancher
+boite(.03, .68, 1.48, garniture, .625, .59, 0);              // tablier
+boite(.03, .66, 1.68, garniture, -1.085, .58, 0);            // cloison arrière
+boite(.2, .025, 1.44, garniture, -.98, .915, 0);             // tablette arrière
+boite(1.7, .65, .02, garniture, -.23, .575, .845);           // flanc passager
+boite(.52, .65, .02, garniture, -.82, .575, -.845);          // flanc conducteur, derrière la portière
+boite(1.37, .03, .13, chrome, .135, .325, -.855);            // seuil
+boite(1.2, .47, .035, garniture, .12, .62, -.83, battant, .012);   // contre-porte
+boite(.62, .06, .09, sellerie, .05, .66, -.79, battant, .025);     // accoudoir
+for (const x of [PORTE_AR, PORTE_AV])                        // joints du tour de porte
+  for (const parent of [voiture, battant])
+    tube([.09, .2, .35, .5, .6].map(u => surface(x, u, -1, -.012))
+      .concat(arceau(x).slice(1, 14).map(p => V(p.x, p.y, -p.z + .012))), .007, noir, parent);
+
+const console_ = boite(1.05, .24, .17, garniture, -.15, .37, 0, voiture, .04);
+tube([V(.05, .48, 0), V(.09, .6, 0)], .014, chrome);
+ajouter(new THREE.SphereGeometry(.035, 20, 14), laiton, .095, .615, 0);
+for (const z of [SIEGE.z, -SIEGE.z]) {
+  boite(.5, .13, .5, sellerie, -.40, .33, z, voiture, .05);
+  boite(.13, .66, .48, sellerie, -.71, .695, z, voiture, .055).rotation.z = .28;
+  boite(.09, .15, .26, sellerie, -.83, 1.07, z, voiture, .04).rotation.z = .2;
+  for (const d of [-.2, .2]) boite(.1, .52, .07, sellerie, -.68, .65, z + d, voiture, .03).rotation.z = .28;
+}
+// planche de bord, avec deux cadrans
+const profilPlanche = new THREE.Shape([[.62, .93], [.42, .905], [.37, .82], [.43, .70], [.62, .68]]
+  .map(([x, y]) => new THREE.Vector2(x, y)));
+ajouter(new THREE.ExtrudeGeometry(profilPlanche, { depth: 1.48, bevelEnabled: true, bevelSize: .012, bevelThickness: .012 }),
+  garniture, 0, 0, -.74);
+boite(.012, .022, 1.46, laiton, .385, .80, 0);
+for (const z of [-.48, -.31]) {
+  const cadran = ajouter(new THREE.CircleGeometry(.052, 28), std(0xf2ead2, 0, .4, { emissive: 0x5a5034 }), .372, .852, z);
+  cadran.rotation.set(0, -Math.PI/2, 0);
+  ajouter(new THREE.TorusGeometry(.055, .007, 8, 28), laiton, .37, .852, z).rotation.y = Math.PI/2;
+}
+tube([V(VOLANT.x + .03, VOLANT.y - .014, VOLANT.z), V(.42, .72, VOLANT.z)], .024, noir);   // colonne
+// le volant, à part : il tourne
+const volant = new THREE.Group(), jante_ = new THREE.Group();
+volant.position.set(VOLANT.x, VOLANT.y, VOLANT.z);
+const haut = V(Math.sin(VOLANT.incline), Math.cos(VOLANT.incline), 0);
+volant.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(V(0, 0, 1), haut, V(0, 0, 1).cross(haut)));
+volant.add(jante_);
+voiture.add(volant);
+const bois = std(0x3a1d0e, .2, .35);
+ajouter(new THREE.TorusGeometry(VOLANT.rayon, .017, 12, 48), bois, 0, 0, 0, jante_);
+for (const a of [0, Math.PI, -Math.PI/2])
+  ajouter(new THREE.BoxGeometry(VOLANT.rayon, .018, .008), chrome,
+    Math.cos(a) * VOLANT.rayon/2, Math.sin(a) * VOLANT.rayon/2, 0, jante_).rotation.z = a;
+ajouter(new THREE.CylinderGeometry(.042, .048, .03, 28), noir, 0, 0, .005, jante_).rotation.x = Math.PI/2;
+ajouter(new THREE.CircleGeometry(.018, 24), laiton, 0, 0, .0215, jante_);
 
 /* ---------- Face avant ---------- */
 function plaqueArrondie(l, h, r, ep) {
@@ -414,7 +514,7 @@ function auSol(l, p, options, y, x = 0) {
 }
 const sol = new THREE.Mesh(new THREE.CircleGeometry(30, 64), std(0x111318, .4, .68));
 sol.rotation.x = -Math.PI/2; sol.position.y = -.005; scene.add(sol);
-auSol(6.6, 3.2, { map: halo('0,0,0', .95) }, .004);
+const ombreAuto = auSol(6.6, 3.2, { map: halo('0,0,0', .95) }, .004);
 const eclat = [auSol(2.6, 2.6, { map: halo('180,205,255', .35), blending: THREE.AdditiveBlending }, .008, 3.5),
                auSol(1.6, 2.4, { map: halo('255,30,40', .3),   blending: THREE.AdditiveBlending }, .008, -3)];
 const anneau = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.63, 128),
@@ -1100,64 +1200,177 @@ for (const m of [peau, peauVisage])
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * .22;');
   };
 
-/* pose : le dos contre la portière, bras et jambes croisés */
-const place = V(-.55, 0, 1.12);
-homme.position.copy(place);
+/* ---------- Postures et gestes ---------- */
+const place = V(-.55, 0, 1.12);                  // là où il s'adosse
+const ECHELLE_ASSIS = .94, DOSSIER = .28;
+const ancrage = V(0, 0, 0);                        // sa place au volant, en coordonnées de la voiture
+const os_ = [bassin, buste, tete, ...membres.flatMap(m => [m.epaule, m.coude, m.main, m.hanche, m.genou, m.pied])];
 homme.rotation.order = 'YXZ';
-homme.rotation.set(-.075, .16, 0);
-// bras croisés : on donne la place du poignet, le coude et l'épaule s'en déduisent
-function viser(m, poignet, coudeVers, doigts) {
-  const depart = V(.2 * m.c, 1.43, -.004);
-  const l1 = m.coude.position.length(), l2 = m.main.position.length();
-  const axe = poignet.clone().sub(depart), d = Math.min(axe.length(), l1 + l2 - .001);
+let mode = 'adosse';                             // adosse, libre (il marche) ou volant
+
+// repos : debout, droit, bras le long du corps
+function detendre() {
+  os_.forEach(o => o.quaternion.identity());
+  homme.scale.setScalar(1);
+  homme.rotation.set(0, 0, 0);
+}
+// chaîne à deux os : on donne la place du bout, l'articulation du milieu s'en déduit
+function deuxOs(premier, second, bout, depart, cible, vers) {
+  const l1 = second.position.length(), l2 = bout.position.length();
+  const axe = cible.clone().sub(depart), d = borne(axe.length(), Math.abs(l1 - l2) + .001, l1 + l2 - .001);
   axe.normalize();
   const a = (l1 * l1 - l2 * l2 + d * d) / (2 * d);
-  const ecart = coudeVers.clone().sub(depart);
+  const ecart = vers.clone().sub(depart);
   ecart.addScaledVector(axe, -ecart.dot(axe)).normalize();
   const pli = depart.clone().addScaledVector(axe, a).addScaledVector(ecart, Math.sqrt(l1 * l1 - a * a));
-  const qE = new THREE.Quaternion().setFromUnitVectors(m.coude.position.clone().normalize(), pli.clone().sub(depart).normalize());
-  const qC = new THREE.Quaternion().setFromUnitVectors(m.main.position.clone().normalize(),
-    poignet.clone().sub(pli).normalize().applyQuaternion(qE.clone().invert()));
-  m.epaule.quaternion.copy(qE);
-  m.coude.quaternion.copy(qC);
-  // la main : doigts dans la direction voulue, repliés vers lui
-  const L = doigts.clone().normalize(), D = V(0, 0, -1);
+  const arrivee = depart.clone().addScaledVector(axe, d);
+  premier.quaternion.setFromUnitVectors(second.position.clone().normalize(), pli.clone().sub(depart).normalize());
+  second.quaternion.setFromUnitVectors(bout.position.clone().normalize(),
+    arrivee.sub(pli).normalize().applyQuaternion(premier.quaternion.clone().invert()));
+}
+// poser le poignet quelque part, doigts dans une direction et repliés vers une autre
+function viser(m, poignet, coudeVers, doigts, repli = V(0, 0, -1)) {
+  deuxOs(m.epaule, m.coude, m.main, V(.2 * m.c, 1.43, -.004), poignet, coudeVers);
+  const L = doigts.clone().normalize(), D = repli.clone();
   D.addScaledVector(L, -D.dot(L)).normalize();
   const base = (u, v) => new THREE.Matrix4().makeBasis(u, v, u.clone().cross(v));
   const tourne = base(L, D).multiply(base(V(0, -1, 0), V(-m.c, 0, 0)).transpose());
-  m.main.quaternion.setFromRotationMatrix(tourne).premultiply(qE.clone().multiply(qC).invert());
+  m.main.quaternion.setFromRotationMatrix(tourne).premultiply(m.epaule.quaternion.clone().multiply(m.coude.quaternion).invert());
 }
-viser(membres[0], V(-.02, 1.16, .165), V(.29, 1.1, .02), V(-.86, .1, -.5));    // main gauche glissée sous le bras
-viser(membres[1], V(.015, 1.215, .192), V(-.29, 1.12, .02), V(.83, .12, -.55));  // main droite posée sur le biceps
-const [jambeGauche, jambeDroite] = membres;
-jambeGauche.pied.rotation.x = .075;                        // à plat malgré l'inclinaison
-jambeDroite.hanche.rotation.set(-.23, 0, .25);             // la jambe droite passe devant
-jambeDroite.genou.rotation.x = .1;
-jambeDroite.pied.rotation.x = .5;                          // posée sur la pointe
 
-let temps = 0, prochainClin = 2, clin = -1;
-function vivre(dt) {
+function adosser() {
+  detendre();
+  mode = 'adosse';
+  homme.position.copy(place);
+  homme.rotation.set(-.075, .16, 0);
+  viser(membres[0], V(-.02, 1.16, .165), V(.29, 1.1, .02), V(-.86, .1, -.5));    // main gauche glissée sous le bras
+  viser(membres[1], V(.015, 1.215, .192), V(-.29, 1.12, .02), V(.83, .12, -.55));  // main droite posée sur le biceps
+  const [jambeGauche, jambeDroite] = membres;
+  jambeGauche.pied.rotation.x = .075;                        // à plat malgré l'inclinaison
+  jambeDroite.hanche.rotation.set(-.23, 0, .25);             // la jambe droite passe devant
+  jambeDroite.genou.rotation.x = .1;
+  jambeDroite.pied.rotation.x = .5;                          // posée sur la pointe
+}
+function debout(pos, cap) {
+  detendre();
+  mode = 'libre';
+  homme.position.copy(pos);
+  homme.rotation.y = cap;
+  for (const m of membres) { m.epaule.rotation.z = .02 * m.c; m.coude.rotation.x = -.12; }
+}
+// d : distance parcourue ; k : ampleur du pas
+function marcher(d, k = 1) {
+  const phase = d / 1.45 * TAU;
+  for (const m of membres) {
+    const a = phase + (m.c > 0 ? 0 : Math.PI);
+    m.hanche.rotation.set(-.42 * Math.sin(a) * k, 0, 0);
+    m.genou.rotation.set(.04 + .8 * Math.max(0, Math.cos(a)) * k, 0, 0);
+    m.epaule.rotation.set(.34 * Math.sin(a) * k, 0, .02 * m.c);
+    m.coude.rotation.set(-.12 - .18 * k, 0, 0);
+  }
+  homme.position.y = (.024 * Math.abs(Math.cos(phase)) - .014) * k;
+}
+function tendreBras(k) {                          // le bras gauche va à la poignée
+  const m = membres[0];
+  m.epaule.rotation.set(-1.05 * k, 0, .02 + .25 * k);
+  m.coude.rotation.set(-.12 - .25 * k, 0, 0);
+}
+
+// positions de la voiture ramenées dans son propre repère (assis, il regarde vers +x)
+const dansLui = v => V(-(v.z - ancrage.z), v.y - ancrage.y, v.x - ancrage.x).divideScalar(homme.scale.x);
+const dansBuste = v => v.clone().sub(V(0, 1.05, 0)).applyAxisAngle(V(1, 0, 0), -buste.rotation.x).add(V(0, 1.05, 0));
+const sensBuste = v => v.clone().applyAxisAngle(V(1, 0, 0), -buste.rotation.x);
+const jambeVers = (m, cible, genouVers, pointe = 0) => {
+  deuxOs(m.hanche, m.genou, m.pied, V(.088 * m.c, .92, 0), cible, genouVers);
+  m.pied.quaternion.copy(m.hanche.quaternion).multiply(m.genou.quaternion).invert()
+    .multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), pointe));
+};
+
+// les mains suivent la jante : braquer les fait tourner avec le volant
+function mains(braquage) {
+  const e = VOLANT.incline, droite = V(0, 0, 1), monte = V(Math.sin(e), Math.cos(e), 0);
+  const centre = V(VOLANT.x, VOLANT.y, VOLANT.z);
+  const angle = borne(braquage, -1, 1) * .85;
+  for (const m of membres) {
+    const a = (m.c > 0 ? 2.72 : .42) + angle;
+    const prise = centre.clone().addScaledVector(droite, Math.cos(a) * VOLANT.rayon).addScaledVector(monte, Math.sin(a) * VOLANT.rayon);
+    const doigts = V(.92, .36, 0), poignet = prise.clone().addScaledVector(doigts, -.062).add(V(-.012, .006, 0));
+    const sens = v => sensBuste(V(-v.z, v.y, v.x));           // direction voiture → direction buste
+    viser(m, dansBuste(dansLui(poignet)), V(.5 * m.c, .85, .08), sens(doigts), sens(centre.clone().sub(prise).normalize()));
+  }
+}
+function assis(braquage = 0) {
+  detendre();
+  mode = 'volant';
+  homme.scale.setScalar(ECHELLE_ASSIS);
+  homme.position.copy(ancrage.set(SIEGE.x, SIEGE.hanche - .92 * ECHELLE_ASSIS, SIEGE.z));
+  homme.rotation.y = Math.PI / 2;
+  buste.rotation.x = -DOSSIER;
+  tete.rotation.set(.26, 0, 0);
+  for (const m of membres)
+    jambeVers(m, dansLui(V(.23, .345 + (m.c < 0 ? .015 : 0), SIEGE.z - .12 * m.c)), V(.2 * m.c, 2.2, .7), m.c < 0 ? .14 : 0);
+  mains(braquage);
+}
+// en train de se glisser au volant : plié en deux, un pied dehors
+function penche() {
+  detendre();
+  mode = 'libre';
+  homme.scale.setScalar(.96);
+  homme.position.copy(ancrage.set(-.36, .56 - .92 * .96, -.83));
+  homme.rotation.y = Math.PI / 2;
+  buste.rotation.x = .62;
+  tete.rotation.x = -.25;
+  const [gauche, droite] = membres;
+  jambeVers(gauche, dansLui(V(-.3, .09, -1.08)), V(.2, 1.6, .9));
+  jambeVers(droite, dansLui(V(-.04, .345, -.5)), V(-.2, 1.6, .9));
+  for (const m of membres) { m.epaule.rotation.set(-.55, 0, .1 * m.c); m.coude.rotation.x = -.75; }
+}
+
+// passer en douceur d'une posture à une autre
+const capturer = () => ({ p: homme.position.clone(), r: homme.rotation.clone(), s: homme.scale.x, q: os_.map(o => o.quaternion.clone()) });
+function melanger(a, b, k) {
+  mode = 'libre';
+  homme.position.lerpVectors(a.p, b.p, k);
+  homme.scale.setScalar(a.s + (b.s - a.s) * k);
+  const tourne = (u, v) => u + Math.atan2(Math.sin(v - u), Math.cos(v - u)) * k;
+  homme.rotation.set(tourne(a.r.x, b.r.x), tourne(a.r.y, b.r.y), tourne(a.r.z, b.r.z));
+  os_.forEach((o, i) => o.quaternion.slerpQuaternions(a.q[i], b.q[i], k));
+}
+
+let temps = 0, prochainClin = 2, clin = -1, regardVolant = 0;
+function vivre(dt, braquage = 0) {
   temps += dt;
   buste.scale.z = 1 + .01 * Math.sin(temps * 1.7);
-  // il vous suit du regard, le menton baissé
-  const a = Math.atan2(camera.position.x - place.x, camera.position.z - place.z) - homme.rotation.y;
-  const angle = Math.atan2(Math.sin(a), Math.cos(a));
-  const suit = Math.abs(angle) < 1.45 ? angle : 0;
-  tete.rotation.x = .13;
-  tete.rotation.y += (borne(suit * .7, -.75, .75) - tete.rotation.y) * Math.min(1, dt * 3);
-  yeux.forEach(o => {
-    o.rotation.x = -.06;
-    o.rotation.y += (borne((suit - tete.rotation.y) * .35, -.28, .28) - o.rotation.y) * Math.min(1, dt * 8);
-  });
+  if (mode === 'adosse') {
+    // il vous suit du regard, le menton baissé
+    const a = Math.atan2(camera.position.x - place.x, camera.position.z - place.z) - homme.rotation.y;
+    const angle = Math.atan2(Math.sin(a), Math.cos(a));
+    const suit = Math.abs(angle) < 1.45 ? angle : 0;
+    tete.rotation.x = .13;
+    tete.rotation.y += (borne(suit * .7, -.75, .75) - tete.rotation.y) * Math.min(1, dt * 3);
+    yeux.forEach(o => {
+      o.rotation.x = -.06;
+      o.rotation.y += (borne((suit - tete.rotation.y) * .35, -.28, .28) - o.rotation.y) * Math.min(1, dt * 8);
+    });
+  } else {
+    if (mode === 'volant') {
+      mains(braquage);
+      regardVolant += (borne(braquage, -1, 1) * .34 - regardVolant) * Math.min(1, dt * 4);
+      tete.rotation.set(.26, regardVolant, 0);
+    }
+    yeux.forEach(o => o.rotation.set(-.06, 0, 0));
+  }
   prochainClin -= dt;
   if (prochainClin < 0) { clin = 0; prochainClin = 2.2 + Math.random() * 3; }
   let ferme = 0;
   if (clin >= 0) { clin += dt; ferme = Math.sin(Math.min(1, clin / .18) * Math.PI); if (clin > .18) clin = -1; }
   paupieres.forEach(p => { p.rotation.x = PLISSE + .62 * ferme; });
   fumer(dt);
-  if (!homme.visible) fumee.forEach(f => { f.visible = false; });
+  // la fumée seulement quand il est immobile : en marchant elle laissait des taches derrière lui
+  if (!homme.visible || mode !== 'adosse') fumee.forEach(f => { f.visible = f.userData.ne = false; });
 }
-return { homme, place, vivre };
+adosser();
+return { homme, place, vivre, adosser, debout, marcher, tendreBras, penche, assis, capturer, melanger };
 })();
 const ombreDon = auSol(.95, .8, { map: halo('0,0,0', .85) }, .006, mafieux.place.x);
 ombreDon.position.z = mafieux.place.z + .06;
@@ -1210,11 +1423,13 @@ choisir($('vues'),
     cible = placer(d);
   });
 let donPresent = true, roule = false;
-function majDon() {                             // quand la voiture roule, il est resté sur le trottoir
-  mafieux.homme.visible = ombreDon.visible = donPresent && !roule;
+function majDon() {                             // quand la voiture roule, il est au volant
+  mafieux.homme.visible = donPresent;
+  ombreDon.visible = donPresent && !roule;
+  if (roule) mafieux.assis(); else mafieux.adosser();
   $('don').setAttribute('aria-pressed', donPresent);
-  // plus personne à cadrer : on revient à la voiture
-  if (!mafieux.homme.visible && centre === CENTRE_DON) $('vues').querySelector('button').click();
+  // plus personne à cadrer à la portière : on revient à la voiture
+  if (!ombreDon.visible && centre === CENTRE_DON) $('vues').querySelector('button').click();
 }
 $('don').onclick = () => {
   donPresent = !donPresent;
@@ -1289,6 +1504,128 @@ $('moteur').onclick = () => {
   regime.forEach(([dt, f], i) => i ? filtre.frequency.linearRampToValueAtTime(f*6, t + dt) : filtre.frequency.setValueAtTime(f*6, t));
 };
 
+/* ---------- Don monte en voiture ---------- */
+const doux = t => { t = Math.min(1, Math.max(0, t)); return t * t * (3 - 2 * t); };
+// il contourne le capot pour gagner la portière conducteur
+const CHEMIN = new THREE.CatmullRomCurve3([V(-.55, 0, 1.5), V(.7, 0, 1.62), V(2.35, 0, 1.62), V(3.15, 0, .85),
+  V(3.2, 0, -.75), V(2.4, 0, -1.62), V(.6, 0, -1.8), V(-.85, 0, -1.55)], false, 'centripetal');
+let montage = null;
+
+// un bruit sourd de portière
+function clac() {
+  if (!audio) return;
+  const t = audio.currentTime, o = audio.createOscillator(), g = audio.createGain();
+  o.frequency.setValueAtTime(130, t);
+  o.frequency.exponentialRampToValueAtTime(38, t + .18);
+  g.gain.setValueAtTime(.45, t);
+  g.gain.exponentialRampToValueAtTime(.001, t + .22);
+  o.connect(g).connect(audio.destination);
+  o.start(t); o.stop(t + .25);
+}
+// la voiture du showroom avance avec ses ombres et ses halos
+function avancer(x) {
+  const pas = x - voiture.position.x;
+  voiture.position.x = x;
+  roues.forEach(r => r.rotation.z -= pas / ROUE_R);
+  ombreAuto.position.x = x;
+  eclat[0].position.x = 3.5 + x;
+  eclat[1].position.x = -3 + x;
+}
+
+function monter() {
+  if (montage) return;
+  admirer(false);
+  if (roule) $('rouler').click();
+  donPresent = true;
+  majDon();
+  try { audio ??= new AudioContext(); audio.resume(); } catch {}
+
+  const m = mafieux, L = CHEMIN.getLength();
+  const cap = k => { const t = CHEMIN.getTangentAt(k); return Math.atan2(t.x, t.z); };
+  const prendre = geste => { geste(); return m.capturer(); };
+  const adosse = m.capturer();
+  const pret = prendre(() => m.debout(CHEMIN.getPointAt(0), cap(0)));
+  const arrive = prendre(() => m.debout(CHEMIN.getPointAt(1), cap(1)));
+  const devantPorte = prendre(() => m.debout(CHEMIN.getPointAt(1), 0));
+  const poignee = prendre(() => { m.debout(CHEMIN.getPointAt(1), 0); m.tendreBras(1); });
+  const aCote = prendre(() => m.debout(V(-.36, 0, -1.2), Math.PI / 2));
+  const plie = prendre(() => m.penche());
+  const installe = prendre(() => m.assis());
+  m.melanger(adosse, adosse, 0);
+  ombreDon.visible = false;
+
+  // les plans de caméra : [position, point visé]
+  const suivre = () => {
+    const p = m.homme.position, dehors = V(p.x / 3.2, 0, p.z / 1.5).normalize();
+    return [V(p.x, 1.75, p.z).addScaledVector(dehors, 4.4), V(p.x, .95, p.z)];
+  };
+  const aLaPorte = () => [V(1.1, 1.8, -4.7), V(-.3, .85, -.9)];
+  const parLaVitre = () => [V(3.5, 1.55, -3), V(-.2, .95, -.5)];
+  const auDepart = () => [V(4.6, 1.3, -5), V(voiture.position.x * .85, .75, -.2)];
+
+  const etapes = [
+    { duree: .9, vue: suivre, geste: k => m.melanger(adosse, pret, doux(k)) },
+    { duree: L / 1.8, vue: suivre, geste: k => {
+      m.debout(CHEMIN.getPointAt(k), cap(k));
+      m.marcher(k * L, doux(Math.min(k, 1 - k) * L / .5));
+    } },
+    { duree: .45, vue: aLaPorte, geste: k => m.melanger(arrive, devantPorte, doux(k)) },
+    { duree: .45, vue: aLaPorte, geste: k => m.melanger(devantPorte, poignee, doux(k)) },
+    { duree: 1, vue: aLaPorte, debut: clac, geste: k => {
+      portiere.rotation.y = -1.15 * doux(k);
+      m.melanger(poignee, devantPorte, doux(k * 1.8 - .8));
+    } },
+    { duree: 1.1, vue: aLaPorte, geste: k => {
+      m.melanger(devantPorte, aCote, doux(k));
+      m.marcher(k * 1.1, .55 * Math.sin(k * Math.PI));
+    } },
+    { duree: .9, vue: aLaPorte, geste: k => m.melanger(aCote, plie, doux(k)) },
+    { duree: 1.1, vue: aLaPorte, geste: k => m.melanger(plie, installe, doux(k)) },
+    { duree: .9, vue: parLaVitre, debut: () => m.assis(), geste: k => { portiere.rotation.y = -1.15 * (1 - doux(k)); } },
+    { duree: 1.8, vue: parLaVitre, debut: () => { clac(); $('moteur').onclick(); }, geste: () => {} },
+    { duree: 2.6, vue: auDepart, geste: k => {
+      avancer(1.7 * (k * 2.6) ** 2);
+      m.homme.position.x = SIEGE.x + voiture.position.x;       // son conducteur avec
+      if (k > .72) $('fondu').style.opacity = 1;
+    } },
+  ];
+  montage = { etapes, i: 0, t: 0, debute: false, pos: camera.position.clone(), vise: orbite.target.clone() };
+  orbite.enabled = false;
+  camera.clearViewOffset();
+  document.body.classList.add('cine');
+  $('passer').focus();
+}
+
+function tournerMontage(dt) {
+  const s = montage, etape = s.etapes[s.i];
+  if (!s.debute) { s.debute = true; etape.debut?.(); }
+  s.t += dt;
+  const k = Math.min(1, s.t / etape.duree);
+  etape.geste(k);
+  const [pos, vise] = etape.vue();
+  pos.sub(vise).multiplyScalar(Math.max(1, .85 / camera.aspect)).add(vise);    // plus de recul sur téléphone
+  const suit = 1 - Math.pow(.03, dt);
+  camera.position.copy(s.pos.lerp(pos, suit));
+  camera.lookAt(s.vise.lerp(vise, suit));
+  if (k === 1) {
+    s.i++; s.t = 0; s.debute = false;
+    if (s.i === s.etapes.length) finMontage();
+  }
+}
+function finMontage() {
+  if (!montage) return;
+  montage = null;
+  document.body.classList.remove('cine');
+  entrerCourse('don');
+}
+$('montage').onclick = monter;
+$('passer').onclick = finMontage;
+addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || !montage) return;
+  e.stopImmediatePropagation();                  // sinon la course se quitterait aussitôt
+  finMontage();
+});
+
 /* ---------- Mode course ---------- */
 const TOURS = 3, LARGEUR = 7, MUR = 12.5, N = 1200;
 let course = null;            // construit au premier lancement
@@ -1343,14 +1680,21 @@ function voitureDeCourse(carrosserie, numero) {
   const auto = new THREE.Group(), caisse = new THREE.Group();
   auto.add(caisse);
   const supports = roues.map(r => r.parent);
-  const corps = compacter(voiture.children.filter(o => !supports.includes(o)), voiture);
+  const corps = compacter(voiture.children.filter(o => !supports.includes(o) && o !== volant), voiture);
   const feux = feuArriere.clone();
   feux.emissiveIntensity = 1.2;
   corps.children.forEach(m => {
     if (m.material === peinture) m.material = carrosserie;
     if (m.material === feuArriere) m.material = feux;
+    if (m.material === verre) {
+      m.castShadow = false;                          // la lumière entre dans l'habitacle
+      if (numero !== 1) m.material = verreFume;      // les adversaires : vitres teintées
+    }
   });
   caisse.add(corps);
+  // notre volant reste une pièce à part : il tourne
+  const notre = numero === 1 ? volant.clone() : null;
+  if (notre) caisse.add(notre);
   const piece = (geo, mat, x, y, z) => { const m = ajouter(geo, mat, x, y, z, caisse); m.castShadow = true; return m; };
   const carbone = std(0x141518, .6, .35);
   piece(new THREE.BoxGeometry(.34, .035, 1.72), carbone, -2.2, 1.24, 0).rotation.z = -.08;
@@ -1375,8 +1719,9 @@ function voitureDeCourse(carrosserie, numero) {
     auto.add(support);
     return { support, roue: jenteTournante, avant: s.position.x > 0 };
   });
-  return { auto, caisse, trains, feux };
+  return { auto, caisse, trains, feux, roueVolant: notre?.children[0] };
 }
+const verreFume = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: .4, roughness: .03, clearcoat: 1, side: THREE.DoubleSide });
 
 function construireCourse() {
   const monde = new THREE.Scene();
@@ -1560,7 +1905,7 @@ function construireCourse() {
 }
 
 /* --- état d'une manche --- */
-let etat;
+let etat, piloteDon = false;
 const touches = { gauche: false, droite: false, gaz: false, frein: false };
 const relacher = () => { for (const t in touches) touches[t] = false; };
 
@@ -1569,7 +1914,7 @@ function nouvelleManche() {
   const cap = i => Math.atan2(-c.tangentes[i].z, c.tangentes[i].x);
   const iJ = N - 22, p = depart(iJ, 3);
   etat = { pos: p, cap: cap(iJ), dir: cap(iJ), capCamera: cap(iJ), v: 0, volant: 0, i: iJ, tour: -1,
-    attente: 3.6, temps: 0, debutTour: 0, meilleur: 0, fini: false, rang: 4, annonce: '' };
+    attente: 3.6, temps: 0, debutTour: 0, meilleur: 0, fini: false, rang: 4, annonce: '', film: 0, aide: piloteDon };
   c.adversaires.forEach((a, k) => {
     const i = [N - 8, N - 15, N - 29][k];
     a.voie = [-3, 3, -3][k];
@@ -1595,6 +1940,20 @@ function placerAutos(dt) {
   }
 }
 
+// Don au volant : il vise un point devant lui et freine avant les virages
+function ordresDon() {
+  const c = course, e = etat;
+  const t = c.pts[(e.i + Math.round((10 + e.v * .35) / c.pas)) % N];
+  let d = Math.atan2(-(t.z - e.pos.z), t.x - e.pos.x) - e.cap;
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  let allure = 68;
+  for (let m = 0; m < 90; m += 5) {
+    const k = c.courbure[(e.i + Math.round(m / c.pas)) % N];
+    allure = Math.min(allure, Math.sqrt(30 / Math.max(k, .001) + 2 * 26 * m));
+  }
+  return { consigne: Math.max(-1, Math.min(1, d * 7)), gaz: e.v < allure, frein: e.v > allure + 4 };
+}
+
 // une image de physique, à pas fixe
 function simuler(dt) {
   const c = course, e = etat;
@@ -1608,8 +1967,10 @@ function simuler(dt) {
   if (depart && !e.fini) e.temps += dt;
 
   // pilotage
-  const gaz = depart && !e.fini && touches.gaz, frein = touches.frein || e.fini;
-  const consigne = (touches.gauche ? 1 : 0) - (touches.droite ? 1 : 0);
+  const don = piloteDon && !e.fini ? ordresDon() : null;
+  const gaz = depart && !e.fini && (don ? don.gaz : touches.gaz), frein = (don ? don.frein : touches.frein) || e.fini;
+  const consigne = don ? don.consigne : (touches.gauche ? 1 : 0) - (touches.droite ? 1 : 0);
+  e.gaz = gaz;
   e.volant += (consigne - e.volant) * Math.min(1, dt * 7);
   const ecartPiste = c.pts[e.i].clone().sub(e.pos).negate().dot(c.normales[e.i]);
   const herbe = Math.abs(ecartPiste) > LARGEUR + 1.2;
@@ -1680,7 +2041,8 @@ function simuler(dt) {
   j.caisse.rotation.x += (roulis - j.caisse.rotation.x) * Math.min(1, dt * 6);
   j.caisse.rotation.z += (tangage - j.caisse.rotation.z) * Math.min(1, dt * 5);
   j.caisse.position.y = herbe && Math.abs(e.v) > 3 ? (Math.random() - .5) * .05 : 0;
-  j.feux.emissiveIntensity = touches.frein ? 4 : 1.2;
+  j.feux.emissiveIntensity = frein ? 4 : 1.2;
+  if (j.roueVolant) j.roueVolant.rotation.z = Math.max(-1, Math.min(1, e.volant)) * .85;
 
   const total = e.tour * N + e.i;
   if (!e.fini) e.rang = 1 + c.adversaires.filter(a => a.d / c.pas > total).length;
@@ -1705,11 +2067,12 @@ function terminer() {
   e.fini = true;
   let record = 0;
   try { record = +localStorage.getItem('orvane-record') || 0; } catch {}
-  const nouveau = !record || e.temps < record;
+  const nouveau = !e.aide && (!record || e.temps < record);     // le record ne compte que vos courses
   if (nouveau) try { localStorage.setItem('orvane-record', e.temps); } catch {}
-  $('titre-arrivee').textContent = e.rang === 1 ? 'Victoire !' : `Arrivée en ${ordinal(e.rang)} place`;
+  $('titre-arrivee').textContent = piloteDon ? (e.rang === 1 ? 'Don a gagné !' : `Don finit ${ordinal(e.rang)}`)
+    : e.rang === 1 ? 'Victoire !' : `Arrivée en ${ordinal(e.rang)} place`;
   $('bilan').textContent = `Temps ${chrono(e.temps)}. Meilleur tour ${chrono(e.meilleur)}. ` +
-    (nouveau ? 'Nouveau record.' : `Record ${chrono(record)}.`);
+    (nouveau ? 'Nouveau record.' : record ? `Record ${chrono(record)}.` : '');
   $('arrivee').hidden = false;
   $('rejouer').focus();
 }
@@ -1754,18 +2117,42 @@ function regime(v) {
 }
 
 /* --- affichage --- */
-const VUES = ['Poursuite', 'Capot', 'Hélico'];
-let vueCourse = 0, reste = 0;
+const VUES = ['Film', 'Poursuite', 'Capot', 'Hélico', 'Au volant'];
+const PLANS = ['portrait', 'Poursuite', 'Au volant', 'cote', 'Hélico'];      // le montage de « Film »
+// plans attachés à la voiture : position, point visé, ouverture, plan proche
+const EMBARQUES = {
+  portrait:    [[3.4, 1.65, -2.5], [-.45, 1, -.3], 38, .1],
+  cote:        [[.3, 1.25, -5], [0, .8, 0], 44, .3],
+  'Au volant': [[-.93, 1.21, -.13], [1.5, .9, -.42], 72, .03],
+};
+let vueCourse = 1, reste = 0;
+function choisirVue(i) {
+  vueCourse = i;
+  $('camera').textContent = 'Caméra : ' + VUES[i];
+  if (etat) etat.film = 0;
+}
 function filmer(dt) {
   const c = course, e = etat, cam = c.camera;
   const d = Math.atan2(Math.sin(e.cap - e.capCamera), Math.cos(e.cap - e.capCamera));
   e.capCamera += d * Math.min(1, dt * 5);
-  const h = vueCourse === 1 ? e.cap : e.capCamera, devant = V(Math.cos(h), 0, -Math.sin(h));
-  const [recul, haut, vise] = [[8.6, 3.1, 7], [-.9, 1.4, 14], [17, 13, 6]][vueCourse];
-  cam.position.copy(e.pos).addScaledVector(devant, -recul).setY(haut);
-  cam.lookAt(e.pos.x + devant.x * vise, vueCourse === 1 ? 1.1 : .9, e.pos.z + devant.z * vise);
-  const fov = (cam.aspect < 1 ? 80 : 60) + Math.abs(e.v) * .2;     // sensation de vitesse
-  cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+  e.film += dt;
+  const plan = vueCourse === 0 ? PLANS[Math.floor(e.film / 4.5) % PLANS.length] : VUES[vueCourse];
+  if (EMBARQUES[plan]) {
+    const [pos, vise, ouverture, proche] = EMBARQUES[plan], caisse = c.joueur.caisse;
+    c.joueur.auto.updateMatrixWorld(true);
+    cam.position.copy(caisse.localToWorld(V(...pos)));
+    cam.lookAt(caisse.localToWorld(V(...vise)));
+    cam.fov = cam.aspect < 1 ? Math.min(95, ouverture * 1.3) : ouverture;
+    cam.near = proche;
+  } else {
+    const h = plan === 'Capot' ? e.cap : e.capCamera, devant = V(Math.cos(h), 0, -Math.sin(h));
+    const [recul, haut, vise] = { Poursuite: [8.6, 3.1, 7], Capot: [-.9, 1.45, 14], 'Hélico': [17, 13, 6] }[plan];
+    cam.position.copy(e.pos).addScaledVector(devant, -recul).setY(haut);
+    cam.lookAt(e.pos.x + devant.x * vise, plan === 'Capot' ? 1.1 : .9, e.pos.z + devant.z * vise);
+    const fov = (cam.aspect < 1 ? 80 : 60) + Math.abs(e.v) * .2;     // sensation de vitesse
+    cam.fov += (fov - cam.fov) * Math.min(1, dt * 4);
+    cam.near = .3;
+  }
   cam.updateProjectionMatrix();
   c.lumiere.position.copy(e.pos).addScaledVector(c.soleil, 70);
   c.lumiere.target.position.copy(e.pos);
@@ -1792,16 +2179,17 @@ function tableau() {
 
   if (moteurSon) {
     const { tours } = regime(Math.abs(e.v)), t = audio.currentTime;
-    const f = 42 + tours * (touches.gaz ? 120 : 95);
+    const f = 42 + tours * (e.gaz ? 120 : 95);
     moteurSon.oscs.forEach(([o, mult]) => o.frequency.setTargetAtTime(f * mult, t, .05));
-    moteurSon.filtre.frequency.setTargetAtTime(f * (touches.gaz ? 8 : 4), t, .08);
-    moteurSon.gain.gain.setTargetAtTime(muet ? 0 : touches.gaz ? .13 : .06, t, .1);
+    moteurSon.filtre.frequency.setTargetAtTime(f * (e.gaz ? 8 : 4), t, .08);
+    moteurSon.gain.gain.setTargetAtTime(muet ? 0 : e.gaz ? .13 : .06, t, .1);
   }
 }
 
 function animerCourse(dt) {
   reste += Math.min(dt, .1);
   while (reste >= 1 / 90) { simuler(1 / 90); reste -= 1 / 90; }
+  mafieux.vivre(Math.min(dt, .1), etat.volant);
   filmer(dt);
   tableau();
   rendu.render(course.monde, course.camera);
@@ -1813,10 +2201,31 @@ function cadrerCourse() {
   course.camera.updateProjectionMatrix();
 }
 
-function entrerCourse() {
+function piloter(don) {
+  piloteDon = don;
+  $('pilote').textContent = 'Pilote : ' + (don ? 'Don' : 'toi');
+  if (don && etat) etat.aide = true;
+}
+function prendreVolant() {
+  if (!piloteDon) return;
+  piloter(false);
+  choisirVue(1);
+}
+function entrerCourse(pilote) {
   if (enCourse) return;
   admirer(false);
+  portiere.rotation.y = 0;
+  avancer(0);
   course ??= construireCourse();
+  const avecDon = donPresent;
+  mafieux.homme.visible = avecDon;
+  if (avecDon) {                                  // il prend place dans la voiture de course
+    course.joueur.caisse.add(mafieux.homme);
+    mafieux.assis();
+  }
+  $('pilote').hidden = !avecDon;
+  piloter(pilote === 'don' && avecDon);
+  choisirVue(piloteDon ? 0 : 1);
   enCourse = true;
   orbite.enabled = false;
   rendu.shadowMap.enabled = true;
@@ -1828,6 +2237,7 @@ function entrerCourse() {
   cadrerCourse();
   allumerSon();
   nouvelleManche();
+  $('fondu').style.opacity = 0;
 }
 function quitterCourse() {
   if (!enCourse) return;
@@ -1836,14 +2246,27 @@ function quitterCourse() {
   couperSon();
   relacher();
   document.body.classList.remove('course');
+  // Don ressort et retourne s'adosser
+  piloter(false);
+  scene.add(mafieux.homme);
+  orbite.target.copy(CENTRE_AUTO);
+  majDon();
+  $('vues').querySelector('button').click();
+  camera.position.copy(placer([1, .3, 1]));
+  cadrer();
+  tourner(true);
   $('course').focus();
 }
 
-$('course').onclick = entrerCourse;
+$('course').onclick = () => entrerCourse('toi');
 $('quitter').onclick = $('retour-showroom').onclick = quitterCourse;
 $('rejouer').onclick = () => { $('rejouer').blur(); nouvelleManche(); };
-const changerVue = () => { vueCourse = (vueCourse + 1) % 3; $('camera').textContent = 'Caméra : ' + VUES[vueCourse]; };
+const changerVue = () => choisirVue((vueCourse + 1) % VUES.length);
 $('camera').onclick = e => { changerVue(); e.target.blur(); };
+$('pilote').onclick = e => {
+  if (piloteDon) prendreVolant(); else { piloter(true); choisirVue(0); }
+  e.target.blur();
+};
 $('son').onclick = e => { muet = !muet; e.target.setAttribute('aria-pressed', !muet); e.target.blur(); };
 
 // clavier : flèches, ou ZQSD (WASD)
@@ -1854,14 +2277,14 @@ addEventListener('keydown', e => {
   if (e.code === 'Escape') return quitterCourse();
   if (e.code === 'KeyC' && !e.repeat) return changerVue();
   const t = CLAVIER[e.code];
-  if (t && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { touches[t] = true; e.preventDefault(); }
+  if (t && !(e.code === 'Space' && e.target.tagName === 'BUTTON')) { prendreVolant(); touches[t] = true; e.preventDefault(); }
 });
 addEventListener('keyup', e => { if (CLAVIER[e.code]) touches[CLAVIER[e.code]] = false; });
 addEventListener('blur', relacher);
 
 // tactile : plusieurs doigts à la fois
 for (const b of document.querySelectorAll('[data-touche]')) {
-  const appui = oui => e => { e.preventDefault(); touches[b.dataset.touche] = oui; };
+  const appui = oui => e => { e.preventDefault(); if (oui) prendreVolant(); touches[b.dataset.touche] = oui; };
   b.addEventListener('pointerdown', appui(true));
   for (const fin of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(fin, appui(false));
   b.addEventListener('contextmenu', e => e.preventDefault());
@@ -1871,7 +2294,7 @@ for (const b of document.querySelectorAll('[data-touche]')) {
 // en mode portrait, on remonte la voiture au-dessus des réglages
 function decaler() {
   const l = $('scene').clientWidth, h = $('scene').clientHeight;
-  if (l < h && !admire) camera.setViewOffset(l, h, 0, h * (centre === CENTRE_DON ? .03 : .12), l, h);
+  if (l < h && !admire && !montage) camera.setViewOffset(l, h, 0, h * (centre === CENTRE_DON ? .03 : .12), l, h);
   else camera.clearViewOffset();
 }
 function cadrer() {
@@ -1904,6 +2327,11 @@ rendu.setAnimationLoop(() => {
     if (t.position.x < -8.8) t.position.x += 17.6;
   });
   mafieux.vivre(dt);
+  if (montage) {
+    tournerMontage(Math.min(ecoule, .1));
+    if (!enCourse) rendu.render(scene, camera);
+    return;
+  }
   orbite.target.lerp(centre, 1 - Math.pow(.002, dt));
   // on s'approche de près de lui, mais jamais au point d'entrer dans la voiture
   orbite.minDistance += ((centre === CENTRE_DON ? 2 : 4.5) - orbite.minDistance) * (1 - Math.pow(.002, dt));
