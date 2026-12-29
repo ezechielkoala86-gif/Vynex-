@@ -1,0 +1,35 @@
+Vynex est une messagerie simple, faite pour marcher même quand le réseau est lent.
+
+ÉCRIRE ET PARTAGER
+• Messages, vocaux, photos, vidéos et documents
+• Un message écrit sans réseau part tout seul au retour de la connexion
+• Photos et vidéos à vue unique, messages temporaires, position en direct
+• Réactions, réponses, messages épinglés, sondages, autocollants
+
+APPELER
+• Appels audio et vidéo, à deux ou en groupe, jusqu'à 12 personnes
+• Partage d'écran, effets d'image et petite fenêtre pendant l'appel
+
+SE RETROUVER
+• Groupes jusqu'à 256 personnes, avec lien d'invitation et QR code
+• Communautés avec salons, rôles et événements
+• Canaux publics ou privés pour informer vos abonnés
+• Stories visibles 24 heures
+
+VYNEX AI
+• Posez une question, faites corriger ou traduire un texte, créez une image
+• Parlez à l'assistant à voix haute
+• L'IA n'intervient que quand vous le demandez, et vous pouvez la couper
+
+VOTRE VIE PRIVÉE
+• Chiffrement de bout en bout des discussions privées et des groupes, à activer discussion par discussion
+• Vous choisissez qui voit votre numéro, votre photo, votre présence et vos stories
+• Verrouillage par empreinte, double authentification, liste des appareils connectés
+• Bloquer et signaler en deux gestes
+• Aucune publicité
+
+EN NEUF LANGUES
+Français, anglais, espagnol, portugais, arabe, hindi, indonésien, swahili et haoussa.
+
+On s'inscrit avec son numéro de téléphone. Vynex est réservé aux personnes de 13 ans et plus.
+Les appels, les stories, les canaux, les communautés et l'assistant ne sont pas chiffrés de bout en bout. Vynex ne permet pas d'appeler les secours.

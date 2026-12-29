@@ -1,0 +1,35 @@
+Vynex is a simple messaging app, made to keep working when the network is slow.
+
+WRITE AND SHARE
+• Messages, voice messages, photos, videos and documents
+• A message written offline leaves by itself when the connection is back
+• View-once photos and videos, disappearing messages, live location
+• Reactions, replies, pinned messages, polls, stickers
+
+CALL
+• Audio and video calls, one to one or in a group, up to 12 people
+• Screen sharing, image effects and a small window during the call
+
+GET TOGETHER
+• Groups of up to 256 people, with an invitation link and a QR code
+• Communities with rooms, roles and events
+• Public or private channels to inform your subscribers
+• Stories visible for 24 hours
+
+VYNEX AI
+• Ask a question, have a text corrected or translated, create an image
+• Talk to the assistant out loud
+• The AI only acts when you ask, and you can turn it off
+
+YOUR PRIVACY
+• End-to-end encryption for private chats and groups, turned on chat by chat
+• You choose who sees your number, photo, presence and stories
+• Fingerprint lock, two-step verification, list of connected devices
+• Block and report in two taps
+• No ads
+
+IN NINE LANGUAGES
+French, English, Spanish, Portuguese, Arabic, Hindi, Indonesian, Swahili and Hausa.
+
+You sign up with your phone number. Vynex is for people aged 13 and over.
+Calls, stories, channels, communities and the assistant are not end-to-end encrypted. Vynex cannot call emergency services.
