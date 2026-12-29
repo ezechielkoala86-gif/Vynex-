@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Gentleman Orvane</title>
-<meta name="claude:search" content="Un homme en 3D dessiné entièrement par le code, un personnage imaginaire en costume. On le fait tourner, on change son costume, sa cravate, sa peau, ses cheveux et ses yeux, on le fait marcher et saluer. Une sorte d'avatar ou de créateur de personnage.">
+<title>Don Orvane</title>
+<meta name="claude:search" content="Un homme en 3D dessiné entièrement par le code, un chef mafieux imaginaire façon film noir, avec chapeau, cigare et cicatrice. On le fait tourner, marcher et saluer, et on change son costume, sa peau, ses cheveux, sa barbe et ses accessoires. Un créateur de personnage en 3D.">
 <link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
 <style>
   :root{
@@ -54,8 +54,8 @@
 <body>
 <div id="scene"></div>
 <header>
-  <h1>Gentleman Orvane</h1>
-  <p id="detail">Costume Bleu Nuit</p>
+  <h1>Don Orvane</h1>
+  <p id="detail">Costume rayé noir</p>
 </header>
 <div class="barre">
   <div class="groupe" id="onglets"></div>
@@ -153,6 +153,19 @@ const tissu = (o) => new THREE.MeshPhysicalMaterial({ roughness: .75, sheen: .5,
   bumpMap: trame, bumpScale: .5, envMapIntensity: .4, side: THREE.DoubleSide, ...o });
 const costume  = tissu({});
 const revers   = tissu({ roughness: .48 });
+// fines rayures tennis, dessinées par la carte graphique sur le tissu
+const raies = { value: 1 };
+for (const m of [costume, revers]) m.onBeforeCompile = sh => {
+  sh.uniforms.raies = raies;
+  sh.vertexShader = 'varying vec3 vCoupe; varying vec3 vSens;\n' + sh.vertexShader
+    .replace('#include <begin_vertex>', '#include <begin_vertex>\n vCoupe = position; vSens = normal;');
+  sh.fragmentShader = 'uniform float raies; varying vec3 vCoupe; varying vec3 vSens;\n' + sh.fragmentShader
+    .replace('#include <color_fragment>', `#include <color_fragment>
+      float c = abs(vSens.z) > abs(vSens.x) * .8 ? vCoupe.x : vCoupe.z;
+      float ecartRaie = abs(fract(c / .019 + .25) - .5) * .019, flou = max(fwidth(c), .0002);
+      float trait = 1. - smoothstep(.00055 - flou, .00055 + flou, ecartRaie);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .20, .23), trait * raies * .75);`);
+};
 const couture  = mat({ roughness: .8 });
 const pantalon = costume;
 const chemise  = mat({ color: 0xf1efe9, roughness: .8, bumpMap: trame, bumpScale: .2, side: THREE.DoubleSide });
@@ -421,30 +434,43 @@ maille(volume(forme([[1.48, 0, -.006, .078, .060, .074], [1.525, 0, -.006, .060,
 /* ---------- Tête ---------- */
 const crane = groupe(tete, 0, 1.674, 0);
 const fTete = forme([
-  [-.118, 0, 0, .000, .052, -.052], [-.112, 0, 0, .030, .070, -.030], [-.100, 0, 0, .047, .080, -.004],
-  [-.085, 0, 0, .057, .082, .014], [-.070, 0, 0, .063, .081, .032], [-.055, 0, 0, .067, .083, .052],
-  [-.035, 0, 0, .070, .085, .074], [-.015, 0, 0, .072, .083, .089], [.005, 0, 0, .073, .081, .094],
+  [-.118, 0, 0, .000, .054, -.054], [-.112, 0, 0, .041, .074, -.030], [-.100, 0, 0, .057, .084, -.004],
+  [-.085, 0, 0, .066, .084, .014], [-.070, 0, 0, .070, .081, .032], [-.055, 0, 0, .072, .083, .052],
+  [-.035, 0, 0, .072, .085, .074], [-.015, 0, 0, .072, .083, .089], [.005, 0, 0, .073, .081, .094],
   [.025, 0, 0, .076, .086, .098], [.045, 0, 0, .077, .087, .097], [.065, 0, 0, .074, .082, .091],
   [.085, 0, 0, .065, .070, .079], [.102, 0, 0, .050, .053, .061], [.114, 0, 0, .032, .033, .041],
   [.1195, 0, 0, .016, .017, .021], [.121, 0, 0, 0, 0, 0]]);
-const nezSaillie = profil([[-.054, 0], [-.045, .006], [-.034, .018], [-.025, .0185], [-.008, .0105], [.012, .0035], [.024, 0]]);
-const nezLargeur = profil([[-.048, .012], [-.033, .0115], [-.010, .0075], [.010, .0065], [.024, .008]]);
+const nezSaillie = profil([[-.054, 0], [-.045, .006], [-.034, .0185], [-.025, .019], [-.008, .0128], [.004, .0082], [.014, .0045], [.024, 0]]);
+const nezLargeur = profil([[-.048, .013], [-.033, .0123], [-.010, .0085], [.010, .007], [.024, .008]]);
 const bosse = (x, y, cx, cy, sx, sy) => Math.exp(-(((x - cx) / sx) ** 2) - (((y - cy) / sy) ** 2));
-// le visage est sculpté dans la surface : nez, orbites, lèvres, pommettes, menton
+// la bouche tombe aux commissures, avec un rictus d'un côté
+const pli = x => { const t = borne(x / .022, -1.3, 1.3); return -.0028 * t * t + .0009 * t * t * t; };
+// sillon qui descend du nez vers la bouche
+function sillon(x, y) {
+  const ax = .0145, ay = -.034, dx = .0165, dy = -.031;
+  const t = borne(((Math.abs(x) - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy), 0, 1);
+  return Math.exp(-((Math.hypot(Math.abs(x) - ax - dx * t, y - ay - dy * t) / .0030) ** 2));
+}
+// le visage est sculpté dans la surface : traits durs, rides et menton fendu
 function relief(x, y) {
-  const ax = Math.abs(x);
+  const ax = Math.abs(x), ym = y - pli(x);
   let d = 0;
   if (y > -.048 && y < .024) d += nezSaillie(y) * Math.exp(-((x / nezLargeur(y)) ** 2));
-  d += .006  * bosse(ax, y, .0115, -.0345, .0065, .0058);      // ailes du nez
-  d -= .0078 * bosse(ax, y, .031, .006, .016, .0120);          // orbites
-  d += .004  * bosse(ax, y, .030, .025, .028, .0085);          // arcade
-  d += .0032 * bosse(ax, y, .050, -.015, .017, .017);          // pommettes
-  const bouche = Math.exp(-((x / .022) ** 4));                 // s'arrête aux commissures
-  d += .0040 * bouche * Math.exp(-(((y + .0537) / .0050) ** 2));   // lèvre du haut
-  d += .0040 * bouche * Math.exp(-(((y + .0662) / .0054) ** 2));   // lèvre du bas
-  d -= .0018 * bouche * Math.exp(-(((y + .0598) / .0026) ** 2));   // fente
-  d -= .0018 * bosse(x, y, 0, -.0770, .018, .0065);
-  d += .0050 * bosse(x, y, 0, -.095, .022, .013);              // menton
+  d += .0062 * bosse(ax, y, .0122, -.0345, .0066, .0058);      // ailes du nez
+  d -= .0090 * bosse(ax, y, .031, .006, .016, .0120);          // orbites profondes
+  d += .0068 * bosse(ax, y, .029, .0235, .029, .0082);         // arcade lourde
+  d += .0048 * bosse(ax, y, .051, -.015, .016, .015);          // pommettes saillantes
+  d -= .0026 * bosse(ax, y, .047, -.047, .016, .018);          // joues creuses
+  d -= .0012 * bosse(ax, y, .0058, .028, .0023, .011);         // rides du lion
+  d -= .0007 * (bosse(x, y, 0, .047, .037, .0017) + bosse(x, y, 0, .059, .031, .0017));   // rides du front
+  d -= .0016 * sillon(x, y);
+  const bouche = Math.exp(-((x / .0225) ** 4));
+  d += .0030 * bouche * Math.exp(-(((ym + .0540) / .0046) ** 2));   // lèvre du haut, mince
+  d += .0036 * bouche * Math.exp(-(((ym + .0660) / .0052) ** 2));   // lèvre du bas
+  d -= .0022 * bouche * Math.exp(-(((ym + .0598) / .0026) ** 2));   // fente
+  d -= .0018 * bosse(x, y, 0, -.0775, .018, .0065);
+  d += .0062 * bosse(x, y, 0, -.096, .026, .013);              // menton
+  d -= .0020 * bosse(x, y, 0, -.098, .0030, .0095);            // fossette
   return d;
 }
 function pointTete(a, y) {
@@ -463,29 +489,38 @@ const geoTete = nappe(ysTete.map(y => angles.map(a => pointTete(a, y))), true);
 geoTete.setAttribute('color', new THREE.BufferAttribute(new Float32Array(RANGEES * COTES * 3), 3));
 maille(geoTete, peauVisage, crane).receiveShadow = false;
 
-// couleurs du visage : teint, joues, lèvres, sourcils, ombre de barbe
-function peindreVisage(teint, poil) {
+// couleurs du visage : teint, lèvres, sourcils froncés, cernes, barbe naissante, ombre du chapeau
+function peindreVisage(teint, poil, barbeNaissante, couvert) {
   const base = new THREE.Color(teint), c = new THREE.Color();
-  const levre = base.clone().multiply(new THREE.Color(0xd8928f)), rose = base.clone().multiply(new THREE.Color(0xf2b9ad));
-  const clair = base.clone().multiplyScalar(1.4), ombre = base.clone().multiplyScalar(.5), sourcil = new THREE.Color(poil).multiplyScalar(.75);
+  const levre = base.clone().multiply(new THREE.Color(0xc99491));
+  const clair = base.clone().multiplyScalar(1.4), ombre = base.clone().multiplyScalar(.45);
+  const sourcil = new THREE.Color(poil).multiplyScalar(.7), rase = base.clone().lerp(new THREE.Color(poil), .8).multiplyScalar(.85);
   const pos = geoTete.attributes.position, coul = geoTete.attributes.color;
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = ysTete[Math.floor(i / COTES)], ax = Math.abs(x);
-    const face = doux((Math.cos(angles[i % COTES]) - .25) * 3);
+    const x = pos.getX(i), y = ysTete[Math.floor(i / COTES)], ax = Math.abs(x), angle = angles[i % COTES];
+    const face = doux((Math.cos(angle) - .25) * 3), ym = y - pli(x);
     c.copy(base);
-    c.lerp(clair, .75 * face * bosse(ax, y, 0, -.0455, .014, .0042));                        // compense l'ombre sous le nez
-    c.lerp(rose, .28 * face * bosse(ax, y, .045, -.022, .022, .02) + .25 * face * bosse(x, y, 0, -.033, .012, .008));
-    c.lerp(ombre, .10 * face * doux((-.045 - y) / .02) * doux((y + .116) / .01));          // ombre de barbe
-    c.lerp(ombre, .07 * face * bosse(ax, y, .031, .010, .017, .008));                       // creux des yeux
-    c.lerp(ombre, .12 * face * bosse(ax, y, .008, -.0415, .003, .002));                   // narines
-    const l = Math.exp(-((x / .022) ** 4)) * Math.max(bosse(0, y, 0, -.0546, 1, .0048), bosse(0, y, 0, -.0652, 1, .0054));
-    c.lerp(levre, face * doux((l - .3) * 2.6));
-    if (ax > .009 && ax < .056) {
-      const centre = .0232 + .0048 * (1 - ((ax - .035) / .022) ** 2);
-      const epais = .0042 - .002 * doux((ax - .034) / .02);
-      const trait = doux((epais - Math.abs(y - centre) + .0006) / .0024) * doux((ax - .009) / .006) * doux((.056 - ax) / .008);
-      c.lerp(sourcil, trait * face * .9);
+    c.lerp(clair, .6 * face * bosse(ax, y, 0, -.0455, .014, .0042));                         // compense l'ombre sous le nez
+    const levres = Math.exp(-((x / .022) ** 4)) * Math.max(bosse(0, ym, 0, -.0548, 1, .0045), bosse(0, ym, 0, -.0650, 1, .0052));
+    const grain = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;                          // poils un par un
+    const zone = Math.max(doux((jouesBarbe(ax) + .006 - y) / .016),
+                          Math.exp(-((x / .027) ** 4) - (((ym + .047) / .0068) ** 2)))
+               * doux((1.45 - Math.abs(angle)) / .25) * doux((y + .117) / .006) * (1 - doux((levres - .25) * 2.5));
+    c.lerp(rase, barbeNaissante * zone * (.55 + .9 * grain));
+    c.lerp(ombre, .20 * face * bosse(ax, y, .031, -.0095, .014, .0042));                     // cernes
+    c.lerp(ombre, .10 * face * bosse(ax, y, .031, .012, .017, .008));
+    c.lerp(ombre, .16 * face * sillon(x, y));
+    c.lerp(ombre, .14 * face * (bosse(x, y, 0, .047, .035, .0014) + bosse(x, y, 0, .059, .029, .0014)));
+    c.lerp(ombre, .18 * face * bosse(ax, y, .047, -.049, .013, .016));                       // joues creuses
+    c.lerp(ombre, .12 * face * bosse(ax, y, .008, -.0415, .003, .002));                      // narines
+    c.lerp(levre, face * doux((levres - .3) * 2.6));
+    if (ax > .007 && ax < .058) {                                                            // bas vers le nez : air sévère
+      const centre = .0192 + .0090 * doux((ax - .011) / .032) - .0024 * doux((ax - .045) / .013);
+      const epais = .0050 - .0022 * doux((ax - .030) / .026);
+      const trait = doux((epais - Math.abs(y - centre) + .0006) / .0024) * doux((ax - .007) / .006) * doux((.058 - ax) / .008);
+      c.lerp(sourcil, trait * face * (.82 + .18 * grain));
     }
+    if (couvert) c.multiplyScalar(1 - .16 * doux((y + .002) / .03) - .34 * doux((y - .030) / .022));
     coul.setXYZ(i, c.r, c.g, c.b);
   }
   coul.needsUpdate = true;
@@ -507,34 +542,44 @@ function coque(epaisseur) {
   g.computeVertexNormals();
   return g;
 }
-const lisiere = profil([[0, .066], [.45, .067], [.75, .062], [.95, .053], [1.13, .030], [1.24, .014], [1.38, .031],
+const lisiere = profil([[0, .065], [.22, .067], [.5, .074], [.75, .064], [.95, .053], [1.13, .030], [1.24, .012], [1.38, .031],
   [1.75, .025], [2.1, -.018], [2.5, -.048], [3.1416, -.056]]);
 const COUPES = {
+  'Gominé': { haut: .0100, cote: .0036, houppe: .009, meche: .0008, raie: .0034 },
   'Court':  { haut: .0095, cote: .0042, houppe: .006, meche: .0007 },
   'Volume': { haut: .019,  cote: .0058, houppe: .017, meche: .0018 },
   'Rasé':   { haut: .0018, cote: .0015, houppe: 0,    meche: 0 },
 };
 const geoCoupes = {};
-const geoCoupe = nom => geoCoupes[nom] ??= coque((a, y, x, z) => {
-  const k = COUPES[nom], m = doux((y - lisiere(Math.abs(a))) / .017);
-  const onde = Math.sin(x * 620 + Math.sin(z * 75) * 2 + y * 190 * doux((Math.abs(x) - .04) / .03));
-  const e = k.cote + (k.haut - k.cote) * doux((y - .045) / .055)
-          + k.houppe * bosse(a, y, 0, .09, .95, .03) + k.meche * onde * m;
-  return [-.004 + m * (e + .004), k.meche ? 1 + .22 * onde + .12 * Math.sin(x * 230 - z * 90) : 1];
+const geoCoupe = (nom, couvert) => geoCoupes[nom + couvert] ??= coque((a, y, x, z) => {
+  const k = COUPES[nom], m = doux((y - lisiere(Math.abs(a))) / .016);
+  const onde = k.raie ? Math.sin(x * 760 + Math.sin(z * 42) * 1.4)                 // peigné en arrière
+    : Math.sin(x * 620 + Math.sin(z * 75) * 2 + y * 190 * doux((Math.abs(x) - .04) / .03));
+  let e = k.cote + (k.haut - k.cote) * doux((y - .045) / .055)
+        + k.houppe * bosse(a, y, 0, .09, .95, .03) + k.meche * onde * m;
+  if (k.raie) e -= k.raie * Math.exp(-(((x + .031) / .0024) ** 2)) * doux((y - .066) / .02) * doux(z / .04 + 1);
+  if (couvert) e = Math.min(e, THREE.MathUtils.lerp(e, .0045, doux((y - .045) / .02)));   // tassés sous le chapeau
+  return [-.004 + m * (e + .004), k.meche ? 1 + (k.raie ? .16 : .22) * onde + .1 * Math.sin(x * 230 - z * 90) : 1];
 });
-const coiffure = maille(geoCoupe('Court'), cheveux, crane);
+const coiffure = maille(geoCoupe('Gominé', true), cheveux, crane);
 const jouesBarbe = profil([[0, -.073], [.022, -.073], [.040, -.062], [.056, -.047], [.070, -.008], [.082, .0]]);
 const barbe = maille(coque((a, y, x) => {
   const onde = Math.sin(a * 90 + y * 520) * Math.sin(y * 610 - a * 40);
-  const moustache = Math.exp(-((x / .027) ** 4) - (((y + .0468 + .006 * (x / .026) ** 2) / .0048) ** 2));
+  const moustache = Math.exp(-((x / .027) ** 4) - (((y - pli(x) + .0468 + .004 * (x / .026) ** 2) / .0048) ** 2));
   const m = Math.max(doux((jouesBarbe(Math.abs(x)) - y) / .007), doux((moustache - .35) / .4))
           * doux((1.45 - Math.abs(a)) / .12);
   return [-.004 + m * (.0082 + .0012 * onde), 1 + .35 * onde];
 }), barbeMat, crane);
+const moustacheFine = maille(coque((a, y, x) => {
+  const t = Math.abs(x) / .025, centre = -.0478 + pli(x) * .9 - .0016 * t * t;
+  const m = doux((.0027 * (1 - .5 * t * t) - Math.abs(y - centre)) / .0012)
+          * doux((.0255 - Math.abs(x)) / .004) * doux((Math.abs(x) - .0005) / .0014) * doux((1 - Math.abs(a)) / .1);
+  return [-.003 + m * .0046, 1];
+}), barbeMat, crane);
 
 // bouche
-tube(rangs(-.0215, .0215, 17).map(x => {
-  const y = -.0598 + .0028 * (x / .022) ** 2;
+tube(rangs(-.0232, .0232, 21).map(x => {
+  const y = -.0598 + pli(x);
   return V(x, y, zFace(x, y) - .0001);
 }), .00065, boucheMat, crane);
 
@@ -551,7 +596,7 @@ function peindreIris(couleur) {
   g.fillStyle = d; g.fillRect(0, 0, 4, 128);
   iris.needsUpdate = true;
 }
-const R = .0128, yeux = [], paupieres = [];
+const R = .0128, PLISSE = -.25, yeux = [], paupieres = [];
 for (const c of [1, -1]) {
   const oeil = new THREE.Group();
   oeil.position.set(.031 * c, .006, zFace(.031 * c, .006) - R + .0038);
@@ -565,9 +610,10 @@ for (const c of [1, -1]) {
   reflet.position.set(.0018, .0022, R * 1.02);
   globe.add(reflet);
   const haut = maille(new THREE.SphereGeometry(R * 1.08, 32, 16, 0, TAU, 0, 1.56), paupiere, oeil);
-  haut.rotation.x = -.36;
+  haut.rotation.x = PLISSE;
   const bas_ = maille(new THREE.SphereGeometry(R * 1.075, 32, 16, 0, TAU, 1.571, 1.57), paupiere, oeil);
-  bas_.rotation.x = .32;
+  bas_.rotation.x = .22;
+  haut.receiveShadow = bas_.receiveShadow = false;
   const bordCil = (rayon, alpha) => rangs(-1.25, 1.25, 16).map(f =>
     V(rayon * Math.sin(alpha) * Math.sin(f), rayon * Math.cos(alpha), rayon * Math.sin(alpha) * Math.cos(f)));
   tube(bordCil(R * 1.085, 1.56), .00085, cils, haut);
@@ -589,6 +635,106 @@ for (const c of [1, -1]) {
   maille(g, peau, crane, .0715 * c, -.006, -.010).rotation.set(-.14, -.28 * c, 0);
 }
 peau.side = THREE.DoubleSide;
+
+/* ---------- Accessoires ---------- */
+const surLaPeau = (x, y, ecart = .0004) => V(x, y, zFace(x, y) + ecart);
+
+// cicatrice sur la joue, avec ses points de suture
+const cicatriceMat = mat({ roughness: .4 });
+const cicatrice = new THREE.Group();
+crane.add(cicatrice);
+const trace = new THREE.CatmullRomCurve3([[.056, -.004], [.048, -.018], [.043, -.030], [.0345, -.049]].map(([x, y]) => V(x, y, 0)));
+tube(trace.getPoints(24).map(p => surLaPeau(p.x, p.y, 0)), .00072, cicatriceMat, cicatrice);
+for (const t of [.24, .5, .76]) {
+  const p = trace.getPoint(t), d = trace.getTangent(t);
+  tube([-1, 0, 1].map(k => surLaPeau(p.x - d.y * .0036 * k, p.y + d.x * .0036 * k, 0)), .0004, cicatriceMat, cicatrice);
+}
+
+// chapeau mou à ruban, façon film noir
+const feutre = tissu({ roughness: .86 }), ruban = mat({ color: 0x09090b, roughness: .4 });
+feutre.bumpScale = .25;
+const chapeau = new THREE.Group();
+chapeau.position.set(0, .068, -.004);
+chapeau.rotation.set(.11, 0, -.085);
+crane.add(chapeau);
+const tour = (f, K = 72) => Array.from({ length: K }, (_, j) => f(j / K * TAU));
+const calotte = [[1, 0], [1, .012], [.985, .030], [.955, .050], [.905, .069], [.83, .081], [.68, .086], [.46, .082], [.23, .076], [.001, .074]];
+maille(nappe(calotte.map(([r, h]) => tour(a => {
+  const pince = .10 * doux((h - .028) / .05) * Math.exp(-(((Math.abs(Math.atan2(Math.sin(a), Math.cos(a))) - .55) / .34) ** 2));
+  const x = Math.sin(a) * .088 * r * (1 - pince), z = Math.cos(a) * .107 * r * (1 - pince);
+  const creux = r < .9 ? .011 * Math.exp(-((x / .022) ** 2)) : 0;
+  return V(x, h - creux, z);
+})), true), feutre, chapeau);
+maille(nappe([.001, .013, .025].map(h => tour(a => V(Math.sin(a) * .0892, h, Math.cos(a) * .1082))), true), ruban, chapeau);
+const pointBord = (t, a) => {
+  const s = Math.sin(a), c = Math.cos(a);
+  const h = t ** 1.5 * (-.013 * Math.max(0, c) ** 2 + .018 * Math.abs(s) ** 3 + .008 * Math.max(0, -c) ** 2);
+  return V(s * (.087 + .052 * t), h, c * (.106 + .054 * t));
+};
+maille(nappe(rangs(1, 0, 12).map(t => tour(a => pointBord(t, a))), true), feutre, chapeau);
+maille(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(tour(a => pointBord(1, a), 48), true), 120, .0022, 8, true), ruban, chapeau);
+
+// lunettes noires à monture dorée
+const verreNoir = new THREE.MeshPhysicalMaterial({ color: 0x050608, metalness: .6, roughness: .05, clearcoat: 1, envMapIntensity: 1.3 });
+const lunettes = new THREE.Group();
+crane.add(lunettes);
+const zVerre = zFace(.031, .006) + .0135;
+const contourVerre = (l, h) => rangs(0, TAU, 33).slice(0, 32).map(a =>
+  new THREE.Vector2(Math.sign(Math.cos(a)) * Math.abs(Math.cos(a)) ** .65 * l,
+                    Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** .65 * h));
+for (const c of [1, -1]) {
+  const forme2d = contourVerre(.019, .0125);
+  maille(new THREE.ShapeGeometry(new THREE.Shape(forme2d)), verreNoir, lunettes, .0315 * c, .0055, zVerre).material.side = THREE.DoubleSide;
+  maille(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(forme2d.map(v => V(v.x + .0315 * c, v.y + .0055, zVerre)), true), 64, .0009, 8, true), laiton, lunettes);
+  tube([V(.05 * c, .012, zVerre), V(.071 * c, .012, .056), V(.081 * c, .010, .004), V(.079 * c, .002, -.022), V(.076 * c, -.014, -.030)], .0011, laiton, lunettes);
+}
+tube([V(-.0128, .011, zVerre), surLaPeau(-.005, .016, .0016), surLaPeau(.005, .016, .0016), V(.0128, .011, zVerre)], .0009, laiton, lunettes);
+
+// cigare au coin des lèvres, et sa fumée
+const cigare = new THREE.Group();
+crane.add(cigare);
+const bout = surLaPeau(.0125, -.0602 + pli(.0125), -.004), axe = V(.5, -.2, 1).normalize();
+const troncon = (rayon, debut, longueur, matiere) => {
+  const m = maille(new THREE.CylinderGeometry(rayon, rayon, longueur, 24), matiere, cigare);
+  m.position.copy(bout).addScaledVector(axe, debut + longueur / 2);
+  m.quaternion.setFromUnitVectors(V(0, 1, 0), axe);
+};
+troncon(.0056, 0, .068, mat({ color: 0x4a2914, roughness: .8, bumpMap: trame, bumpScale: 2 }));
+troncon(.0059, .013, .009, mat({ color: 0x7d1620, roughness: .4 }));
+troncon(.00605, .0165, .002, laiton);
+troncon(.0054, .068, .002, mat({ color: 0x220500, emissive: 0xff5a14, emissiveIntensity: 2.2 }));
+troncon(.0052, .070, .006, mat({ color: 0x8d8984, roughness: 1 }));
+const braise = new THREE.Object3D();
+braise.position.copy(bout).addScaledVector(axe, .078);
+cigare.add(braise);
+const toileFumee = document.createElement('canvas');
+toileFumee.width = toileFumee.height = 64;
+const gf = toileFumee.getContext('2d'), df = gf.createRadialGradient(32, 32, 0, 32, 32, 32);
+df.addColorStop(0, 'rgba(255,255,255,.8)'); df.addColorStop(.5, 'rgba(255,255,255,.3)'); df.addColorStop(1, 'rgba(255,255,255,0)');
+gf.fillStyle = df; gf.fillRect(0, 0, 64, 64);
+const textureFumee = new THREE.CanvasTexture(toileFumee);
+const fumee = Array.from({ length: 22 }, (_, i) => {
+  const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: textureFumee, color: 0xb9bcc6, transparent: true, depthWrite: false, opacity: 0 }));
+  s.userData.age = i / 22 * 3.2;
+  s.userData.depart = V(0, 0, 0);
+  s.userData.ne = false;
+  scene.add(s);
+  return s;
+});
+function fumer(dt) {
+  for (const s of fumee) {
+    const u = s.userData;
+    u.age += dt;
+    if (u.age > 3.2) { u.age -= 3.2; braise.getWorldPosition(u.depart); u.ne = true; }
+    const k = u.age / 3.2;
+    s.visible = cigare.visible && u.ne;
+    s.position.copy(u.depart);
+    s.position.x += Math.sin(u.age * 2.3 + u.depart.z * 40) * .018 * k;
+    s.position.y += u.age * .062;
+    s.scale.setScalar(.006 + k * .065);
+    s.material.opacity = .2 * Math.sin(Math.min(1, k * 5) * Math.PI / 2) * (1 - k);
+  }
+}
 
 // liaison des surfaces souples au squelette
 homme.updateMatrixWorld(true);
@@ -634,53 +780,71 @@ for (const x of [-.55, .55]) for (let i = 0; i < 6; i++) {
 
 /* ---------- Personnalisation ---------- */
 const CHOIX = {
-  'Costume': [['Bleu Nuit', '#1b2a4e'], ['Noir', '#141418'], ['Anthracite', '#41454c'], ['Beige', '#a48c69'], ['Bordeaux', '#541a27'], ['Vert Bouteille', '#163a2d']],
-  'Cravate': [['Grenat', '#7d1624'], ['Or', '#b3904a'], ['Noire', '#0f0f12'], ['Ciel', '#6289ba'], ['Sans', null]],
+  'Costume': [['Rayé noir', '#15161b', true], ['Rayé marine', '#131c36', true], ['Noir', '#101014'], ['Anthracite', '#41454c'], ['Bleu nuit', '#1b2a4e'], ['Bordeaux', '#541a27'], ['Beige', '#a48c69']],
+  'Cravate': [['Grenat', '#7d1624'], ['Noire', '#0b0b0e'], ['Argent', '#a9abb3'], ['Or', '#b3904a'], ['Sans', null]],
   'Peau':    [['Claire', '#e9bd9c'], ['Dorée', '#cf9870'], ['Ambre', '#a8704a'], ['Brune', '#7a4d32'], ['Ébène', '#4b2f22']],
   'Cheveux': [['Noirs', '#120e0c'], ['Bruns', '#2e1c11'], ['Châtains', '#5c3a1f'], ['Blonds', '#b08748'], ['Gris', '#85837f']],
-  'Coupe':   [['Court', null], ['Volume', null], ['Rasé', null]],
-  'Barbe':   [['Sans barbe', null], ['Avec barbe', null]],
-  'Yeux':    [['Marron', '#4a2810'], ['Noisette', '#7b5623'], ['Verts', '#4a6b3a'], ['Bleus', '#3f6f9e']],
+  'Coupe':   [['Gominé', null], ['Court', null], ['Volume', null], ['Rasé', null]],
+  'Barbe':   [['3 jours', null], ['Moustache fine', null], ['Grande barbe', null], ['Rasé de près', null]],
+  'Yeux':    [['Marron', '#3a200e'], ['Noisette', '#6b4a1e'], ['Verts', '#40603a'], ['Gris acier', '#62717f']],
 };
 const choix = { Costume: 0, Cravate: 0, Peau: 2, Cheveux: 0, Coupe: 0, Barbe: 0, Yeux: 0 };
+const porte = { Chapeau: true, Cigare: true, Lunettes: false, Cicatrice: true };
+const objets = { Chapeau: chapeau, Cigare: cigare, Lunettes: lunettes, Cicatrice: cicatrice };
 const valeur = nom => CHOIX[nom][choix[nom]];
 
 function appliquer() {
-  const teintCostume = new THREE.Color(valeur('Costume')[1]);
+  const [nomCostume, couleurCostume, raye] = valeur('Costume');
+  const teintCostume = new THREE.Color(couleurCostume);
   for (const m of [costume, revers]) {
     m.color.copy(teintCostume);
     m.sheenColor.copy(teintCostume).lerp(new THREE.Color(0xffffff), .18);
   }
+  raies.value = raye ? 1 : 0;
   couture.color.copy(teintCostume).multiplyScalar(.45);
+  feutre.color.copy(teintCostume).multiplyScalar(.75);
+  feutre.sheenColor.copy(teintCostume).lerp(new THREE.Color(0xffffff), .12);
   const [, tc] = valeur('Cravate');
   cravateG.visible = !!tc;
   if (tc) { cravate.color.set(tc); cravate.sheenColor.set(tc).lerp(new THREE.Color(0xffffff), .25); }
+  for (const nom in objets) objets[nom].visible = porte[nom];
   const teint = valeur('Peau')[1], poil = valeur('Cheveux')[1], coupe = valeur('Coupe')[0];
   peau.color.set(teint);
-  paupiere.color.set(teint).multiplyScalar(.9);
-  boucheMat.color.set(teint).multiplyScalar(.2);
-  peindreVisage(teint, poil);
-  coiffure.geometry = geoCoupe(coupe);
+  paupiere.color.set(teint).multiplyScalar(porte.Chapeau ? .74 : .88);
+  boucheMat.color.set(teint).multiplyScalar(.18);
+  cicatriceMat.color.set(teint).multiply(new THREE.Color(1.2, .92, .92));
+  peindreVisage(teint, poil, [.34, .2, .34, .06][choix.Barbe], porte.Chapeau);
+  coiffure.geometry = geoCoupe(coupe, porte.Chapeau);
   cheveux.color.set(poil);
+  cheveux.roughness = coupe === 'Gominé' ? .3 : .52;
   if (coupe === 'Rasé') cheveux.color.lerp(peau.color, .3);
   barbeMat.color.set(poil);
-  barbe.visible = choix.Barbe === 1;
+  barbe.visible = choix.Barbe === 2;
+  moustacheFine.visible = choix.Barbe === 1;
   peindreIris(valeur('Yeux')[1]);
-  $('detail').textContent = `Costume ${valeur('Costume')[0]}` + (tc ? `, cravate ${valeur('Cravate')[0].toLowerCase()}` : ', col ouvert');
+  $('detail').textContent = `Costume ${nomCostume.toLowerCase()}` + (tc ? `, cravate ${valeur('Cravate')[0].toLowerCase()}` : ', col ouvert');
 }
 
-let onglet = 'Costume';
+let onglet = 'Accessoires';
 const bouton = (texte, presse) => {
   const b = Object.assign(document.createElement('button'), { textContent: texte });
   if (presse !== undefined) b.setAttribute('aria-pressed', presse);
   return b;
 };
 function montrerOptions() {
-  $('options').replaceChildren(...CHOIX[onglet].map(([nom, couleur], i) => {
+  if (onglet === 'Accessoires') {             // chaque accessoire se met et s'enlève à part
+    $('options').replaceChildren(...Object.keys(porte).map(nom => {
+      const b = bouton(nom, porte[nom]);
+      b.onclick = () => { porte[nom] = !porte[nom]; b.setAttribute('aria-pressed', porte[nom]); appliquer(); };
+      return b;
+    }));
+    return;
+  }
+  $('options').replaceChildren(...CHOIX[onglet].map(([nom, couleur, raye], i) => {
     const b = bouton(couleur ? '' : nom, choix[onglet] === i);
     if (couleur) {
       b.className = 'pastille';
-      b.style.background = couleur;
+      b.style.background = raye ? `repeating-linear-gradient(90deg, ${couleur} 0 4px, #85858d 4px 5px)` : couleur;
       b.title = nom;
       b.setAttribute('aria-label', nom);
     }
@@ -692,7 +856,7 @@ function montrerOptions() {
     return b;
   }));
 }
-for (const nom of Object.keys(CHOIX)) {
+for (const nom of ['Accessoires', ...Object.keys(CHOIX)]) {
   const b = bouton(nom, nom === onglet);
   b.onclick = () => {
     onglet = nom;
@@ -705,7 +869,7 @@ for (const nom of Object.keys(CHOIX)) {
 /* ---------- Caméra ---------- */
 const VUES = {
   'Entier': { y: .92,  hauteur: 1.96, largeur: .8,  angle: .42, elevation: .07 },
-  'Visage': { y: 1.66, hauteur: .46,  largeur: .34, angle: .25, elevation: .03 },
+  'Visage': { y: 1.678, hauteur: .48, largeur: .34, angle: .25, elevation: .01 },
   'Profil': { y: .92,  hauteur: 1.96, largeur: .6,  angle: Math.PI / 2, elevation: .03 },
   'Dos':    { y: .92,  hauteur: 1.96, largeur: .8,  angle: Math.PI, elevation: .1 },
 };
@@ -805,6 +969,7 @@ function animer(dt) {
     m.coude.rotation.set(-(.3 - .16 * s) * allure - .08, 0, 0);
     m.main.rotation.set(0, 0, 0);
   }
+  tete.rotation.x = .07;                                                // menton baissé, regard par en dessous
   if (salut >= 0) {                                                     // coucou de la main droite
     salut += dt;
     const k = doux(salut / .5) * doux((3.2 - salut) / .5), droit = membres[1];
@@ -820,13 +985,14 @@ function animer(dt) {
   const angle = Math.atan2(camera.position.x, camera.position.z);
   const suit = Math.abs(angle) < 1.25 ? angle : 0;
   tete.rotation.y += (borne(suit * .45, -.42, .42) - tete.rotation.y) * Math.min(1, dt * 3);
-  yeux.forEach(o => { o.rotation.y += (borne((suit - tete.rotation.y) * .35, -.28, .28) - o.rotation.y) * Math.min(1, dt * 8); });
+  yeux.forEach(o => { o.rotation.x = -.06; o.rotation.y += (borne((suit - tete.rotation.y) * .35, -.28, .28) - o.rotation.y) * Math.min(1, dt * 8); });
   prochainClin -= dt;
   if (prochainClin < 0) { clin = 0; prochainClin = 2.2 + Math.random() * 3; }
   let ferme = 0;
   if (clin >= 0) { clin += dt; ferme = Math.sin(Math.min(1, clin / .18) * Math.PI); if (clin > .18) clin = -1; }
-  paupieres.forEach(p => { p.rotation.x = -.36 + .82 * ferme; });
+  paupieres.forEach(p => { p.rotation.x = PLISSE + .62 * ferme; });
 
+  fumer(dt);
   traits.forEach(t => {
     t.material.opacity = allure * .3;
     t.position.z -= allure * dt * 1.15;
@@ -855,9 +1021,9 @@ function boucle() {
 }
 
 // les réglages survivent à une mise à jour de la page
-window.claude?.hot?.snapshot(() => ({ choix }));
+window.claude?.hot?.snapshot(() => ({ version: 2, choix, porte }));
 function demarrer(donnees) {
-  Object.assign(choix, donnees?.choix);
+  if (donnees?.version === 2) { Object.assign(choix, donnees.choix); Object.assign(porte, donnees.porte); }
   appliquer();
   montrerOptions();
   cadrer();
