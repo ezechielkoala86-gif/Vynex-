@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "4.0.0",
+    "version": "4.0.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -34,8 +34,7 @@
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive.png",
         "monochromeImage": "./assets/mono.png",
-        "backgroundImage": "./assets/fond.png",
-        "backgroundColor": "#0B1738"
+        "backgroundColor": "#FFFFFF"
       },
       "blockedPermissions": [
         "android.permission.WRITE_CONTACTS",

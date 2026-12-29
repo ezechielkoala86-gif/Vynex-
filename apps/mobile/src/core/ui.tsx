@@ -1,9 +1,10 @@
 import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type IconType } from './icones';
-import { Children, memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Children, memo, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { DIM, usePrefs, useTheme } from './theme';
+import { BLEU_LOGO, BULLE, LETTRE } from './logo';
 import { rtl } from './langue';
 
 const glue = (s: string) => s.replace(/ (?=[?!:;»%])/g, '\u00a0').replace(/« /g, '«\u00a0');
@@ -15,13 +16,9 @@ export function Txt({ children, style, bold, dim, n, fixed }: { fixed?: boolean;
   return <Text numberOfLines={n} maxFontSizeMultiplier={fixed ? 1.1 : 1.3} style={[{ color: dim ? c.dim : c.text, fontFamily: bold ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style, { fontSize: fs * k, lineHeight: (f?.lineHeight ?? Math.round(fs * 1.42)) * k }]}>{tidy(children)}</Text>;
 }
 export const Title = ({ children }: { children: string }) => <Txt bold style={{ fontSize: 28, lineHeight: 34 }}>{children}</Txt>;
-/** Le V de Vynex : deux rubans bleus. Une seule couleur quand il doit rester discret. */
-export function Logo({ size = 72, color }: { size?: number; color?: string }) {
-  const id = useId().replace(/\W/g, ''), a = `a${id}`, b = `b${id}`;
-  return <Svg width={size} height={size} viewBox="5 5 38 38" accessibilityLabel="Vynex">
-    {!color && <Defs><LinearGradient id={a} x1="9" y1="9" x2="25" y2="38" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#7FDBFF" /><Stop offset="1" stopColor="#1F6BFF" /></LinearGradient><LinearGradient id={b} x1="39" y1="9" x2="23" y2="38" gradientUnits="userSpaceOnUse"><Stop offset="0" stopColor="#3D86FF" /><Stop offset="1" stopColor="#0A3CD0" /></LinearGradient></Defs>}
-    <Path d="M37.6 12.6L24 35.4" stroke={color ?? `url(#${b})`} strokeWidth={8.6} strokeLinecap="round" fill="none" /><Path d="M10.4 12.6L24 35.4" stroke={color ?? `url(#${a})`} strokeWidth={8.6} strokeLinecap="round" fill="none" />
-  </Svg>;
+/** Le logo de Vynex : la bulle bleue et son V blanc, les mêmes sur fond clair et sur fond sombre. */
+export function Logo({ size = 72 }: { size?: number }) {
+  return <Svg width={size} height={size} viewBox="155 130 952 952" accessibilityLabel="Vynex"><Path d={BULLE} fill={BLEU_LOGO} /><Path d={LETTRE} fill="#FFFFFF" /></Svg>;
 }
 /** Fond des discussions : de petits V très discrets. Des carreaux tout prêts, posés une fois : le clavier peut s'ouvrir sans que rien ne soit redessiné. */
 export const Motif = memo(function Motif({ dark }: { dark: boolean }) {
