@@ -17,9 +17,18 @@ type Table = { t: string[]; d: Record<string, string> };
 /** « nom » : écrit dans sa propre langue. « voix » : langue de lecture du téléphone. « form » : forme du pluriel, dans l'ordre des traductions. */
 type Infos = { nom: string; voix: string; table?: () => Table; form?: (n: number) => number; rtl?: true; majuscules?: true };
 const two = (n: number) => (n <= 1 ? 0 : 1);
+/** Arabe : un, deux, quelques (3 à 10), beaucoup. */
+const arab = (n: number) => (n === 1 ? 0 : n === 2 ? 1 : n % 100 >= 3 && n % 100 <= 10 ? 2 : 3);
 const ALL = {
   fr: { nom: 'Français', voix: 'fr-FR' },
   en: { nom: 'English', voix: 'en-US', majuscules: true, table: () => require('./tables/en.json') },
+  es: { nom: 'Español', voix: 'es-ES', table: () => require('./tables/es.json') },
+  pt: { nom: 'Português', voix: 'pt-BR', form: two, table: () => require('./tables/pt.json') },
+  ar: { nom: 'العربية', voix: 'ar', form: arab, rtl: true, table: () => require('./tables/ar.json') },
+  hi: { nom: 'हिन्दी', voix: 'hi-IN', table: () => require('./tables/hi.json') },
+  id: { nom: 'Bahasa Indonesia', voix: 'id-ID', majuscules: true, table: () => require('./tables/id.json') },
+  sw: { nom: 'Kiswahili', voix: 'sw-KE', majuscules: true, table: () => require('./tables/sw.json') },
+  ha: { nom: 'Hausa', voix: 'ha-NG', majuscules: true, table: () => require('./tables/ha.json') },
 } satisfies Record<string, Infos>;
 export type Langue = keyof typeof ALL;
 /** Chaque langue garde son propre nom : ce fichier n'est jamais traduit. */
@@ -57,4 +66,3 @@ export async function setLangue(l: Langue) {
   if (!!info(l).rtl !== rtl && native?.restart) return native.restart();
   await reloadAppAsync('Langue');
 }
-void two;
