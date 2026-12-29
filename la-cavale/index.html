@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La Cavale</title>
+<meta name="claude:search" content="La Cavale, un petit jeu de course-poursuite vu de dessus, de nuit et sous la pluie. On conduit la voiture de Don Orvane, on slalome entre la circulation et la police, on ramasse des mallettes de billets et on garde ses trois vies le plus longtemps possible. Jeu d'arcade au doigt ou au clavier.">
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{ --nuit:#0b0c10; --panneau:rgba(20,22,29,.86); --ivoire:#ece7dc; --brume:#9a978f; --laiton:#c2a35b;
+    --titre:"Italiana",Georgia,serif; --texte:"Jost",system-ui,sans-serif; color-scheme:dark }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--nuit);color:var(--ivoire);font:300 15px/1.5 var(--texte);overflow:hidden;
+    user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+  canvas{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  button{font:400 14px var(--texte);color:var(--ivoire);background:var(--panneau);border:1px solid rgba(236,231,220,.2);
+    border-radius:30px;padding:8px 16px;cursor:pointer}
+  button:hover{border-color:var(--laiton)}
+  button:focus-visible{outline:2px solid var(--laiton);outline-offset:2px}
+
+  #hud{position:fixed;left:10px;right:10px;top:10px;display:none;justify-content:space-between;align-items:flex-start;pointer-events:none;font-variant-numeric:tabular-nums}
+  .jeu #hud{display:flex}
+  #hud .bloc{background:var(--panneau);border-radius:14px;padding:6px 12px}
+  #score{display:block;font:500 24px/1.2 var(--texte)}
+  #argent{color:var(--laiton);font-size:13px}
+  #vies{font-size:17px;color:#e0525a;letter-spacing:2px}
+  #etoiles{font-size:13px;color:var(--laiton);letter-spacing:2px}
+  #boutons{display:flex;gap:6px;pointer-events:auto}
+  #boutons button{width:40px;height:40px;padding:0}
+  #son[aria-pressed="false"]{color:var(--brume);text-decoration:line-through}
+
+  .ecran{position:fixed;inset:0;display:none;place-items:center;padding:20px;background:rgba(8,9,13,.55);overflow:auto}
+  .ecran.vu{display:grid}
+  .carte{width:min(360px,100%);background:var(--panneau);border:1px solid var(--laiton);border-radius:20px;padding:24px 22px;text-align:center}
+  h1,h2{font:400 46px/1.05 var(--titre);letter-spacing:.04em;margin-bottom:6px}
+  h2{font-size:38px}
+  .carte p{color:var(--brume);margin-bottom:14px}
+  .carte ul{list-style:none;text-align:left;margin:0 0 18px;font-size:14px}
+  .carte li{padding:5px 0;border-top:1px solid rgba(236,231,220,.1)}
+  .carte b{font-weight:500;color:var(--laiton)}
+  .principal{background:var(--laiton);border-color:var(--laiton);color:var(--nuit);font-weight:500;font-size:16px;padding:11px 34px}
+  #bilan{font-size:30px;color:var(--ivoire);margin-bottom:2px}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="La route, vue de dessus"></canvas>
+
+<div id="hud">
+  <div class="bloc"><span id="score">0</span><span id="argent">0 $</span></div>
+  <div class="bloc" style="text-align:center"><div id="vies" aria-label="Vies"></div><div id="etoiles" aria-label="Avis de recherche"></div></div>
+  <div id="boutons">
+    <button id="son" aria-pressed="true" aria-label="Son" title="Son">♪</button>
+    <button id="pause" aria-label="Pause" title="Pause">II</button>
+  </div>
+</div>
+
+<div class="ecran vu" id="accueil">
+  <div class="carte">
+    <h1>La Cavale</h1>
+    <p>Don Orvane a la police aux trousses. Tiens le plus longtemps possible.</p>
+    <ul>
+      <li><b>Conduire :</b> glisse le doigt, ou flèches gauche et droite</li>
+      <li><b>Haut / bas :</b> accélérer ou freiner (clavier)</li>
+      <li><b>Mallettes :</b> des billets. <b>Écu bleu :</b> un choc offert</li>
+      <li><b>Frôler</b> une voiture rapporte un bonus qui monte</li>
+    </ul>
+    <p id="record-accueil"></p>
+    <button class="principal" id="jouer">Jouer</button>
+  </div>
+</div>
+<div class="ecran" id="arret">
+  <div class="carte">
+    <h2>En pause</h2>
+    <p>La police attend.</p>
+    <button class="principal" id="reprendre">Reprendre</button>
+  </div>
+</div>
+<div class="ecran" id="fin">
+  <div class="carte">
+    <h2>Arrêté !</h2>
+    <div id="bilan"></div>
+    <p id="detail"></p>
+    <button class="principal" id="rejouer">Rejouer</button>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const toile = $('scene'), g = toile.getContext('2d');
+
+/* ---------- Repères : la route fait 4 voies de 70, x = 0 en son milieu ---------- */
+const VOIES = [-105, -35, 35, 105], BORD = 140, TROTTOIR = 28;
+const TRAFIC = 110;                       // vitesse des autres voitures
+let L = 340, H = 640, echelle = 1, dpr = 1;
+
+function cadrer() {
+  const l = innerWidth, h = innerHeight;
+  dpr = Math.min(devicePixelRatio || 1, 2);
+  echelle = Math.min(l / 340, h / 620);
+  L = l / echelle; H = h / echelle;
+  toile.width = l * dpr; toile.height = h * dpr;
+}
+addEventListener('resize', cadrer);
+cadrer();
+
+/* ---------- Partie : que des nombres et des listes, pour pouvoir la reprendre ---------- */
+let phase = 'accueil', p = nouvellePartie(), record = 0;
+try { record = +localStorage.getItem('cavale-record') || 0; } catch {}
+
+function nouvellePartie() {
+  return { t: 0, dist: 0, argent: 0, bonus: 0, vies: 3, x: 35, cible: null, v: 250, invul: 0, bouclier: false,
+    secousse: 0, reste: 260, prochainEcu: 18, autos: [], butin: [], textes: [], combo: 0, comboT: 0, finT: 0 };
+}
+const score = () => Math.floor(p.dist / 12) + p.argent + p.bonus;
+const niveau = () => Math.min(5, 1 + Math.floor(p.t / 20));
+const yJoueur = () => H - 120;
+const hasard = n => Math.floor(Math.random() * n);
+const borne = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ---------- Commandes ---------- */
+const touches = { gauche: false, droite: false, haut: false, bas: false };
+const CLAVIER = { ArrowLeft: 'gauche', KeyA: 'gauche', ArrowRight: 'droite', KeyD: 'droite',
+  ArrowUp: 'haut', KeyW: 'haut', ArrowDown: 'bas', KeyS: 'bas' };
+addEventListener('keydown', e => {
+  if (e.code === 'Escape' || e.code === 'KeyP') {
+    if (phase === 'jeu') pauser(); else if (phase === 'pause') reprendre();
+    return;
+  }
+  if ((e.code === 'Space' || e.code === 'Enter') && e.target.tagName !== 'BUTTON') {
+    e.preventDefault();
+    if (phase === 'accueil' || phase === 'fin' && p.finT > 1) lancer();
+    else if (phase === 'pause') reprendre();
+    return;
+  }
+  const t = CLAVIER[e.code];
+  if (t) { touches[t] = true; p.cible = null; e.preventDefault(); }
+});
+addEventListener('keyup', e => { if (CLAVIER[e.code]) touches[CLAVIER[e.code]] = false; });
+
+// au doigt : la voiture suit le mouvement, le doigt n'a pas besoin d'être dessus
+let prise = null;
+toile.addEventListener('pointerdown', e => {
+  prise = { id: e.pointerId, x0: e.clientX, depart: p.x };
+  toile.setPointerCapture?.(e.pointerId);
+});
+toile.addEventListener('pointermove', e => {
+  if (prise && e.pointerId === prise.id && phase === 'jeu')
+    p.cible = borne(prise.depart + (e.clientX - prise.x0) / echelle * 1.35, -BORD + 22, BORD - 22);
+});
+for (const fin of ['pointerup', 'pointercancel']) toile.addEventListener(fin, () => { prise = null; });
+
+function montrer(nom) {
+  for (const e of ['accueil', 'arret', 'fin']) $(e).classList.toggle('vu', e === nom);
+  document.body.classList.toggle('jeu', phase === 'jeu' || phase === 'pause');
+}
+function lancer() {
+  p = nouvellePartie();
+  phase = 'jeu';
+  montrer(null);
+  allumerSon();
+  document.activeElement?.blur();
+  tableau();
+}
+function pauser() { if (phase !== 'jeu') return; phase = 'pause'; montrer('arret'); taire(); $('reprendre').focus(); }
+function reprendre() { if (phase !== 'pause') return; phase = 'jeu'; montrer(null); allumerSon(); document.activeElement?.blur(); }
+$('jouer').onclick = $('rejouer').onclick = lancer;
+$('pause').onclick = pauser;
+$('reprendre').onclick = reprendre;
+document.addEventListener('visibilitychange', () => { if (document.hidden) pauser(); });
+addEventListener('blur', () => { for (const t in touches) touches[t] = false; });
+
+/* ---------- Son (fabriqué par le navigateur) ---------- */
+let audio = null, moteur = null, muet = false;
+function allumerSon() {
+  try { audio ??= new AudioContext(); audio.resume(); } catch { return; }
+  if (moteur) return;
+  const o = audio.createOscillator(), filtre = audio.createBiquadFilter(), gain = audio.createGain();
+  o.type = 'sawtooth'; filtre.type = 'lowpass'; filtre.frequency.value = 320; gain.gain.value = 0;
+  o.connect(filtre).connect(gain).connect(audio.destination); o.start();
+  const sirene = audio.createOscillator(), volume = audio.createGain();
+  sirene.type = 'triangle'; volume.gain.value = 0;
+  sirene.connect(volume).connect(audio.destination); sirene.start();
+  moteur = { o, filtre, gain, sirene, volume };
+}
+function taire() {
+  if (!moteur) return;
+  moteur.gain.gain.setTargetAtTime(0, audio.currentTime, .05);
+  moteur.volume.gain.setTargetAtTime(0, audio.currentTime, .05);
+}
+function note(f, duree, type = 'sine', fort = .12, retard = 0, vers = f) {
+  if (!audio || muet) return;
+  const t = audio.currentTime + retard, o = audio.createOscillator(), v = audio.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(f, t);
+  o.frequency.exponentialRampToValueAtTime(vers, t + duree);
+  v.gain.setValueAtTime(fort, t);
+  v.gain.exponentialRampToValueAtTime(.001, t + duree);
+  o.connect(v).connect(audio.destination);
+  o.start(t); o.stop(t + duree + .02);
+}
+const bruits = {
+  billets: () => { note(988, .09, 'square', .05); note(1319, .16, 'square', .05, .08); },
+  frole: () => note(500, .16, 'sine', .08, 0, 1400),
+  choc: () => { note(150, .35, 'sawtooth', .3, 0, 30); note(90, .4, 'square', .2, .02, 28); },
+  ecu: () => { note(440, .2, 'sine', .12, 0, 880); note(660, .3, 'sine', .1, .1, 1320); },
+};
+function sonContinu() {
+  if (!moteur || phase !== 'jeu') return;
+  const t = audio.currentTime, police = p.autos.some(a => a.type === 'police' && a.y > -40 && a.y < H);
+  moteur.o.frequency.setTargetAtTime(38 + p.v * .14, t, .1);
+  moteur.gain.gain.setTargetAtTime(muet ? 0 : .045, t, .1);
+  moteur.sirene.frequency.setTargetAtTime(Math.floor(p.t * 2.4) % 2 ? 880 : 660, t, .03);
+  moteur.volume.gain.setTargetAtTime(!muet && police ? .022 : 0, t, .1);
+}
+$('son').onclick = e => {
+  muet = !muet;
+  $('son').setAttribute('aria-pressed', !muet);
+  if (muet) taire();
+  e.currentTarget.blur();
+};
+
+/* ---------- La route vit ---------- */
+const COULEURS = ['#8c1f28', '#d9d6cc', '#2f6b4a', '#c99a2e', '#5b6170', '#7a4a9b'];
+function nouvelleRangee(y) {
+  const voies = [0, 1, 2, 3].sort(() => Math.random() - .5);
+  // jamais plus de deux voies prises : il reste toujours un passage
+  const nb = Math.random() < Math.min(.65, .2 + p.t / 130) ? 2 : 1;
+  const risque = .08 + niveau() * .08;
+  for (let i = 0; i < nb; i++) {
+    const de = Math.random();
+    const type = de < risque ? 'police' : de > .9 ? 'camion' : 'auto';
+    p.autos.push({ x: VOIES[voies[i]], y, type, l: 40, h: type === 'camion' ? 118 : 76,
+      couleur: COULEURS[hasard(COULEURS.length)], vx: 0, angle: 0, vu: false, touche: false });
+  }
+  return voies.slice(nb);
+}
+function texte(t, x, y, couleur) { p.textes.push({ t, x, y, couleur, age: 0 }); }
+
+function choc(a) {
+  a.touche = true;
+  a.vx = (Math.sign(a.x - p.x) || 1) * 280;
+  p.secousse = .35;
+  bruits.choc();
+  if (p.bouclier) {
+    p.bouclier = false;
+    p.invul = 1;
+    texte('Blindage !', p.x, yJoueur() - 60, '#7ab8ff');
+    return;
+  }
+  p.vies--;
+  p.invul = 1.8;
+  p.v *= .5;
+  p.combo = 0;
+  if (p.vies <= 0) terminer();
+  tableau();
+}
+
+function terminer() {
+  phase = 'fin';
+  p.finT = 0;
+  taire();
+  const s = score(), nouveau = s > record;
+  if (nouveau) { record = s; try { localStorage.setItem('cavale-record', s); } catch {} }
+  $('bilan').textContent = s.toLocaleString('fr-FR') + ' points';
+  $('detail').textContent = `${Math.floor(p.dist / 12).toLocaleString('fr-FR')} m parcourus, ${p.argent.toLocaleString('fr-FR')} $ ramassés. ` +
+    (nouveau ? 'Nouveau record !' : `Record : ${record.toLocaleString('fr-FR')}.`);
+  document.body.classList.remove('jeu');
+}
+
+function avancer(dt) {
+  p.t += dt;
+  const base = Math.min(600, 250 + p.t * 4.5);
+  const voulue = base * (touches.haut ? 1.25 : touches.bas ? .68 : 1);
+  p.v += (voulue - p.v) * Math.min(1, dt * 2.2);
+  p.dist += p.v * dt;
+
+  const sens = (touches.droite ? 1 : 0) - (touches.gauche ? 1 : 0);
+  if (sens) p.x += sens * 390 * dt;
+  else if (p.cible !== null) p.x += borne(p.cible - p.x, -430 * dt, 430 * dt);
+  p.x = borne(p.x, -BORD + 22, BORD - 22);
+
+  p.invul = Math.max(0, p.invul - dt);
+  p.secousse = Math.max(0, p.secousse - dt);
+  p.comboT -= dt;
+  if (p.comboT <= 0) p.combo = 0;
+
+  const defile = p.v - TRAFIC, yj = yJoueur();
+  // nouvelles voitures, et de temps en temps quelque chose à ramasser entre deux rangées
+  p.reste -= defile * dt;
+  if (p.reste <= 0) {
+    const ecart = Math.max(220, 330 - p.t * 2) + Math.random() * 90;
+    const libres = nouvelleRangee(-90);
+    p.reste += ecart;
+    const voie = VOIES[libres[hasard(libres.length)]];
+    if (p.t > p.prochainEcu && !p.bouclier) {
+      p.butin.push({ x: voie, y: -90 - ecart / 2, type: 'ecu' });
+      p.prochainEcu = p.t + 22;
+    } else if (Math.random() < .55) p.butin.push({ x: voie, y: -90 - ecart / 2, type: 'mallette' });
+  }
+
+  for (const a of p.autos) {
+    a.y += defile * dt;
+    if (a.touche) { a.x += a.vx * dt; a.angle += a.vx * dt * .02; continue; }
+    // la police se rabat vers toi, tant qu'elle est encore loin
+    if (a.type === 'police' && a.y > -60 && a.y < yj - 250) {
+      const x = a.x + borne(p.x - a.x, -38 * dt, 38 * dt);
+      if (!p.autos.some(b => b !== a && Math.abs(b.x - x) < 46 && Math.abs(b.y - a.y) < 100)) a.x = x;
+    }
+    if (p.invul <= 0 && Math.abs(a.x - p.x) < 36 && Math.abs(a.y - yj) < (a.h + 76) / 2 - 7) {
+      choc(a);
+      if (phase !== 'jeu') return;
+    }
+    if (!a.vu && a.y > yj + 30) {
+      a.vu = true;
+      if (!a.touche && p.invul <= 0 && Math.abs(a.x - p.x) < 60) {
+        p.combo++;
+        p.comboT = 2.6;
+        const gain = 50 * Math.min(p.combo, 5);
+        p.bonus += gain;
+        texte(`Frôlé ! +${gain}`, p.x, yj - 55, '#ece7dc');
+        bruits.frole();
+      }
+    }
+  }
+  p.autos = p.autos.filter(a => a.y < H + 130 && Math.abs(a.x) < 400);
+
+  for (const b of p.butin) {
+    b.y += defile * dt;
+    if (!b.pris && Math.abs(b.x - p.x) < 38 && Math.abs(b.y - yj) < 52) {
+      b.pris = true;
+      if (b.type === 'ecu') { p.bouclier = true; texte('Blindé', p.x, yj - 55, '#7ab8ff'); bruits.ecu(); }
+      else { p.argent += 250; texte('+250 $', p.x, yj - 55, '#e8c25a'); bruits.billets(); }
+    }
+  }
+  p.butin = p.butin.filter(b => !b.pris && b.y < H + 40);
+  for (const t of p.textes) { t.age += dt; t.y -= 40 * dt; }
+  p.textes = p.textes.filter(t => t.age < .9);
+}
+
+function tableau() {
+  $('score').textContent = score().toLocaleString('fr-FR');
+  $('argent').textContent = p.argent.toLocaleString('fr-FR') + ' $';
+  $('vies').textContent = '♥'.repeat(Math.max(0, p.vies)) + '♡'.repeat(3 - Math.max(0, p.vies));
+  $('etoiles').textContent = '★'.repeat(niveau()) + '☆'.repeat(5 - niveau());
+}
+
+/* ---------- Dessin ---------- */
+const rect = (x, y, l, h, r, couleur) => {
+  g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, l, h, r); else g.rect(x, y, l, h);
+  g.fillStyle = couleur; g.fill();
+};
+const disque = (x, y, r, couleur) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = couleur; g.fill(); };
+
+// halos préparés une fois pour toutes
+const halos = {};
+function halo(couleur, x, y, r, force = 1) {
+  if (!halos[couleur]) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const h = c.getContext('2d'), d = h.createRadialGradient(64, 64, 0, 64, 64, 64);
+    d.addColorStop(0, `rgba(${couleur},.8)`); d.addColorStop(.4, `rgba(${couleur},.25)`); d.addColorStop(1, `rgba(${couleur},0)`);
+    h.fillStyle = d; h.fillRect(0, 0, 128, 128);
+    halos[couleur] = c;
+  }
+  g.save();
+  g.globalCompositeOperation = 'lighter';
+  g.globalAlpha = force;
+  g.drawImage(halos[couleur], x - r, y - r, r * 2, r * 2);
+  g.restore();
+}
+// même « hasard » pour un même immeuble, d'une image à l'autre
+const graine = n => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+
+function decor(dist) {
+  g.fillStyle = '#090a0e'; g.fillRect(-L / 2, 0, L, H);
+  const bord = BORD + TROTTOIR;
+  // immeubles (sur grand écran)
+  if (L / 2 > bord + 10) {
+    const pas = 150, premier = Math.floor(-dist / pas) - 1;
+    for (let i = premier; i < premier + H / pas + 3; i++) {
+      const y = i * pas + dist;
+      for (const c of [-1, 1]) {
+        let x = bord + 8, k = 0;
+        while (x < L / 2) {
+          const n = i * 31 + k * 7 + c * 3, large = 70 + graine(n) * 90;
+          const gauche = c > 0 ? x : -x - large;
+          rect(gauche, y + 6, large, pas - 14, 6, `hsl(225 ${12 + graine(n + 1) * 14}% ${8 + graine(n + 2) * 7}%)`);
+          for (let wx = 10; wx < large - 14; wx += 18)
+            for (let wy = 18; wy < pas - 26; wy += 22)
+              if (graine(n * 13 + wx + wy * 7) > .72) rect(gauche + wx, y + wy, 8, 11, 1, 'rgba(255,206,120,.5)');
+          x += large + 10; k++;
+        }
+      }
+    }
+  }
+  // trottoirs, chaussée mouillée et marquage
+  g.fillStyle = '#23252e'; g.fillRect(-bord, 0, TROTTOIR, H); g.fillRect(BORD, 0, TROTTOIR, H);
+  g.fillStyle = '#15171e'; g.fillRect(-BORD, 0, BORD * 2, H);
+  g.fillStyle = 'rgba(120,140,190,.04)';
+  for (const x of [-112, -42, 28, 98]) g.fillRect(x, 0, 14, H);
+  g.fillStyle = '#b8974c'; g.fillRect(-BORD + 3, 0, 3, H); g.fillRect(BORD - 6, 0, 3, H);
+  g.fillStyle = 'rgba(236,231,220,.55)';
+  for (let y = dist % 70 - 70; y < H; y += 70) for (const x of [-70, 0, 70]) g.fillRect(x - 1.5, y, 3, 34);
+  // lampadaires
+  for (let y = dist % 260 - 130; y < H + 130; y += 260)
+    for (const c of [-1, 1]) {
+      halo('255,190,110', c * (BORD + 6), y, 105, .34);
+      disque(c * (BORD + 16), y, 4, '#ffe3b0');
+      g.fillStyle = '#3b3f4a'; g.fillRect(c * (BORD + 16) - (c > 0 ? 12 : 0), y - 1.5, 12, 3);
+    }
+}
+
+function phares(x, y) {
+  for (const c of [-1, 1]) {
+    const d = g.createLinearGradient(0, y - 36, 0, y - 190);
+    d.addColorStop(0, 'rgba(230,240,255,.22)'); d.addColorStop(1, 'rgba(230,240,255,0)');
+    g.fillStyle = d;
+    g.beginPath(); g.moveTo(x + c * 13 - 4, y - 36); g.lineTo(x + c * 13 - 26, y - 190);
+    g.lineTo(x + c * 13 + 26, y - 190); g.lineTo(x + c * 13 + 4, y - 36); g.fill();
+  }
+}
+
+// une voiture vue de dessus, l'avant vers le haut
+function auto(a, temps) {
+  g.save();
+  g.translate(a.x, a.y);
+  g.rotate(a.angle || 0);
+  const h = a.h, m = h / 2;
+  rect(-23, -m + 5, 46, h, 13, 'rgba(0,0,0,.45)');
+  if (a.type === 'camion') {
+    rect(-21, -m, 42, 30, 9, a.couleur);
+    rect(-16, -m + 7, 32, 11, 4, '#10141c');
+    rect(-22, -m + 33, 44, h - 33, 4, '#aeb3bd');
+    g.fillStyle = 'rgba(0,0,0,.18)';
+    for (let y = -m + 42; y < m - 6; y += 13) g.fillRect(-20, y, 40, 2);
+  } else {
+    const police = a.type === 'police';
+    rect(-22, -20, 44, 9, 3, '#0d0e12'); rect(-22, 18, 44, 11, 3, '#0d0e12');   // roues
+    rect(-20, -m, 40, h, 13, police ? '#14161c' : a.couleur);
+    if (police) rect(-20, -13, 40, 31, 2, '#e9e9ee');
+    rect(-15, -17, 30, 14, 5, '#10141c');
+    rect(-14, -3, 28, 20, 4, police ? '#f4f4f8' : 'rgba(255,255,255,.14)');
+    rect(-13, 19, 26, 10, 4, '#10141c');
+    if (police) {
+      const rouge = Math.floor(temps * 7) % 2;
+      rect(-15, 1, 14, 8, 2, rouge ? '#ff3040' : '#6a1018');
+      rect(1, 1, 14, 8, 2, rouge ? '#10205a' : '#3a7bff');
+      halo(rouge ? '255,40,60' : '60,120,255', rouge ? -9 : 9, 5, 62, .75);
+    }
+  }
+  for (const c of [-1, 1]) {
+    rect(c * 14 - 5, -m + 1, 10, 5, 2, '#fff3c8');
+    rect(c * 14 - 5, m - 5, 10, 4, 2, '#ff3a44');
+    halo('255,40,50', c * 14, m, 11, .5);
+  }
+  g.restore();
+}
+
+// l'Orvane Nocturne, Don au volant
+function joueur(x, y, clignote) {
+  if (clignote) return;
+  g.save();
+  g.translate(x, y);
+  rect(-24, -32, 48, 78, 15, 'rgba(0,0,0,.5)');
+  rect(-23, -28, 46, 13, 3, '#08090c'); rect(-23, 17, 46, 13, 3, '#08090c');
+  const robe = g.createLinearGradient(-20, 0, 20, 0);
+  robe.addColorStop(0, '#0d1838'); robe.addColorStop(.35, '#2c4690'); robe.addColorStop(.6, '#16285c'); robe.addColorStop(1, '#0a1330');
+  rect(-20, -39, 40, 78, 14, robe);
+  g.strokeStyle = 'rgba(232,194,90,.8)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(-6, -38); g.lineTo(-8, -18); g.moveTo(6, -38); g.lineTo(8, -18); g.stroke();
+  rect(-22, -13, 5, 6, 2, '#2c4690'); rect(17, -13, 5, 6, 2, '#2c4690');        // rétroviseurs
+  rect(-15, -16, 30, 17, 6, '#1a2433');
+  // le chapeau de Don, côté conducteur
+  disque(-7, -5, 8, '#0b0b0e'); disque(-7, -5, 4.8, '#23232a'); disque(-7, -5, 1.6, '#c2a35b');
+  rect(-14, 2, 28, 17, 6, '#101c44');
+  rect(-12, 20, 24, 9, 4, '#1a2433');
+  for (const c of [-1, 1]) { rect(c * 13 - 5, -38, 10, 4, 2, '#f4f8ff'); }
+  rect(-15, 35, 30, 3, 1, '#ff2a38');
+  g.restore();
+  if (p.bouclier) {
+    g.strokeStyle = 'rgba(122,184,255,.85)'; g.lineWidth = 2.5;
+    g.beginPath(); g.ellipse(x, y, 32, 50, 0, 0, 7); g.stroke();
+    halo('90,160,255', x, y, 60, .35);
+  }
+}
+
+function butin(b, temps) {
+  const y = b.y + Math.sin(temps * 6 + b.x) * 2;
+  if (b.type === 'ecu') {
+    halo('90,160,255', b.x, y, 34, .9);
+    g.fillStyle = '#3a7bff';
+    g.beginPath(); g.moveTo(b.x - 13, y - 14); g.lineTo(b.x + 13, y - 14); g.lineTo(b.x + 11, y + 4);
+    g.lineTo(b.x, y + 16); g.lineTo(b.x - 11, y + 4); g.fill();
+    g.fillStyle = '#eaf2ff'; g.fillRect(b.x - 2, y - 9, 4, 17); g.fillRect(b.x - 7, y - 4, 14, 4);
+  } else {
+    halo('232,194,90', b.x, y, 34, .7);
+    g.strokeStyle = '#e8c25a'; g.lineWidth = 3;
+    g.beginPath(); g.roundRect ? g.roundRect(b.x - 7, y - 16, 14, 9, 3) : g.rect(b.x - 7, y - 16, 14, 9); g.stroke();
+    rect(b.x - 16, y - 10, 32, 23, 4, '#7a4a22');
+    rect(b.x - 16, y - 10, 32, 7, 3, '#96602f');
+    g.fillStyle = '#ffe39a'; g.font = '500 15px Jost, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText('$', b.x, y + 4);
+  }
+}
+
+const pluie = Array.from({ length: 90 }, (_, i) => ({ x: graine(i) - .5, y: graine(i + 99), v: .7 + graine(i + 7) * .6 }));
+
+function dessiner(temps) {
+  g.setTransform(1, 0, 0, 1, 0, 0);
+  g.clearRect(0, 0, toile.width, toile.height);
+  const e = dpr * echelle, s = p.secousse * 16;
+  g.setTransform(e, 0, 0, e, toile.width / 2 + (Math.random() - .5) * s * e, (Math.random() - .5) * s * e);
+  decor(p.dist);
+  const yj = yJoueur();
+  for (const b of p.butin) butin(b, temps);
+  phares(p.x, yj);
+  for (const a of p.autos) auto(a, temps);
+  joueur(p.x, yj, p.invul > 0 && !p.bouclier && phase === 'jeu' && Math.floor(temps * 12) % 2 === 0);
+  // à la fin, deux voitures de police viennent le coincer
+  if (phase === 'fin') {
+    const k = 1 - Math.pow(1 - Math.min(1, p.finT / .9), 3);
+    for (const c of [-1, 1])
+      auto({ x: borne(p.x + c * 50, -BORD + 22, BORD - 22), y: H + 90 - k * (H + 90 - yj - 8), h: 76, type: 'police', angle: -c * .22 }, temps);
+  }
+  g.strokeStyle = 'rgba(180,200,240,.16)'; g.lineWidth = 1;
+  g.beginPath();
+  for (const gt of pluie) {
+    const x = gt.x * L, y = ((gt.y + temps * gt.v * 1.3) % 1) * H;
+    g.moveTo(x, y); g.lineTo(x - 3, y + 16);
+  }
+  g.stroke();
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (const t of p.textes) {
+    g.globalAlpha = 1 - t.age / .9;
+    g.font = '500 16px Jost, sans-serif';
+    g.fillStyle = t.couleur;
+    g.fillText(t.t, borne(t.x, -90, 90), t.y);
+  }
+  g.globalAlpha = 1;
+}
+
+/* ---------- Boucle ---------- */
+let avant = 0;
+function image(ms) {
+  const dt = Math.min(.05, (ms - avant) / 1000 || 0);
+  avant = ms;
+  if (phase === 'jeu') { avancer(dt); if (phase === 'jeu') tableau(); sonContinu(); }
+  else if (phase === 'accueil') p.dist += 120 * dt;
+  else if (phase === 'fin') {
+    const avantFin = p.finT;
+    p.finT += dt;
+    p.secousse = Math.max(0, p.secousse - dt);
+    if (avantFin < 1 && p.finT >= 1) { montrer('fin'); $('rejouer').focus(); }
+  }
+  dessiner(ms / 1000);
+  requestAnimationFrame(image);
+}
+
+/* ---------- Démarrage (et reprise après une mise à jour de la page) ---------- */
+window.claude?.hot?.snapshot?.(() => ({ phase, p }));
+function demarrer(garde) {
+  if (garde?.p && (garde.phase === 'jeu' || garde.phase === 'pause')) {
+    p = { ...nouvellePartie(), ...garde.p, cible: null };
+    phase = 'pause';
+    montrer('arret');
+    tableau();
+  }
+  $('record-accueil').textContent = record ? `Ton record : ${record.toLocaleString('fr-FR')}` : '';
+  requestAnimationFrame(image);
+}
+window.claude?.hot?.ready ? window.claude.hot.ready(demarrer) : demarrer(window.claude?.hot?.data ?? {});
+</script>
+</body>
+</html>
