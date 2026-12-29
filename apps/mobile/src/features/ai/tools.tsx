@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { setStringAsync } from 'expo-clipboard';
-import { Languages, Sparkles, SpellCheck, type LucideIcon } from 'lucide-react-native';
+import { Languages, Sparkles, SpellCheck, type IconType } from '../../core/icones';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { api } from '../../core/api';
@@ -30,7 +30,7 @@ function Pick({ text, use, close }: { text: string; use?: (x: string) => void; c
 /** La traduction se désactive dans les paramètres ; elle disparaît aussi quand Vynex AI est déconnecté. */
 export const useTranslate = () => usePrefs((s) => s.ai && s.translate);
 export const translate = (t: string, use?: (x: string) => void) => sheet({ title: 'Traduire en', text: 'Seul ce texte est envoyé à Vynex AI.', body: (close) => <Pick text={t} use={use} close={close} /> });
-const Chip = ({ label, a11y, on, strong, off, icon: I }: { label: string; a11y: string; on: () => void; strong?: boolean; off?: boolean; icon?: LucideIcon }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={off} onPress={on} style={({ pressed }) => ({ minHeight: 34, maxWidth: 300, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 17, backgroundColor: strong ? c.fill : c.field, opacity: off || pressed ? 0.6 : 1 })}>{I && <I size={14} color={strong ? c.onMain : c.main} strokeWidth={2.2} />}<Txt bold n={1} style={{ fontSize: 14, flexShrink: 1, color: strong ? c.onMain : c.text }}>{label}</Txt></Pressable>; };
+const Chip = ({ label, a11y, on, strong, off, icon: I }: { label: string; a11y: string; on: () => void; strong?: boolean; off?: boolean; icon?: IconType }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={a11y} disabled={off} onPress={on} style={({ pressed }) => ({ minHeight: 34, maxWidth: 300, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, borderRadius: 17, backgroundColor: strong ? c.fill : c.field, opacity: off || pressed ? 0.6 : 1 })}>{I && <I size={14} color={strong ? c.onMain : c.main} strokeWidth={2.2} />}<Txt bold n={1} style={{ fontSize: 14, flexShrink: 1, color: strong ? c.onMain : c.text }}>{label}</Txt></Pressable>; };
 const Row = ({ children }: { children: ReactNode }) => <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 7, paddingHorizontal: 10, paddingTop: 7, alignItems: 'center' }}>{children}</ScrollView>;
 /** Apparaît pendant qu'on écrit, avant l'envoi : corriger, ou traduire. Rien ne part à l'IA tant qu'aucun bouton n'est touché ; le brouillon est remplacé par le résultat, et on peut revenir en arrière. */
 export function DraftTools({ text, set }: { text: string; set: (t: string) => void }) {

@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { Check, Crown } from 'lucide-react-native';
+import { Check, Crown } from '../../core/icones';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ok, reload, rpc } from '../../core/db';

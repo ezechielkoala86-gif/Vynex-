@@ -1,8 +1,8 @@
-import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type LucideIcon } from 'lucide-react-native';
+import { ArrowLeft, Check, ChevronRight, Eye, EyeOff, Search, X, type IconType } from './icones';
 import { Children, memo, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Defs, LinearGradient, Path, Pattern, Rect, Stop } from 'react-native-svg';
+import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
 import { DIM, usePrefs, useTheme } from './theme';
 
 const glue = (s: string) => s.replace(/ (?=[?!:;»%])/g, '\u00a0').replace(/« /g, '«\u00a0');
@@ -22,10 +22,12 @@ export function Logo({ size = 72, color }: { size?: number; color?: string }) {
     <Path d="M37.6 12.6L24 35.4" stroke={color ?? `url(#${b})`} strokeWidth={8.6} strokeLinecap="round" fill="none" /><Path d="M10.4 12.6L24 35.4" stroke={color ?? `url(#${a})`} strokeWidth={8.6} strokeLinecap="round" fill="none" />
   </Svg>;
 }
-/** Fond des discussions : de petits V très discrets. */
+/** Fond des discussions : de petits V très discrets. Des carreaux tout prêts, posés une fois : le clavier peut s'ouvrir sans que rien ne soit redessiné. */
 export const Motif = memo(function Motif({ dark }: { dark: boolean }) {
-  return <View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width="100%" height="100%"><Defs><Pattern id="motif" width="84" height="84" patternUnits="userSpaceOnUse"><Path d="M16 18l7 12 7-12M58 60l7 12 7-12" stroke={dark ? '#3B6FD6' : '#1463FF'} strokeOpacity={dark ? 0.11 : 0.07} strokeWidth={4} strokeLinecap="round" strokeLinejoin="round" fill="none" /></Pattern></Defs><Rect width="100%" height="100%" fill="url(#motif)" /></Svg></View>;
+  const { width, height } = useWindowDimensions(), n = Math.ceil(width / TILE), src = dark ? require('../../assets/motif_sombre.png') : require('../../assets/motif_clair.png');
+  return <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>{Array.from({ length: n * Math.ceil(height / TILE) }, (_, i) => <Image key={i} source={src} fadeDuration={0} style={{ position: 'absolute', left: (i % n) * TILE, top: Math.floor(i / n) * TILE, width: TILE, height: TILE }} />)}</View>;
 });
+const TILE = 252;
 /** En-tête des onglets : le V et « Vynex » sur le premier, le nom de la page sur les autres, puis les actions à droite. */
 export const Brand = ({ children, title }: { children?: ReactNode; title?: string }) => <View style={{ flexDirection: 'row', alignItems: 'center', gap: 9, paddingLeft: DIM.side, paddingRight: 8, minHeight: 62 }}>{!title && <Logo size={32} />}<Txt bold n={1} style={{ fontSize: 24, lineHeight: 31, flex: 1 }}>{title ?? 'Vynex'}</Txt>{children}</View>;
 /** Pastille de nouveautés. */
@@ -33,7 +35,7 @@ export const Count = ({ n, dim }: { n: number; dim?: boolean }) => { const c = u
 /** Icône d'en-tête avec sa pastille. */
 export const IcoCount = ({ n, ...p }: { n: number } & Parameters<typeof Ico>[0]) => { const c = useTheme(); return <View><Ico {...p} label={n ? `${p.label}, ${n} nouveauté${n > 1 ? 's' : ''}` : p.label} />{n > 0 && <View pointerEvents="none" style={{ position: 'absolute', right: 5, top: 5, minWidth: 17, height: 17, borderRadius: 9, paddingHorizontal: 4, backgroundColor: c.fill, borderWidth: 1.5, borderColor: c.bg, alignItems: 'center', justifyContent: 'center' }}><Txt fixed bold style={{ fontSize: 10, lineHeight: 12, color: c.onMain }}>{n > 9 ? '9+' : String(n)}</Txt></View>}</View>; };
 /** Bouton principal d'une page, toujours sous le pouce. */
-export function Fab({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) {
+export function Fab({ icon: I, label, on }: { icon: IconType; label: string; on: () => void }) {
   const c = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ position: 'absolute', right: 16, bottom: 16, width: 58, height: 58, borderRadius: 20, backgroundColor: c.fill, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.93 : 1 }], elevation: 6, shadowColor: '#0B3FD1', shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 6 } })}><I size={25} color={c.onMain} strokeWidth={2} /></Pressable>;
 }
@@ -60,7 +62,7 @@ export function Button({ label, onPress, busy, kind = 'main', disabled, icon, st
     </Pressable>
   );
 }
-export function Field({ label, error, hint, secure, icon: L, ...p }: TextInputProps & { icon?: LucideIcon; label: string; error?: string; hint?: string; secure?: boolean }) {
+export function Field({ label, error, hint, secure, icon: L, ...p }: TextInputProps & { icon?: IconType; label: string; error?: string; hint?: string; secure?: boolean }) {
   const c = useTheme(), [focus, setFocus] = useState(false), [show, setShow] = useState(false), I = show ? EyeOff : Eye;
   return (
     <View style={{ gap: 6 }}>
@@ -90,7 +92,7 @@ export function Page({ children, onBack, center }: { children: ReactNode; onBack
 }
 
 /* ── Éléments communs à tous les écrans ── */
-export function Ico({ icon: I, label, on, color, size = 46, bg, off }: { icon: LucideIcon; label: string; on: () => void; color?: string; size?: number; bg?: string; off?: boolean }) {
+export function Ico({ icon: I, label, on, color, size = 46, bg, off }: { icon: IconType; label: string; on: () => void; color?: string; size?: number; bg?: string; off?: boolean }) {
   const c = useTheme();
   return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled: !!off }} disabled={off} onPress={on} hitSlop={3} style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, alignItems: 'center', justifyContent: 'center', backgroundColor: bg ?? 'transparent', opacity: off ? 0.4 : pressed ? 0.65 : 1 })}><I size={Math.min(24, Math.max(18, Math.round(size * 0.5)))} color={color ?? c.text} strokeWidth={1.8} /></Pressable>;
 }
@@ -108,7 +110,7 @@ export function Screen({ title, sub, onBack, right, children, scroll, pad = true
 export const Card = ({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) => { const c = useTheme(); return <View style={[{ backgroundColor: c.bg2, borderRadius: DIM.radius, overflow: 'hidden' }, style]}>{children}</View>; };
 export const Head = ({ children }: { children: string }) => <Txt dim bold style={{ fontSize: 14, marginTop: 8, marginHorizontal: 4 }}>{children}</Txt>;
 /** Ligne de menu : ouvre quelque chose, coche une option, ou explique pourquoi c'est indisponible. */
-export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { icon?: LucideIcon; label: string; sub?: string; on?: () => void; right?: ReactNode; danger?: boolean; off?: boolean; picked?: boolean }) {
+export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { icon?: IconType; label: string; sub?: string; on?: () => void; right?: ReactNode; danger?: boolean; off?: boolean; picked?: boolean }) {
   const c = useTheme(), box = { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9 } as const;
   const inside = (
     <>
@@ -149,7 +151,7 @@ export function Calm({ light }: { light?: boolean }) {
   return slow ? <Txt dim style={{ textAlign: 'center', padding: 24, fontSize: 14, ...(light && { color: '#fff' }) }}>Connexion lente. Vynex continue d'essayer…</Txt> : null;
 }
 /** Attente, erreur ou écran sans données : jamais une page vide. */
-export function Empty({ q, title, text, action, icon: I }: { icon?: LucideIcon; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
+export function Empty({ q, title, text, action, icon: I }: { icon?: IconType; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
   const c = useTheme();
   if (q?.isPending) return <Calm />;
   if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Impossible d'afficher cette page. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;

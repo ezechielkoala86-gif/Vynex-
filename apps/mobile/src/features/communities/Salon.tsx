@@ -1,6 +1,6 @@
 import { AudioSession, LiveKitRoom, useConnectionState, useIsSpeaking, useLocalParticipant, useParticipants } from '@livekit/react-native';
 import { ConnectionState, type Participant } from 'livekit-client';
-import { Mic, MicOff, PhoneOff, Volume2 } from 'lucide-react-native';
+import { Mic, MicOff, PhoneOff, Volume2 } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { PermissionsAndroid, Platform, ScrollView, View } from 'react-native';
 import { api } from '../../core/api';

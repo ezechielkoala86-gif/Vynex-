@@ -1,6 +1,6 @@
 import { createNativeStackNavigator, type NativeStackScreenProps } from '@react-navigation/native-stack';
 import { LinearGradient } from 'expo-linear-gradient';
-import { KeyRound, Megaphone, MessagesSquare, Pencil, Sparkles, type LucideIcon } from 'lucide-react-native';
+import { KeyRound, Megaphone, MessagesSquare, Pencil, Sparkles, type IconType } from '../../core/icones';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -34,7 +34,7 @@ const Err = ({ t }: { t: string }) => { const c = useTheme(); return t ? <Txt st
 export const Steps = ({ at }: { at: 1 | 2 | 3 }) => { const c = useTheme(); return <View accessibilityLabel={`Étape ${at} sur 3`} style={{ flexDirection: 'row', gap: 6, alignSelf: 'center', marginBottom: 6 }}>{[1, 2, 3].map((i) => <View key={i} style={{ width: i === at ? 26 : 8, height: 8, borderRadius: 4, backgroundColor: i <= at ? c.fill : c.line }} />)}</View>; };
 export const Top = ({ title, text, children }: { title: string; text: ReactNode; children?: ReactNode }) => <View style={{ alignItems: 'center', gap: 6, marginBottom: 12 }}>{children ?? <Logo size={58} />}<Txt bold style={{ fontSize: 24, lineHeight: 31, marginTop: 10, textAlign: 'center' }}>{title}</Txt><Txt dim style={{ textAlign: 'center' }}>{text}</Txt></View>;
 
-const PLUS: [LucideIcon, string, string][] = [[MessagesSquare, 'Messages et appels', 'Texte, vocal, audio et vidéo, même en connexion lente'], [Megaphone, 'Groupes et canaux', 'Vos proches, vos équipes et vos abonnés'], [Sparkles, 'Vynex AI', 'Un assistant pour écrire, traduire et créer']];
+const PLUS: [IconType, string, string][] = [[MessagesSquare, 'Messages et appels', 'Texte, vocal, audio et vidéo, même en connexion lente'], [Megaphone, 'Groupes et canaux', 'Vos proches, vos équipes et vos abonnés'], [Sparkles, 'Vynex AI', 'Un assistant pour écrire, traduire et créer']];
 /** Premier écran : toujours bleu nuit, quel que soit le thème choisi. */
 function Welcome({ navigation: n }: P<'Welcome'>) {
   return (

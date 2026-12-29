@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Check } from 'lucide-react-native';
+import { Check } from '../../core/icones';
 import { useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { fetchFriends, isOnline, type Profile } from '../../core/profiles';

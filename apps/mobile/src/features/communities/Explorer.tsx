@@ -1,4 +1,4 @@
-import { UsersRound } from 'lucide-react-native';
+import { UsersRound } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { reload } from '../../core/db';

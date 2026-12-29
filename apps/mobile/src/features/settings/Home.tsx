@@ -1,23 +1,24 @@
-import { AudioLines, Bell, Blocks, ChevronRight, CircleHelp, Contact, Crown, HardDrive, Info, Languages, Lock, LogOut, Palette, QrCode, Shield, ShieldCheck, Sparkles, UserRound, type LucideIcon } from 'lucide-react-native';
+import { AudioLines, Bell, Blocks, ChevronRight, CircleHelp, Contact, Crown, HardDrive, Info, Languages, Lock, LogOut, Palette, QrCode, Shield, ShieldCheck, Sparkles, UserRound, type IconType } from '../../core/icones';
 import { Fragment } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { usePeople } from '../../core/db';
+import { peopleQ } from '../../core/db';
 import { confirm } from '../../core/dialog';
 import { useNav } from '../../core/nav';
+import { tabSeen, useSeenQuery } from '../../core/seen';
 import { useTheme } from '../../core/theme';
 import { Brand, Card, Ico, Item, Line, Txt } from '../../core/ui';
 import { useAuth } from '../auth/store';
 import { phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
 import { Avatar, PlusMark } from '../calls/ui';
-import { useRequests } from '../people/Contacts';
+import { useAskCount } from '../people/Contacts';
 import { useRole } from '../profile/MyProfile';
 import { PAGES } from './Settings';
 
-type Row = [LucideIcon, string, () => void, string?];
+type Row = [IconType, string, () => void, string?];
 /** Onglet Réglages : mon profil en haut, puis tous les réglages, rangés par sujet. */
 export function SettingsHome() {
-  const c = useTheme(), n = useNav(), { me } = useCalls(), p = usePeople([me]).data?.get(me), phone = useAuth((s) => s.session?.user.phone), out = useAuth((s) => s.signOut), role = useRole(me), asks = useRequests().data?.received.length ?? 0;
+  const c = useTheme(), n = useNav(), { me } = useCalls(), p = useSeenQuery(peopleQ([me]), tabSeen('settings')).data?.get(me), phone = useAuth((s) => s.session?.user.phone), out = useAuth((s) => s.signOut), role = useRole(me), asks = useAskCount();
   const page = (k: string): Row => [ICONS[k], PAGES[k], () => n.navigate('Settings', { page: k })];
   const group = (rows: Row[]) => <Card>{rows.map(([I, label, on, sub], i) => <Fragment key={label}>{i > 0 && <Line inset={64} />}<Item icon={I} label={label} sub={sub} on={on} /></Fragment>)}</Card>;
   return (
@@ -35,4 +36,4 @@ export function SettingsHome() {
     </View>
   );
 }
-const ICONS: Record<string, LucideIcon> = { compte: UserRound, confidentialite: Lock, securite: Shield, notifications: Bell, apparence: Palette, langue: Languages, donnees: HardDrive, voix: AudioLines, modeles: Sparkles, integrations: Blocks, aide: CircleHelp, apropos: Info };
+const ICONS: Record<string, IconType> = { compte: UserRound, confidentialite: Lock, securite: Shield, notifications: Bell, apparence: Palette, langue: Languages, donnees: HardDrive, voix: AudioLines, modeles: Sparkles, integrations: Blocks, aide: CircleHelp, apropos: Info };

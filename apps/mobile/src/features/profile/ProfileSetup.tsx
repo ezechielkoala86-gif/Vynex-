@@ -1,4 +1,4 @@
-import { Camera, UserRound } from 'lucide-react-native';
+import { Camera, UserRound } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, View } from 'react-native';
 import { supabase } from '../../core/supabase';

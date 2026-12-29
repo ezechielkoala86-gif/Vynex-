@@ -48,7 +48,13 @@ export function seenText(p?: Profile): string {
 // Écrites à la main : le calendrier intégré d'Android est lent, et une discussion affiche des dizaines d'heures
 const two = (n: number) => String(n).padStart(2, '0'), DAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'], MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 export const hour = (d: string | number) => { const x = new Date(d); return `${two(x.getHours())}:${two(x.getMinutes())}`; };
+const days = new Map<string | number, string>(); let until = 0;
+/** Retenu jusqu'à minuit : une discussion demande sans cesse le jour des mêmes messages. */
 export function dayName(d: string | number): string {
+  const now = Date.now(); if (now >= until || days.size > 3000) { days.clear(); const t = new Date(now); until = new Date(t.getFullYear(), t.getMonth(), t.getDate() + 1).getTime(); }
+  let x = days.get(d); if (x === undefined) days.set(d, x = dayOf(d)); return x;
+}
+function dayOf(d: string | number): string {
   const x = new Date(d), t = new Date(), n = Math.round((new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime() - new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()) / 864e5);
   return n <= 0 ? "Aujourd'hui" : n === 1 ? 'Hier' : n < 7 ? DAYS[x.getDay()] : `${x.getDate()}${x.getDate() === 1 ? 'er' : ''} ${MONTHS[x.getMonth()]}${x.getFullYear() === t.getFullYear() ? '' : ` ${x.getFullYear()}`}`;
 }

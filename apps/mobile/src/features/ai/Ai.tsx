@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { setStringAsync } from 'expo-clipboard';
 import { randomUUID } from 'expo-crypto';
-import { AudioLines, Copy, FileText, History, Mic, Plus, RefreshCw, Send, Sparkles, Square, SquarePen, Trash2, Volume2, X, type LucideIcon } from 'lucide-react-native';
+import { AudioLines, Copy, FileText, History, Mic, Plus, RefreshCw, Send, Sparkles, Square, SquarePen, Trash2, Volume2, X, type IconType } from '../../core/icones';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { client, ok } from '../../core/db';
@@ -19,7 +19,7 @@ import { quiet, say, useDictation } from './speech';
 
 const IDEAS = ['Crée une image d\'un marché coloré à Ouagadougou au coucher du soleil', 'Écris un message pour souhaiter un bon anniversaire', 'Donne-moi 5 idées de publications pour ma boutique'];
 type Conv = { id: string; title: string; messages: AiMsg[]; updated_at: string };
-const Act = ({ icon: I, label, on }: { icon: LucideIcon; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingRight: 14, opacity: pressed ? 0.5 : 1 })}><I size={16} color={c.dim} strokeWidth={1.8} /><Txt dim style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
+const Act = ({ icon: I, label, on }: { icon: IconType; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 6, minHeight: 42, paddingRight: 14, opacity: pressed ? 0.5 : 1 })}><I size={16} color={c.dim} strokeWidth={1.8} /><Txt dim style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
 export function pickModel(close?: () => void) { sheet({ title: 'Modèle', body: (done) => <ModelList done={() => { done(); close?.(); }} /> }); }
 /** Choix du modèle, partagé par la page Vynex AI et les paramètres. */
 export function ModelList({ done }: { done?: () => void }) {

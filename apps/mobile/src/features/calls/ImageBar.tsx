@@ -1,10 +1,10 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import { Check, Sparkles, WandSparkles, X, type LucideIcon } from 'lucide-react-native';
+import { Check, Sparkles, WandSparkles, X, type IconType } from '../../core/icones';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { EFFECTS, image, type useEnhance } from './image';
 import { C, Round, T } from './ui';
 
-const Pill = ({ icon: I, t, on, press, label }: { icon: LucideIcon; t: string; on: boolean; press: () => void; label: string }) => (
+const Pill = ({ icon: I, t, on, press, label }: { icon: IconType; t: string; on: boolean; press: () => void; label: string }) => (
   <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: on }} onPress={press} style={({ pressed }) => [s.pill, on && { backgroundColor: '#fff' }, pressed && { opacity: 0.7 }]}>
     <I size={18} color={on ? '#0A1633' : '#fff'} strokeWidth={1.8} /><T w={600} style={{ fontSize: 14, color: on ? '#0A1633' : '#fff' }}>{t}</T></Pressable>
 );

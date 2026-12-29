@@ -1,4 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createContext, useContext, useMemo } from 'react';
 import { useColorScheme } from 'react-native';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -31,9 +32,17 @@ type Store = Prefs & { at: number; set: (p: Partial<Prefs>) => void; setMode: (m
 export const usePrefs = create<Store>()(persist((set) => ({ ...DEF, at: 0, set: (p) => set({ ...p, at: Date.now() }), setMode: (mode) => set({ mode, at: Date.now() }) }),
   { name: 'vynex.prefs', storage: createJSONStorage(() => AsyncStorage), merge: (old, now) => ({ ...now, ...pickPrefs((old ?? {}) as Partial<Prefs>), at: (old as Store)?.at ?? 0 }) }));
 export const useThemeStore = usePrefs;
-export function useTheme() {
-  const plus = usePlus((s) => s.on), mode = usePrefs((s) => s.mode), color = usePrefs((s) => (!plus && isPlusStyle(s.color) ? 'bleu' : s.color)), size = usePrefs((s) => s.size), wall = usePrefs((s) => (!plus && isPlusStyle(s.wall) ? 'vynex' : s.wall)), system = useColorScheme(), isDark = mode === 'dark' || (mode === 'auto' && system === 'dark');
-  const base = isDark ? dark : light, i = isDark ? 2 : 1;
-  const k = COLORS[color] ?? COLORS.bleu;
+export type Theme = typeof light & { bub: string; wall: string; motif: boolean; size: number; isDark: boolean };
+function make(mode: Mode, color: keyof typeof COLORS, size: number, wall: keyof typeof WALLS, sombre: boolean): Theme {
+  const isDark = mode === 'dark' || (mode === 'auto' && sombre), base = isDark ? dark : light, i = isDark ? 2 : 1, k = COLORS[color] ?? COLORS.bleu;
   return { ...base, bub: isDark ? BUBBLE[color] ?? BUBBLE.bleu : k[1], main: k[i], fill: isDark && color === 'bleu' ? dark.fill : k[1], wall: (WALLS[wall] ?? WALLS.uni)[i] || base.bg, motif: wall === 'vynex', size, isDark };
 }
+const Now = createContext<Theme>(make('dark', 'bleu', 1, 'vynex', true));
+/** À la racine, une seule fois : calcule le thème et le donne à toute l'app. */
+export function useRootTheme(): Theme {
+  const plus = usePlus((s) => s.on), mode = usePrefs((s) => s.mode), color = usePrefs((s) => (!plus && isPlusStyle(s.color) ? 'bleu' : s.color)), size = usePrefs((s) => s.size), wall = usePrefs((s) => (!plus && isPlusStyle(s.wall) ? 'vynex' : s.wall)), sombre = useColorScheme() === 'dark';
+  return useMemo(() => make(mode, color, size, wall, sombre), [mode, color, size, wall, sombre]);
+}
+export const ThemeRoot = Now.Provider;
+/** Chaque texte et chaque bouton le lit, sans surveiller les réglages un par un. */
+export const useTheme = (): Theme => useContext(Now);

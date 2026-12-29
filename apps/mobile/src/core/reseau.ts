@@ -7,7 +7,8 @@ import { nextAvg, nextLevel, rankOf, START, type Level } from './reseauPlan';
  * Connexion du téléphone, mesurée sur les vraies demandes de l'app. 0 : bonne, 1 : lente, 2 : très lente.
  * Comme sur WhatsApp, quand elle est lente, les messages passent et le reste attend son tour.
  */
-export const useNet = create<{ level: Level; on: boolean }>(() => ({ level: 0, on: true }));
+/** « free » : Wi-Fi, où les données ne sont pas comptées. */
+export const useNet = create<{ level: Level; on: boolean; free: boolean }>(() => ({ level: 0, on: true, free: false }));
 export const level = () => useNet.getState().level;
 let avg = START, good = 0, sign = Date.now(), main = Date.now();
 const settle = () => { const now = nextLevel(level(), avg); if (now !== level()) { useNet.setState({ level: now }); next(); if (!now) for (const f of calmed.splice(0)) f(); } };
@@ -68,10 +69,10 @@ export async function calm() { while (level() || texts) { if (texts && !level())
 const hooks = new Set<(neuf: boolean) => unknown>();
 /** « neuf » : un autre réseau a pris la place, ce qui était en route sur l'ancien est perdu. */
 export const onBack = (f: (neuf: boolean) => unknown) => { hooks.add(f); return () => { hooks.delete(f); }; };
-type Link = { on: boolean; down: number; neuf?: boolean };
+type Link = { on: boolean; down: number; neuf?: boolean; libre?: boolean };
 /** Android dit à quoi le téléphone est relié. Seulement un point de départ : les vraies mesures prennent vite la suite. */
 function hint(l: Link) {
-  const was = useNet.getState().on; if (was !== l.on) useNet.setState({ on: l.on });
+  const { on: was, free } = useNet.getState(); if (was !== l.on || free !== !!l.libre) useNet.setState({ on: l.on, free: !!l.libre });
   if (!l.on) return;
   const neuf = !!l.neuf || !was; if (neuf) { quick = 0; avg = guess(l.down) || Math.min(avg, START); settle(); }
   for (const f of hooks) f(neuf);
@@ -84,7 +85,7 @@ export function watchNet() {
   if (Platform.OS === 'web') { globalThis.addEventListener?.('online', () => hint({ on: true, down: 0, neuf: true })); globalThis.addEventListener?.('offline', () => hint({ on: false, down: 0 })); return; }
   try {
     alertes?.addListener('reseau', ({ json }) => hint(JSON.parse(json) as Link));
-    const l = JSON.parse(alertes?.link?.() ?? 'null') as Link | null; if (l) { useNet.setState({ on: l.on }); avg = guess(l.down) || avg; settle(); }
+    const l = JSON.parse(alertes?.link?.() ?? 'null') as Link | null; if (l) { useNet.setState({ on: l.on, free: !!l.libre }); avg = guess(l.down) || avg; settle(); }
   } catch { /* téléphone sans cette information : les mesures suffisent */ }
 }
 /** Une demande est restée sans réponse : la prochaine ouvrira une liaison neuve. « hard » : ferme aussi une liaison encore occupée, quand on sait qu'elle est morte. */

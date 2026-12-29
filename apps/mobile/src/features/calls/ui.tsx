@@ -1,7 +1,7 @@
 import { BlurView } from 'expo-blur';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Crown, type LucideIcon } from 'lucide-react-native';
-import { useEffect, type ReactNode } from 'react';
+import { Crown, type IconType } from '../../core/icones';
+import { memo, useEffect, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View, type StyleProp, type TextStyle, type ViewStyle } from 'react-native';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -26,7 +26,9 @@ export function T({ style, w = 400, ...p }: { style?: StyleProp<TextStyle>; w?: 
   return <Text {...p} style={[{ color: '#fff', fontSize: 16, fontFamily: w === 600 ? 'Inter_600SemiBold' : 'Inter_400Regular' }, style]} />;
 }
 
-export function Avatar({ p, size = 128, online }: { p?: Partial<Profile>; size?: number; online?: boolean }) {
+/** Retenu : tant que la personne ne change pas, sa photo n'est pas redessinée avec le reste. */
+export const Avatar = memo(Portrait);
+function Portrait({ p, size = 128, online }: { p?: Partial<Profile>; size?: number; online?: boolean }): ReactNode {
   const c = useTheme(), dot = Math.min(20, Math.max(13, size * 0.25));
   if (online) return <View><Avatar p={p} size={size} /><View accessibilityLabel="En ligne" style={{ position: 'absolute', right: size > 90 ? size * 0.07 : 0, bottom: size > 90 ? size * 0.07 : 0, width: dot, height: dot, borderRadius: size, backgroundColor: C.green, borderWidth: 2.5, borderColor: c.bg }} /></View>;
   const [bg, fg] = tint(p?.id ?? '', c.isDark);
@@ -42,7 +44,7 @@ export function Glass({ children, style }: { children?: ReactNode; style?: Style
 }
 
 export function Round({ icon: Icon, label, onPress, active, color, size = 54, turn }: {
-  icon: LucideIcon; label: string; onPress: () => void; active?: boolean; color?: string; size?: number; turn?: boolean;
+  icon: IconType; label: string; onPress: () => void; active?: boolean; color?: string; size?: number; turn?: boolean;
 }) {
   return (
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected: !!active }} hitSlop={4}

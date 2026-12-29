@@ -1,4 +1,4 @@
-import { CalendarDays, Camera, Gavel, Hash, Link2, LogOut, Megaphone, PenLine, Plus, ScrollText, Volume2, Settings2, Shield, Trash2 } from 'lucide-react-native';
+import { CalendarDays, Camera, Gavel, Hash, Link2, LogOut, Megaphone, PenLine, Plus, ScrollText, Volume2, Settings2, Shield, Trash2 } from '../../core/icones';
 import { useQuery } from '@tanstack/react-query';
 import { useFocusEffect } from '@react-navigation/native';
 import { useCallback, useState } from 'react';

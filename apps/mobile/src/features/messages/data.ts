@@ -1,7 +1,9 @@
 import { infiniteQueryOptions, queryOptions, useInfiniteQuery, useQuery, type InfiniteData } from '@tanstack/react-query';
+import { useCallback } from 'react';
 import { client, known, ok, quick, rpc } from '../../core/db';
 import { fetchProfiles, type Profile } from '../../core/profiles';
 import { calm } from '../../core/reseau';
+import { sameIds, samePages } from '../../core/same';
 import { supabase } from '../../core/supabase';
 import { chanOf } from '../channels/data';
 import { catchUp, catchUpInbox, change } from './direct';
@@ -29,17 +31,21 @@ export const preview = (kind: Kind | null, body: string | null, deleted?: boolea
 export const lastLine = (r: Row, me: string) => (r.last_kind === 'system' && !r.last_deleted && r.last_sender === me && isMissed(r.last_body) ? missed(r.last_body, true) : preview(r.last_kind, r.last_body, r.last_deleted));
 export const isMuted = (r: { muted_until: string | null }) => !!r.muted_until && Date.parse(r.muted_until) > Date.now();
 
-export const useInbox = () => useQuery({ queryKey: ['inbox'], queryFn: () => { const since = Date.now(); return rpc<Row[]>('inbox').then((r) => catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) })))); } });
+export const inboxQ = () => queryOptions({ queryKey: ['inbox'], structuralSharing: sameIds, queryFn: () => { const since = Date.now(); return rpc<Row[]>('inbox').then((r) => catchUpInbox(since, r.map((x) => ({ ...x, unread: Number(x.unread) })))); } });
+export const useInbox = () => useQuery(inboxQ());
+/** Ce qu'une discussion ouverte doit savoir de sa ligne d'accueil. Un message qui arrive ne la change pas. */
+export type RowLite = Pick<Row, 'id' | 'type' | 'other_id' | 'title' | 'avatar_path' | 'ttl_seconds' | 'member_count' | 'muted_until' | 'cleared_at'>;
+export const useRow = (id: string): RowLite | undefined => useQuery({ ...inboxQ(), select: useCallback((l: Row[]): RowLite | null => { const r = l.find((x) => x.id === id); return r ? { id, type: r.type, other_id: r.other_id, title: r.title, avatar_path: r.avatar_path, ttl_seconds: r.ttl_seconds, member_count: r.member_count, muted_until: r.muted_until, cleared_at: r.cleared_at } : null; }, [id]) }).data ?? undefined;
 /** Personne → discussion privée déjà ouverte avec elle, même vide. */
 export const directs = () => client.getQueryData<Record<string, string>>(['directs']) ?? {};
 const remember = (person: string, conv: string) => { if (directs()[person] !== conv) client.setQueryData(['directs'], { ...directs(), [person]: conv }); return conv; };
 /** Discussion déjà connue : elle s'ouvre avec ce qu'on sait, puis se complète. */
-const guess = (me: string, id: string, r?: Row): Conv | undefined => {
+const guess = (me: string, id: string, r?: RowLite): Conv | undefined => {
   const k = chanOf(id); if (k) return { id, type: 'channel', title: k.name, description: k.description, avatar_path: k.avatar_path, only_admins_send: false, only_admins_add: false, ttl_seconds: null, created_by: null, members: [], channel: { id: '', community_id: k.id, kind: 'announcement', name: k.name, canal: true }, cleared_at: null };
   const other = r ? r.other_id : Object.entries(directs()).find(([, c]) => c === id)?.[0]; if (!r && !other) return undefined;
   return { id, type: other ? 'direct' : 'group', title: r?.title ?? null, description: '', avatar_path: r?.avatar_path ?? null, only_admins_send: false, only_admins_add: false, ttl_seconds: r?.ttl_seconds ?? null, created_by: null, members: [{ user_id: me, role: 'member' }, ...(other ? [{ user_id: other, role: 'member' as const }] : [])], channel: null, cleared_at: r?.cleared_at ?? null };
 };
-export const useConv = (id: string, me: string, row?: Row) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
+export const useConv = (id: string, me: string, row?: RowLite) => useQuery({ ...convQuery(id, me), placeholderData: () => guess(me, id, row) });
 const convQuery = (id: string, me: string) => queryOptions({
   queryKey: ['conv', id], queryFn: async (): Promise<Conv | null> => {
     const [v, s] = await Promise.all([supabase.from('conversations').select('*, conversation_members(user_id, role), channels(id, community_id, kind, name, communities(style))').eq('id', id).maybeSingle(), supabase.from('conversation_state').select('cleared_at').eq('conversation_id', id).eq('user_id', me).maybeSingle()]);
@@ -69,7 +75,7 @@ export async function warmFriends(me: string, friends: string[]) {
   for (const f of friends.filter((x) => !have.has(x) && !directs()[x]).slice(0, 30)) try { await calm(); const id = remember(f, await rpc<string>('open_direct', { other: f })), v = await client.fetchQuery(convQuery(id, me)); await client.prefetchInfiniteQuery(msgsQuery(id, v?.cleared_at ?? null)); } catch { /* cette personne n'accepte pas les messages : on le dira au toucher */ }
 }
 const msgsQuery = (id: string, cleared: string | null) => infiniteQueryOptions({
-  queryKey: ['msgs', id, cleared], initialPageParam: null as string | null,
+  queryKey: ['msgs', id, cleared], initialPageParam: null as string | null, structuralSharing: samePages,
   queryFn: async ({ pageParam }): Promise<Msg[]> => {
     let q = supabase.from('messages').select(FIELDS).eq('conversation_id', id).order('created_at', { ascending: false }).limit(PAGE);
     if (cleared) q = q.gt('created_at', cleared);

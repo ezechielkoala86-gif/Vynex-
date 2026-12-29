@@ -1,4 +1,4 @@
-import { QueryClient, useQuery } from '@tanstack/react-query';
+import { QueryClient, queryOptions, useQuery } from '@tanstack/react-query';
 import { create } from 'zustand';
 import { fetchProfiles, type Profile } from './profiles';
 import { kept } from './pic';
@@ -31,6 +31,8 @@ export async function link(bucket: 'attachments' | 'stories' | 'avatars' | 'ia',
   links.set(k, { url, until: Date.now() + 3_000_000 });
   return url;
 }
+/** Lien déjà en mémoire et encore valable : rien à attendre. */
+export const linkNow = (bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path?: string | null) => { const x = links.get(bucket + path); return x && x.until > Date.now() ? x.url : undefined; };
 export const useLink = (bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path?: string | null, on = true) => useQuery({ queryKey: ['link', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: () => link(bucket, path!) });
 /** Photo privée : lue sur le téléphone si elle y est déjà, sinon demandée au serveur. */
 export const usePicture = (bucket: 'attachments' | 'stories' | 'avatars' | 'ia', path?: string | null, on = true) => useQuery({ queryKey: ['pic', bucket, path], enabled: !!path && on, staleTime: 2_900_000, retry: 4, queryFn: async () => (await kept(bucket, path!)) ?? link(bucket, path!) });
@@ -46,5 +48,13 @@ export function known(ids: string[]): Map<string, Profile> | undefined {
   return out.size ? out : undefined;
 }
 /** Profils demandés par plusieurs écrans : une entrée par personne. */
-export const usePeople = (ids: string[]) => { const list = [...new Set(ids.filter(Boolean))].sort(); return useQuery({ queryKey: ['people', list.join()], enabled: !!list.length, staleTime: 60_000, placeholderData: (x) => known(list) ?? x, queryFn: () => fetchProfiles(list) }); };
+export const peopleQ = (ids: string[]) => { const list = [...new Set(ids.filter(Boolean))].sort(); return queryOptions({ queryKey: ['people', list.join()], enabled: !!list.length, staleTime: 60_000, structuralSharing: sameOnes, placeholderData: (x) => known(list) ?? x, queryFn: () => fetchProfiles(list) }); };
+export const usePeople = (ids: string[]) => useQuery(peopleQ(ids));
+/** Relus toutes les 30 secondes : une personne qui n'a pas changé garde le même objet, sa ligne n'est pas redessinée. */
+function sameOnes(old: unknown, now: unknown): unknown {
+  if (!(old instanceof Map) || !(now instanceof Map)) return now;
+  let same = old.size === now.size; const out = new Map<string, Profile>();
+  for (const [id, p] of now as Map<string, Profile>) { const o = old.get(id) as Profile | undefined, kept = o && (Object.keys(p) as (keyof Profile)[]).every((k) => o[k] === p[k]) ? o : p; if (kept !== o) same = false; out.set(id, kept); }
+  return same ? old : out;
+}
 export const usePerson = (id?: string | null): Profile | undefined => usePeople(id ? [id] : []).data?.get(id ?? '');

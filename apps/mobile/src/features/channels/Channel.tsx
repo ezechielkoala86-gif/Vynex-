@@ -1,6 +1,6 @@
 import { useFocusEffect } from '@react-navigation/native';
 import { useQuery } from '@tanstack/react-query';
-import { BellOff, BellRing, Camera, Gavel, LogOut, Megaphone, PenLine, Share2, Trash2, UserRoundPlus, UsersRound } from 'lucide-react-native';
+import { BellOff, BellRing, Camera, Gavel, LogOut, Megaphone, PenLine, Share2, Trash2, UserRoundPlus, UsersRound } from '../../core/icones';
 import { useCallback, useEffect, useState } from 'react';
 import { Pressable, Share, View } from 'react-native';
 import { client, ok, reload, rpc, usePeople } from '../../core/db';

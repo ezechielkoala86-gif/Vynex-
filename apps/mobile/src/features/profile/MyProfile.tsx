@@ -1,4 +1,4 @@
-import { CircleDashed, Info, Lock, PenLine, Phone, QrCode, Smile } from 'lucide-react-native';
+import { CircleDashed, Info, Lock, PenLine, Phone, QrCode, Smile } from '../../core/icones';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { View } from 'react-native';

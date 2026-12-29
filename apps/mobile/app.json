@@ -3,7 +3,7 @@
     "name": "Vynex",
     "slug": "vynex",
     "scheme": "vynex",
-    "version": "3.0.0",
+    "version": "3.0.1",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -119,6 +119,18 @@
         {
           "savePhotosPermission": "Vynex enregistre dans ta galerie les photos et vidéos que tu choisis.",
           "granularPermissions": []
+        }
+      ],
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./node_modules/@expo-google-fonts/inter/400Regular/Inter_400Regular.ttf",
+            "./node_modules/@expo-google-fonts/inter/400Regular_Italic/Inter_400Regular_Italic.ttf",
+            "./node_modules/@expo-google-fonts/inter/600SemiBold/Inter_600SemiBold.ttf",
+            "./assets/icones/VynexIcones.ttf",
+            "./assets/icones/VynexIconesGras.ttf"
+          ]
         }
       ],
       "expo-video",

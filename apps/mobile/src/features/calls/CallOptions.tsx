@@ -1,5 +1,5 @@
 import { AudioSession, useLocalParticipant } from '@livekit/react-native';
-import { Bluetooth, Ear, Headphones, MessageSquareText, MonitorUp, UserPlus, Volume2, type LucideIcon } from 'lucide-react-native';
+import { Bluetooth, Ear, Headphones, MessageSquareText, MonitorUp, UserPlus, Volume2, type IconType } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { Alert, Modal, Platform, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,7 +8,7 @@ import { useCalls } from './CallProvider';
 import { Avatar, C, T } from './ui';
 
 export type Quality = 'low' | 'auto' | 'high';
-const OUT: Record<string, [string, LucideIcon]> = {
+const OUT: Record<string, [string, IconType]> = {
   speaker: ['Haut-parleur', Volume2], earpiece: ['Téléphone', Ear], headset: ['Écouteurs', Headphones], bluetooth: ['Bluetooth', Bluetooth],
   default: ['Automatique', Ear], force_speaker: ['Haut-parleur', Volume2],
 };
@@ -31,7 +31,7 @@ export function CallOptions({ visible, onClose, noise, setNoise, eco, setEco, qu
   };
   const invite = async (p: Profile) => { try { await add([p]); onClose(); } catch (e) { Alert.alert((e as Error).message); } };
 
-  const Row = ({ icon: I, t, on }: { icon: LucideIcon; t: string; on: () => void }) => <Pressable onPress={on} accessibilityRole="button" style={s.row}><I size={22} color="#fff" /><T style={{ flex: 1 }}>{t}</T></Pressable>;
+  const Row = ({ icon: I, t, on }: { icon: IconType; t: string; on: () => void }) => <Pressable onPress={on} accessibilityRole="button" style={s.row}><I size={22} color="#fff" /><T style={{ flex: 1 }}>{t}</T></Pressable>;
   const Sw = ({ t, d, v, on }: { t: string; d: string; v: boolean; on: (v: boolean) => void }) => (
     <View style={s.row}><View style={{ flex: 1 }}><T>{t}</T><T style={s.dim}>{d}</T></View><Switch value={v} onValueChange={on} accessibilityLabel={t} trackColor={{ true: C.accent }} /></View>
   );

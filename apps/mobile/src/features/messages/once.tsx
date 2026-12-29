@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Directory, File, Paths } from 'expo-file-system';
 import { allowScreenCaptureAsync, preventScreenCaptureAsync } from 'expo-screen-capture';
-import { Eye, EyeOff, X } from 'lucide-react-native';
+import { Eye, EyeOff, X } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { Modal, Platform, Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

@@ -1,5 +1,5 @@
 import { setStringAsync } from 'expo-clipboard';
-import { Copy } from 'lucide-react-native';
+import { Copy } from '../../core/icones';
 import { memo, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { toast } from '../../core/dialog';
@@ -31,7 +31,7 @@ function Rich({ t }: { t: string }) {
     if (m.index > at) out.push(t.slice(at, m.index)); at = m.index + m[0].length; const k = i++;
     if (m[1]) out.push(<Text key={k} style={{ fontFamily: MONO, fontSize: 14 * c.size, backgroundColor: c.field, color: c.text }}>{` ${m[1].slice(1, -1)} `}</Text>);
     else if (m[2] || m[3]) out.push(<Text key={k} style={{ fontFamily: 'Inter_600SemiBold' }}>{m[2] ?? m[3]}</Text>);
-    else if (m[4]) out.push(<Text key={k} style={{ fontStyle: 'italic' }}>{m[4]}</Text>);
+    else if (m[4]) out.push(<Text key={k} style={{ fontFamily: 'Inter_400Regular_Italic' }}>{m[4]}</Text>);
     else { const url = m[6] ?? m[7]; out.push(<Text key={k} accessibilityRole="link" onPress={() => void Linking.openURL(url)} style={{ color: c.main, textDecorationLine: 'underline' }}>{m[5] ?? url}</Text>); }
   }
   if (at < t.length) out.push(t.slice(at));

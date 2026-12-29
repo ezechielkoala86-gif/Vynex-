@@ -7,48 +7,58 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { alertes } from '../../core/alertes';
 import { api } from '../../core/api';
 import { client, reload, rpc } from '../../core/db';
-import { why } from '../../core/dialog';
+import { toast, why } from '../../core/dialog';
 import { tell } from '../../core/push';
 import { clear, fastUp, fresh, level, loaded, measured, message, onBack, suspect, typical, uploaded } from '../../core/reseau';
 import { budget, FIRST_PIECE, MAX_PIECES, nextPiece, passing, patience, pause, smaller } from '../../core/reseauPlan';
 import { savedSession, supabase, token } from '../../core/supabase';
 import type { Kind, Msg, Payload } from './data';
 import { arrive, rowOf } from './direct';
+import { keepMine, quickStart, sentFiles } from './save';
+import { keepVoice } from './voice';
 
 export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[]; thumb?: string };
 /** « part » : morceaux déjà arrivés, nommés « début-longueur », et longueur du suivant. L'envoi reprend là où il s'est arrêté. */
-export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; part?: { list: string[]; at: number; len: number; whole?: boolean }; cut?: boolean; alert?: boolean };
+/** « wait » : message déjà affiché, dont le téléphone finit de préparer le fichier. */
+export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; part?: { list: string[]; at: number; len: number; whole?: boolean }; cut?: boolean; alert?: boolean; wait?: boolean };
 export const MAX_FILE = 50e6;
-/** Fichiers envoyés depuis ce téléphone : affichés tels quels, sans les retélécharger ni montrer un cadre vide. */
-export const sentFiles = new Map<string, LocalFile>();
 /** Progression des gros envois, en pourcentage. */
 export const useUp = create<Record<string, number>>()(() => ({}));
 const big = (o: Out) => (o.file?.size ?? 0) > 4e6;
 /** Au-delà, le fichier part sans limite de temps totale : en connexion lente, il n'est pas coupé puis recommencé. */
 const long = (size: number) => size > 200_000 && Platform.OS !== 'web';
-type Store = { list: Out[]; add: (o: Omit<Out, 'id' | 'at'>) => void; drop: (id: string) => void; patch: (id: string, p: Partial<Out>) => void };
+type Store = { list: Out[]; add: (o: Omit<Out, 'id' | 'at'>) => string; drop: (id: string) => void; patch: (id: string, p: Partial<Out>) => void };
 /** File d'attente gardée dans le téléphone : un message écrit sans réseau part au retour de la connexion. */
 export const useOutbox = create<Store>()(persist((set) => ({
   list: [],
-  add: (o) => { set((s) => ({ list: [...s.list, { ...o, id: randomUUID(), at: Date.now() }] })); void flush(); },
+  add: (o) => { const id = randomUUID(); set((s) => ({ list: [...s.list, { ...o, id, at: Date.now() }] })); if (!o.wait) void flush(); return id; },
   drop: (id) => set((s) => ({ list: s.list.filter((x) => x.id !== id) })),
   patch: (id, p) => set((s) => ({ list: s.list.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
-}), { name: 'vynex.outbox', storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ list: s.list }) }));
+}), { name: 'vynex.outbox', storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ list: s.list.filter((x) => !x.wait) }) }));
 /** Compte connecté. Les messages en attente d'un autre compte restent sur le téléphone, sans gêner celui-ci. */
 let owner: string | undefined;
-const mine = (x: Out) => !!owner && x.me === owner && !x.failed;
+const mine = (x: Out) => !!owner && x.me === owner && !x.failed && !x.wait;
 /** Tant qu'un texte attend, il est prioritaire. */
 const first = () => message(useOutbox.getState().list.some((x) => mine(x) && !x.file));
 useOutbox.subscribe(first);
 const find = (id: string) => useOutbox.getState().list.find((x) => x.id === id);
-/** Message en attente, présenté comme les autres. */
-export const asMsg = (o: Out): Msg & { out?: Out } => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], out: o });
+/** Le fichier d'une bulle déjà affichée est prêt : il part. Vide : la bulle s'en va, et on dit pourquoi. */
+export function filled(id: string, f: Partial<LocalFile> | null, why = 'Le micro n\'a rien enregistré. Réessayez.') {
+  const o = find(id); if (!o?.file) return; if (!f) { useOutbox.getState().drop(id); return toast(why); }
+  useOutbox.getState().patch(id, { wait: undefined, file: { ...o.file, ...f } }); void flush();
+}
+const shown = new WeakMap<Out, Msg & { out?: Out }>();
+/** Message en attente, présenté comme les autres. Le même tant que rien n'a changé : sa ligne n'est pas redessinée. */
+export const asMsg = (o: Out): Msg & { out?: Out } => { const old = shown.get(o); if (old) return old; const m = msgOf(o); shown.set(o, m); return m; };
+const msgOf = (o: Out): Msg & { out?: Out } => ({ id: o.id, conversation_id: o.conv, sender_id: o.me, kind: o.kind, body: o.body, payload: { ...o.payload, ...(o.file && { mime: o.file.mime, size: o.file.size, name: o.file.name, w: o.file.w, h: o.file.h, duration: o.file.duration, thumb: o.file.thumb, wave: o.file.wave }) }, reply_to: o.reply ?? null, created_at: new Date(o.at).toISOString(), edited_at: null, deleted_at: null, expires_at: null, pinned_at: null, message_reactions: [], message_receipts: [], poll_votes: [], tally: null, out: o });
 
 const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/gif': 'gif', 'image/webp': 'webp', 'video/mp4': 'mp4', 'audio/mp4': 'm4a', 'application/pdf': 'pdf' };
 const offline = (e: unknown) => { const x = e as { code?: string | number; message?: string; name?: string; statusCode?: string }; return typeof x?.code === 'string' && x.code ? passing(x.code) : !x?.statusCode ? /network|fetch|timeout|abort|load failed|connexion/i.test(`${x?.name} ${x?.message}`) : /^(5\d\d|408|429)$/.test(x.statusCode); };
 /** Accepté par le serveur : le message prend sa place dans la discussion, sans la relire. */
 function landed(o: Out, row: Partial<Msg> & { created_at: string }) {
-  const { out: _, ...m } = asMsg(o); arrive({ ...m, ...row, thumb: o.payload?.once ? null : o.file?.thumb ?? null }, o.me, true); useOutbox.getState().drop(o.id); if (o.alert) alertes?.clear(o.conv);
+  const { out: _, ...m } = asMsg(o), done = { ...m, ...row, thumb: o.payload?.once ? null : o.file?.thumb ?? null }; arrive(done, o.me, true); useOutbox.getState().drop(o.id); if (o.alert) alertes?.clear(o.conv);
+  // Ce que j'envoie reste sur mon téléphone : le revoir ou le réécouter est immédiat
+  const f = o.file, path = done.payload.path; if (f && path && !o.payload?.once && !done.expires_at) { if (o.kind === 'voice') void keepVoice(o.id, path, f.uri); else void keepMine(done, f.uri).then((uri) => { if (uri && sentFiles.has(o.id)) sentFiles.set(o.id, { ...f, uri }); }); }
   if (!rowOf(o.conv) && client.getQueryData<{ type?: string }>(['conv', o.conv])?.type !== 'channel') void reload('inbox'); // première fois qu'on lui écrit
 }
 
@@ -105,8 +115,8 @@ function retry_() { clearTimeout(again); again = setTimeout(() => void flush(), 
 
 /* ── Les fichiers ── */
 /** Envoi d'un fichier, au fur et à mesure s'il est lourd. */
-export async function sendMedia(bucket: 'stories', id: string, path: string, f: LocalFile) {
-  const e = long(f.size) ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
+export async function sendMedia(bucket: 'stories', id: string, path: string, file: LocalFile) {
+  const f = file.mime === 'video/mp4' ? { ...file, uri: await quickStart(file.uri) } : file, e = long(f.size) ? await stream(id, path, f, bucket) : (await supabase.storage.from(bucket).upload(path, await (await fetch(f.uri)).arrayBuffer(), { contentType: f.mime })).error;
   useUp.setState({ [id]: 100 }); if (e) throw e;
 }
 /** Gros fichier : lu sur le disque au fur et à mesure, sans remplir la mémoire du téléphone. */
@@ -160,7 +170,8 @@ async function whole(o: Out, path: string, f: LocalFile): Promise<boolean> {
   } catch (e) { if (!over && !(most && (e as { late?: boolean }).late)) throw e; measured(6000, true); return false; } finally { clearTimeout(t); }
 }
 async function deliver(o: Out): Promise<Partial<Msg> & { created_at: string }> {
-  const f = o.file!, ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
+  let f = o.file!; if (o.kind === 'video' && f.mime === 'video/mp4' && !o.part && !o.cut) { const uri = await quickStart(f.uri); if (uri !== f.uri) { f = { ...f, uri }; useOutbox.getState().patch(o.id, { file: f }); } }
+  const ext = EXT[f.mime] ?? /\.([a-z0-9]{1,5})$/i.exec(f.name)?.[1]?.toLowerCase() ?? 'bin', path = `${o.conv}/${o.me}/${o.id}.${ext}`;
   const at = Date.now(), once = f.size > MAX_PIECES || (!o.part && (f.size <= 24_000 || (!o.cut && fastUp())));
   if (once && (await whole(o, path, f))) uploaded(f.size, Date.now() - at); else await pieces(o, ext, f);
   if (!find(o.id)) throw new Error('annulé'); // supprimé pendant l'envoi du fichier
@@ -185,9 +196,9 @@ async function lane(k: 'gros' | 'petit'): Promise<void> {
   try {
     const me = await myId();
     for (;;) {
-      const o = useOutbox.getState().list.find((x) => x.file && !x.failed && x.me === me && big(x) === (k === 'gros'));
+      const o = useOutbox.getState().list.find((x) => x.file && !x.failed && !x.wait && x.me === me && big(x) === (k === 'gros'));
       if (!me || !o) break;
-      uploading++; try { const row = await deliver(o); cuts = 0; landed(o, row); if (!level()) void tell('message', o.id); }
+      uploading++; try { const row = await deliver(o); cuts = 0; landed(find(o.id) ?? o, row); if (!level()) void tell('message', o.id); }
       catch (e) {
         if (!find(o.id)) { void supabase.storage.from('attachments').list(`${o.conv}/${o.me}/${o.id}.m`).then(({ data }) => { if (data?.length) void supabase.storage.from('attachments').remove(data.map((x) => `${o.conv}/${o.me}/${o.id}.m/${x.name}`)); }); continue; } // supprimé pendant l'envoi
         if (offline(e)) { useOutbox.getState().patch(o.id, { cut: true }); fresh(); clearTimeout(timer); timer = setTimeout(() => void flush(), pause(++cuts)); break; }

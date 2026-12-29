@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
 import * as Location from 'expo-location';
-import { Navigation } from 'lucide-react-native';
+import { Navigation } from '../../core/icones';
 import { useEffect } from 'react';
 import { Linking, Pressable, View } from 'react-native';
 import { create } from 'zustand';

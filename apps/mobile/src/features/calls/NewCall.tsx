@@ -1,4 +1,4 @@
-import { Phone, Video } from 'lucide-react-native';
+import { Phone, Video } from '../../core/icones';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { toast } from '../../core/dialog';

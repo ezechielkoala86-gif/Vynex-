@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { Bell, Megaphone, PhoneMissed, Settings2, ShieldAlert, Smartphone, Trash2, UserCheck, UserPlus, UsersRound, Video, type LucideIcon } from 'lucide-react-native';
+import { Bell, Megaphone, PhoneMissed, Settings2, ShieldAlert, Smartphone, Trash2, UserCheck, UserPlus, UsersRound, Video, type IconType } from '../../core/icones';
 import { useEffect } from 'react';
 import { FlatList, Pressable, View } from 'react-native';
 import { client, ok, usePeople } from '../../core/db';
@@ -11,11 +11,11 @@ import { useTheme } from '../../core/theme';
 import { Empty, Ico, Screen, Txt } from '../../core/ui';
 import { Avatar } from '../calls/ui';
 
-type Notice = { id: string; kind: string; actor_id: string | null; data: { conv?: string; canal?: string; title?: string; device?: string; what?: string; video?: boolean; group?: boolean } | null; created_at: string; read_at: string | null };
+export type Notice = { id: string; kind: string; actor_id: string | null; data: { conv?: string; canal?: string; title?: string; device?: string; what?: string; video?: boolean; group?: boolean } | null; created_at: string; read_at: string | null };
 export const useNotices = () => useQuery(noticesQ());
 const SAFE: Record<string, [string, string]> = { mfa_on: ['Double authentification activée', 'Un second code protège maintenant votre compte.'], mfa_off: ['Double authentification désactivée', 'Si ce n\'est pas vous, déconnectez les autres appareils.'], phone: ['Numéro de téléphone changé', 'La connexion se fait maintenant avec le nouveau numéro.'] };
 /** Icône, texte et page de chaque sorte d'avis. */
-function look(x: Notice, who: string): { icon: LucideIcon; label: string; sub?: string; go?: () => void; red?: boolean } {
+function look(x: Notice, who: string): { icon: IconType; label: string; sub?: string; go?: () => void; red?: boolean } {
   const d = x.data ?? {}, t = d.title ?? '', page = (p: string) => () => nav.navigate('Settings', { page: p }), person = () => { if (x.actor_id) nav.navigate('Person', { id: x.actor_id }); };
   switch (x.kind) {
     case 'friend_request': return { icon: UserPlus, label: `${who} veut devenir votre ami`, go: () => nav.navigate('Requests') };

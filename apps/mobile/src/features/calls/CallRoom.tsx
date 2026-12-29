@@ -7,7 +7,7 @@ import {
   ConnectionQuality, ConnectionState, DisconnectReason, LocalAudioTrack, LocalVideoTrack, ParticipantEvent, RemoteTrackPublication, RemoteVideoTrack, RoomEvent, Track, VideoPresets, VideoQuality,
   type Participant, type RoomOptions,
 } from 'livekit-client';
-import { ChevronDown, Ellipsis, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2 } from 'lucide-react-native';
+import { ChevronDown, Ellipsis, Mic, MicOff, PhoneOff, SwitchCamera, Video, VideoOff, Volume2 } from '../../core/icones';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';

@@ -1,4 +1,4 @@
-import { AudioLines, Mic, Settings2, X } from 'lucide-react-native';
+import { AudioLines, Mic, Settings2, X } from '../../core/icones';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';

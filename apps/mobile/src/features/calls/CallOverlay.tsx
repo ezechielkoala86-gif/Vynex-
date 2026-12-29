@@ -1,5 +1,5 @@
 import { useKeepAwake } from 'expo-keep-awake';
-import { MessageSquareText, Phone, Video } from 'lucide-react-native';
+import { MessageSquareText, Phone, Video } from '../../core/icones';
 import { useEffect } from 'react';
 import { BackHandler, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn, FadeInUp, FadeOut } from 'react-native-reanimated';

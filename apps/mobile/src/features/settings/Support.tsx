@@ -1,4 +1,4 @@
-import { Bug, Lightbulb, LifeBuoy, Send, Square } from 'lucide-react-native';
+import { Bug, Lightbulb, LifeBuoy, Send, Square } from '../../core/icones';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, KeyboardAvoidingView, Platform, TextInput, View } from 'react-native';
 import { why } from '../../core/dialog';

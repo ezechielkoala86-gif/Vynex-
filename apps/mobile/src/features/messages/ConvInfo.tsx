@@ -1,4 +1,4 @@
-import { Camera, LogOut, PenLine, UserPlus } from 'lucide-react-native';
+import { Camera, LogOut, PenLine, UserPlus } from '../../core/icones';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { queryOptions, useQuery } from '@tanstack/react-query';

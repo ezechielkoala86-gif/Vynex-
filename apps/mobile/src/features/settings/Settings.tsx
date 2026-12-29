@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { Bug, FileDown, LifeBuoy, Lightbulb, Phone, Smartphone, Trash2, UserRound } from 'lucide-react-native';
+import { Bug, FileDown, LifeBuoy, Lightbulb, Phone, Smartphone, Trash2, UserRound } from '../../core/icones';
 import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { useCallback, useState } from 'react';
@@ -182,7 +182,7 @@ function Data() {
   const p = usePrefs(), { me } = useCalls(), q = useQuery(usageQ(me));
   const clear = () => attempt(async () => { forgetFiles(); await forgetPics(); void client.invalidateQueries({ queryKey: ['pic'] }); }, 'Fichiers temporaires effacés');
   return <><Head>Fichiers que j'ai envoyés</Head>{q.data ? <Card>{([['image', 'Photos'], ['video', 'Vidéos'], ['voice', 'Messages vocaux'], ['file', 'Documents']] as const).map(([k, l]) => <Item key={k} label={l} right={<Txt dim>{sizeText(q.data[k]) || '0 Ko'}</Txt>} />)}</Card> : <Empty q={q} title="" />}
-    <Card><Item label="Effacer les fichiers temporaires" sub="Photos et copies gardées sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Sinon, touchez une photo pour la voir" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
+    <Card><Item label="Effacer les fichiers temporaires" sub="Photos et copies gardées sur ce téléphone. Vos messages restent." on={() => void clear()} /></Card><Head>Consommation internet</Head><Card><Toggle label="Télécharger les photos automatiquement" sub="Les vocaux aussi. Les vidéos, en Wi-Fi seulement" value={p.autoPhotos} off={p.saver} on={(autoPhotos) => p.set({ autoPhotos })} /><Toggle label="Économie de données" sub="Photos plus légères et jamais téléchargées seules" value={p.saver} on={(saver) => p.set({ saver })} /></Card></>;
 }
 /* ── Aide ── */
 const FAQ: [string, string][] = [

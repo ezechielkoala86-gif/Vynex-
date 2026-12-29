@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
-import { Megaphone, BookUser, MessageCircle, QrCode, UserPlus, UsersRound } from 'lucide-react-native';
+import { queryOptions, useQuery } from '@tanstack/react-query';
+import { Megaphone, BookUser, MessageCircle, QrCode, UserPlus, UsersRound } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { fetchProfiles, isOnline, searchProfiles, seenText, type Profile } from '../../core/profiles';
@@ -17,7 +17,11 @@ import { allowContacts, useContacts, useContactsAllowed } from './phonebook';
 import { useAuth } from '../auth/store';
 import { toast } from '../../core/dialog';
 
-export const useRequests = () => { const { me } = useCalls(); return useQuery({ queryKey: ['requests'], queryFn: async () => { const d = ok(await supabase.from('friend_requests').select('from_id, to_id, created_at')) as { from_id: string; to_id: string }[], who = await fetchProfiles(d.flatMap((r) => [r.from_id, r.to_id])); return { received: d.filter((r) => r.to_id === me).map((r) => who.get(r.from_id)!), sent: d.filter((r) => r.from_id === me).map((r) => who.get(r.to_id)!) }; } }); };
+const requestsQ = (me: string) => queryOptions({ queryKey: ['requests'], queryFn: async () => { const d = ok(await supabase.from('friend_requests').select('from_id, to_id, created_at')) as { from_id: string; to_id: string }[], who = await fetchProfiles(d.flatMap((r) => [r.from_id, r.to_id])); return { received: d.filter((r) => r.to_id === me).map((r) => who.get(r.from_id)!), sent: d.filter((r) => r.from_id === me).map((r) => who.get(r.to_id)!) }; } });
+export const useRequests = () => { const { me } = useCalls(); return useQuery(requestsQ(me)); };
+/** Nombre d'invitations à voir. Rien n'est redessiné tant qu'il ne change pas. */
+export const useAskCount = () => { const { me } = useCalls(); return useQuery({ ...requestsQ(me), select: countAsks }).data ?? 0; };
+const countAsks = (d: { received: Profile[] }) => d.received.length;
 const useSuggestions = () => useQuery({ queryKey: ['suggestions'], queryFn: async () => { const d = await rpc<{ id: string; mutual: number; same_groups: number }[]>('friend_suggestions'), who = await fetchProfiles(d.map((x) => x.id)); return d.map((x) => ({ p: who.get(x.id)!, why: x.mutual ? `${x.mutual} ami${x.mutual > 1 ? 's' : ''} en commun` : `${x.same_groups} groupe${x.same_groups > 1 ? 's' : ''} en commun` })); } });
 const H = ({ t }: { t: string }) => <View style={{ paddingHorizontal: 12, paddingTop: 4 }}><Head>{t}</Head></View>;
 const Rows = ({ list, row }: { list: Profile[]; row: (p: Profile) => React.ReactElement }) => <>{list.map((p, i) => <View key={p.id}>{i > 0 && <Line inset={81} />}{row(p)}</View>)}</>;

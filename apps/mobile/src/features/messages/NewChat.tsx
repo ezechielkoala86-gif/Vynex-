@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BookUser, Megaphone, QrCode, Send, UserPlus, UsersRound } from 'lucide-react-native';
+import { BookUser, Megaphone, QrCode, Send, UserPlus, UsersRound } from '../../core/icones';
 import { useEffect, useState } from 'react';
 import { ScrollView, View } from 'react-native';
 import { randomUUID } from 'expo-crypto';

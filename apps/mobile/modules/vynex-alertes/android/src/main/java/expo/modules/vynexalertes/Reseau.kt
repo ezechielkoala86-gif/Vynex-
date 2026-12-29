@@ -76,8 +76,11 @@ internal object Reseau {
   /** Débit annoncé par Android, en kbit/s. Seulement une indication. */
   fun link(c: Context): String {
     val caps = try { manager(c)?.let { it.getNetworkCapabilities(it.activeNetwork) } } catch (e: Exception) { null }
-    return JSONObject().put("on", caps != null).put("down", caps?.linkDownstreamBandwidthKbps ?: 0).toString()
+    return JSONObject().put("on", caps != null).put("down", caps?.linkDownstreamBandwidthKbps ?: 0).put("libre", free(caps)).toString()
   }
+
+  /** Vrai en Wi-Fi ordinaire : les données n'y sont pas comptées. Faux en données mobiles, ou sur le partage de connexion d'un autre téléphone. */
+  private fun free(caps: NetworkCapabilities?) = caps?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
 
   /** Prévient l'app quand le téléphone change de réseau, le perd ou le retrouve. Pas à chaque variation de débit. */
   @Synchronized
@@ -95,7 +98,7 @@ internal object Reseau {
           current = network
           valid = ok
           if (first) { first = false; return }
-          if (other || back) tell(true, caps.linkDownstreamBandwidthKbps, other)
+          if (other || back) tell(true, caps.linkDownstreamBandwidthKbps, other, free(caps))
         }
 
         override fun onLost(network: Network) {
@@ -103,7 +106,7 @@ internal object Reseau {
           if (network != current) return
           current = null
           valid = false
-          tell(false, 0, false)
+          tell(false, 0, false, false)
         }
       })
     } catch (e: Throwable) {
@@ -111,7 +114,7 @@ internal object Reseau {
     }
   }
 
-  private fun tell(on: Boolean, down: Int, other: Boolean) {
-    listener?.invoke(JSONObject().put("on", on).put("down", down).put("neuf", other).toString())
+  private fun tell(on: Boolean, down: Int, other: Boolean, libre: Boolean) {
+    listener?.invoke(JSONObject().put("on", on).put("down", down).put("neuf", other).put("libre", libre).toString())
   }
 }

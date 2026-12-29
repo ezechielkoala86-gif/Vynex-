@@ -1,4 +1,4 @@
-import { CircleDashed, Eye, ImageIcon, Plus, Send, Trash2, X } from 'lucide-react-native';
+import { CircleDashed, Eye, ImageIcon, Plus, Send, Trash2, X } from '../../core/icones';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';

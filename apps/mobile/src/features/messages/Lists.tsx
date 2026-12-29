@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Image as Img, Megaphone, Send } from 'lucide-react-native';
+import { Image as Img, Megaphone, Send } from '../../core/icones';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { client, ok, reload, usePeople } from '../../core/db';

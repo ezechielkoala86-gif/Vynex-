@@ -1,6 +1,3 @@
-import { Inter_400Regular } from '@expo-google-fonts/inter/400Regular';
-import { Inter_600SemiBold } from '@expo-google-fonts/inter/600SemiBold';
-import { useFonts } from '@expo-google-fonts/inter/useFonts';
 import { DefaultTheme, NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { focusManager, QueryClientProvider } from '@tanstack/react-query';
@@ -10,12 +7,14 @@ import { AppState, Platform } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { client } from './src/core/db';
-import { attempt, Dialogs } from './src/core/dialog';
+import { attempt, closeSheet, Dialogs } from './src/core/dialog';
+import { Under } from './src/core/layer';
 import { Live } from './src/core/Live';
 import { nav, type Routes } from './src/core/nav';
 import type { Profile } from './src/core/profiles';
+import { usePolices } from './src/core/polices';
 import { registerPush, watchPush } from './src/core/push';
-import { usePrefs, useTheme } from './src/core/theme';
+import { ThemeRoot, usePrefs, useRootTheme, useTheme } from './src/core/theme';
 import { Safe } from './src/core/Safe';
 import { noteStart, sendJournal } from './src/core/journal';
 import { watchNet } from './src/core/reseau';
@@ -30,12 +29,14 @@ import { Community, CommunityManage, CommunityNew } from './src/features/communi
 import { Home } from './src/features/home/Home';
 import { Chat } from './src/features/messages/Chat';
 import { PhotoView } from './src/features/people/PhotoView';
-import { SaveBanner } from './src/features/messages/parts';
+import { SaveBanner, Viewer } from './src/features/messages/parts';
 import { ConvInfo } from './src/features/messages/ConvInfo';
 import { openDirect } from './src/features/messages/data';
 import { Forward, NewChat } from './src/features/messages/NewChat';
 import { BroadcastList, Lists } from './src/features/messages/Lists';
 import { useLiveShare } from './src/features/messages/live';
+import { useOutbox } from './src/features/messages/outbox';
+import { tidyFiles } from './src/features/messages/save';
 import { Notices } from './src/features/messages/Notices';
 import { Contacts, Requests } from './src/features/people/Contacts';
 import { Channel, ChannelNew } from './src/features/channels/Channel';
@@ -59,11 +60,11 @@ AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active
 watchNet();
 
 export default function App() {
-  const [fonts, failed] = useFonts({ Inter_400Regular, Inter_600SemiBold }), c = useTheme(), start = useAuth((s) => s.start);
+  const fonts = usePolices(), c = useRootTheme(), start = useAuth((s) => s.start);
   useEffect(start, [start]);
   return (
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: c.bg }}>
-      <SafeAreaProvider><QueryClientProvider client={client}><StatusBar style={c.isDark ? 'light' : 'dark'} />{fonts || failed ? <Safe><Gate /></Safe> : null}</QueryClientProvider></SafeAreaProvider>
+      <ThemeRoot value={c}><SafeAreaProvider><QueryClientProvider client={client}><StatusBar style={c.isDark ? 'light' : 'dark'} />{fonts ? <Safe><Gate /></Safe> : null}</QueryClientProvider></SafeAreaProvider></ThemeRoot>
     </GestureHandlerRootView>
   );
 }
@@ -90,6 +91,8 @@ function Pages({ children }: { children: ReactNode }) {
   useEffect(() => { if (!wait) return; const t = setTimeout(() => { forCall.on = false; setWait(false); }, minimized ? 0 : soon); return () => clearTimeout(t); }, [wait, minimized, soon]);
   return wait ? null : children;
 }
+/** Un appel qui arrive passe devant : un panneau resté ouvert ne doit pas cacher ses boutons. */
+function Aside() { const { call } = useCalls(), on = call.phase === 'incoming'; useEffect(() => { if (on) closeSheet(); }, [on]); return null; }
 function Main({ me }: { me: string }) {
   const c = useTheme(), motion = usePrefs((s) => s.motion);
   useLiveShare(me);
@@ -98,17 +101,17 @@ function Main({ me }: { me: string }) {
   useEffect(() => { void registerPush(); return watchPush(); }, []);
   // Une seule fois par compte : proposer de retrouver les personnes du répertoire
   useEffect(() => { const t = setTimeout(() => void offerContacts(me), 2500); return () => clearTimeout(t); }, [me]);
-  useEffect(() => { noteStart(); const t = setTimeout(() => void sendJournal(), 6000); return () => clearTimeout(t); }, []);
+  useEffect(() => { noteStart(); const t = setTimeout(() => void sendJournal(), 9000), m = setTimeout(() => void tidyFiles(useOutbox.getState().list.flatMap((x) => (x.file ? [x.file.uri] : []))), 45_000); return () => { clearTimeout(t); clearTimeout(m); }; }, []);
   return (
     <CallProvider me={me} onOpenChat={open}>
-      <Pages><NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
+      <Pages><Under><NavigationContainer ref={nav} theme={{ ...DefaultTheme, dark: c.isDark, colors: { ...DefaultTheme.colors, background: c.bg, card: c.bg, text: c.text, border: c.line, primary: c.main } }}>
         <Stack.Navigator screenOptions={{ headerShown: false, animation: !motion ? 'none' : Platform.OS === 'android' ? 'fade' : 'default', animationDuration: 200, contentStyle: { backgroundColor: c.bg } }}>
           <Stack.Screen name="Home" component={Home} /><Stack.Screen name="Chat" component={Chat} getId={({ params }) => params.id} /><Stack.Screen name="ConvInfo" component={ConvInfo} /><Stack.Screen name="NewChat" component={NewChat} /><Stack.Screen name="Forward" component={Forward} /><Stack.Screen name="Notices" component={Notices} /><Stack.Screen name="Lists" component={Lists} /><Stack.Screen name="BroadcastList" component={BroadcastList} getId={({ params }) => params.id} />
           <Stack.Screen name="Person" component={Person} getId={({ params }) => params.id} /><Stack.Screen name="Requests" component={Requests} /><Stack.Screen name="Qr" component={Qr} /><Stack.Screen name="NewCall" component={NewCall} /><Stack.Screen name="Contacts" component={Contacts} /><Stack.Screen name="Me" component={MyProfile} /><Stack.Screen name="Channel" component={Channel} getId={({ params }) => params.id} /><Stack.Screen name="ChannelNew" component={ChannelNew} /><Stack.Screen name="Search" component={Search} /><Stack.Screen name="Salon" component={Salon} /><Stack.Screen name="AiVoice" component={AiVoice} options={{ animation: 'fade' }} /><Stack.Screen name="Stories" component={Stories} /><Stack.Screen name="StoryNew" component={StoryNew} /><Stack.Screen name="StoryView" component={StoryView} options={{ animation: 'none' }} />
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="Support" component={Support} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
-      </NavigationContainer>
-      <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Dialogs /><LockScreen /><CallOverlay />
+      </NavigationContainer></Under>
+      <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Viewer /><LockScreen /><CallOverlay /><Aside /><Dialogs />
     </CallProvider>
   );
 }

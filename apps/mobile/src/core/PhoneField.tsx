@@ -1,4 +1,4 @@
-import { ChevronDown, X } from 'lucide-react-native';
+import { ChevronDown, X } from './icones';
 import { useMemo, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, TextInput, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';

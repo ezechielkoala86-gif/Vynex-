@@ -1,7 +1,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { Asset, requestPermissionsAsync } from 'expo-media-library';
 import * as Sharing from 'expo-sharing';
-import { Download, PenLine, Send, Share2 } from 'lucide-react-native';
+import { Download, PenLine, Send, Share2 } from '../../core/icones';
 import { useState } from 'react';
 import { Platform, Pressable, View } from 'react-native';
 import { link, usePeople, usePicture } from '../../core/db';

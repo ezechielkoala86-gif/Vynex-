@@ -3,6 +3,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
 import { link } from '../../core/db';
+import { calm } from '../../core/reseau';
 
 /** Un seul lecteur pour toute l'app : un vocal à la fois, créé au moment d'écouter. Rien n'est téléchargé avant. */
 export const useVoice = create<{ id: string; phase: 'off' | 'load' | 'play' | 'pause'; at: number; total: number; rate: number }>(() => ({ id: '', phase: 'off', at: 0, total: 0, rate: 1 }));
@@ -13,18 +14,31 @@ const close = () => { clearInterval(timer); const old = p; p = null; try { old?.
 /** Arrête tout, avant un enregistrement ou en quittant la discussion. */
 export const hush = () => { run++; close(); set({ id: '', phase: 'off', at: 0 }); };
 
+const place = (id: string, path: string) => { const dir = new Directory(Paths.cache, 'vynex'); if (!dir.exists) dir.create({ intermediates: true }); return new File(dir, `${id}.${path.split('.').pop()}`); };
+const going = new Map<string, Promise<string>>();
 /** Copie sur le téléphone : une coupure de réseau ne bloque plus l'écoute, et réécouter ne consomme pas de données. */
-async function local(id: string, path: string): Promise<string> {
+function local(id: string, path: string): Promise<string> {
   if (Platform.OS === 'web') return link('attachments', path);
-  const dir = new Directory(Paths.cache, 'vynex'); if (!dir.exists) dir.create({ intermediates: true });
-  const f = new File(dir, `${id}.${path.split('.').pop()}`); if (f.exists && f.size) return f.uri;
+  const old = going.get(id); if (old) return old; // déjà en route
+  const p = fetchVoice(id, path).finally(() => going.delete(id)); going.set(id, p); return p;
+}
+async function fetchVoice(id: string, path: string): Promise<string> {
+  const f = place(id, path); if (f.exists && f.size) return f.uri;
   if (f.exists) f.delete();
-  const part = new File(dir, `${id}-${Date.now()}.part`);
+  const part = new File(f.parentDirectory, `${id}-${Date.now()}.part`);
   try {
     await Promise.race([File.downloadFileAsync(await link('attachments', path), part), wait(45_000).then(() => { throw new Error('délai'); })]);
     await part.move(f);
   } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } throw new Error('Vocal non téléchargé. Vérifiez votre connexion et réessayez.'); }
-  return new File(dir, f.name).uri;
+  return place(id, path).uri;
+}
+/** Mon vocal est déjà sur ce téléphone : l'écouter ne demande rien au réseau. */
+export async function keepVoice(id: string, path: string, uri: string) { if (Platform.OS === 'web') return; try { const to = place(id, path), from = new File(uri); if (!to.exists && from.exists) await from.move(to); } catch { /* il sera téléchargé */ } }
+let queue: { id: string; path: string }[] = [], busy = false;
+/** Vocaux reçus, préparés d'avance quand la connexion est bonne : ils sont légers, et se lancent dès qu'on touche. */
+export async function readyVoices(l: { id: string; path: string }[]) {
+  if (Platform.OS === 'web') return; queue = l; if (busy) return; busy = true;
+  try { while (queue.length) { await calm(); const x = queue.shift(); if (x) await local(x.id, x.path).catch(() => {}); } } finally { busy = false; }
 }
 const tick = (me: number) => {
   clearInterval(timer);
