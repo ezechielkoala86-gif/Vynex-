@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orvane Nocturne</title>
+<meta name="claude:search" content="Une voiture de luxe en 3D, un coupé grand tourisme imaginaire appelé Orvane Nocturne. On la fait tourner, on change la peinture et les jantes, on allume les phares, on la fait rouler et on écoute son moteur.">
+<link href="https://fonts.googleapis.com/css2?family=Italiana&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --nuit:#0b0c10; --panneau:rgba(20,22,29,.82); --ivoire:#ece7dc;
+    --brume:#9a978f; --laiton:#c2a35b;
+    --titre:"Italiana",Georgia,serif; --texte:"Jost",system-ui,sans-serif;
+    /* scène plein écran, nom en haut, réglages en bas */
+    color-scheme:dark;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  body{background:var(--nuit);color:var(--ivoire);font:300 14px/1.5 var(--texte);overflow:hidden}
+  #scene{position:fixed;inset:0;touch-action:none}
+  #scene canvas{display:block}
+  header{position:fixed;left:24px;top:20px;right:24px;pointer-events:none}
+  h1{font:400 clamp(30px,6vw,52px)/1 var(--titre);letter-spacing:.04em}
+  header p{color:var(--brume);margin-top:6px}
+  .barre{position:fixed;left:16px;right:16px;bottom:16px;display:flex;flex-wrap:wrap;gap:10px;justify-content:center}
+  .groupe{display:flex;align-items:center;gap:8px;background:var(--panneau);border:1px solid rgba(236,231,220,.12);border-radius:40px;padding:7px 12px}
+  .groupe span{color:var(--brume);margin-right:2px}
+  button{font:400 13px var(--texte);color:var(--ivoire);background:none;border:1px solid transparent;border-radius:30px;padding:6px 12px;cursor:pointer}
+  button:hover{border-color:rgba(194,163,91,.5)}
+  button:focus-visible{outline:2px solid var(--laiton);outline-offset:2px}
+  button[aria-pressed="true"]{border-color:var(--laiton);color:var(--laiton)}
+  .pastille{width:26px;height:26px;padding:0;border-radius:50%;border:1px solid rgba(255,255,255,.3)}
+  .pastille[aria-pressed="true"]{box-shadow:0 0 0 2px var(--nuit),0 0 0 4px var(--laiton)}
+  #erreur{position:fixed;inset:0;display:none;place-items:center;text-align:center;padding:24px}
+  @media (max-width:520px){ .groupe span{display:none} .barre{gap:6px;bottom:10px} button{padding:5px 9px} }
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="scene"></div>
+<header>
+  <h1>Orvane Nocturne</h1>
+  <p id="teinte">Coupé grand tourisme, peinture Bleu Minuit</p>
+</header>
+<div class="barre">
+  <div class="groupe" id="peintures"><span>Peinture</span></div>
+  <div class="groupe" id="jantes"><span>Jantes</span></div>
+  <div class="groupe" id="vues"><span>Vue</span></div>
+  <div class="groupe">
+    <button id="phares" aria-pressed="true">Phares</button>
+    <button id="rouler" aria-pressed="false">Rouler</button>
+    <button id="moteur">Démarrer le moteur</button>
+  </div>
+</div>
+<div id="erreur"><p>La scène 3D n'a pas pu se charger. Vérifiez la connexion et que WebGL est activé, puis rechargez la page.</p></div>
+
+<script>
+  addEventListener('error', () => { document.getElementById('erreur').style.display = 'grid'; }, true);
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = id => document.getElementById(id);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+
+/* ---------- Scène ---------- */
+const rendu = new THREE.WebGLRenderer({ antialias: true });
+rendu.setPixelRatio(Math.min(devicePixelRatio, 2));
+rendu.toneMapping = THREE.ACESFilmicToneMapping;
+$('scene').appendChild(rendu.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0c10);
+scene.fog = new THREE.Fog(0x0b0c10, 14, 30);
+scene.environment = new THREE.PMREMGenerator(rendu).fromScene(new RoomEnvironment(), 0.04).texture;
+
+const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
+const orbite = new OrbitControls(camera, rendu.domElement);
+orbite.target.set(0, 0.6, 0);
+orbite.enableDamping = true;
+orbite.enablePan = false;
+orbite.maxPolarAngle = Math.PI / 2 - 0.03;
+orbite.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+orbite.autoRotateSpeed = 0.8;
+
+const cle = new THREE.DirectionalLight(0xfff1dc, 1.6);
+cle.position.set(4, 6, 3);
+const contre = new THREE.DirectionalLight(0x8fb0ff, 1.2);
+contre.position.set(-5, 3, -4);
+// deux lumières rasantes pour faire briller la calandre et la poupe
+const face = new THREE.DirectionalLight(0xffffff, 1.4);
+face.position.set(6, 1.5, 1);
+const poupe = new THREE.DirectionalLight(0xffffff, .7);
+poupe.position.set(-6, 1.5, -1);
+scene.add(cle, contre, face, poupe);
+
+/* ---------- Matériaux ---------- */
+const std = (color, metalness, roughness, extra = {}) =>
+  new THREE.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+const peinture = new THREE.MeshPhysicalMaterial({
+  color: 0x0f1f45, metalness: 0.65, roughness: 0.32,
+  clearcoat: 1, clearcoatRoughness: 0.04, side: THREE.DoubleSide });
+const verre  = new THREE.MeshPhysicalMaterial({ color: 0x07090d, metalness: 0.4, roughness: 0.03, clearcoat: 1, side: THREE.DoubleSide });
+const chrome = std(0xe8e8ea, 1, 0.12);
+const noir   = std(0x0a0a0c, 0.3, 0.6, { side: THREE.DoubleSide });
+const gomme  = std(0x101011, 0, 0.88);
+const jante  = std(0xd9dadd, 1, 0.2);
+const laiton = std(0xc2a35b, 1, 0.3);
+const feuAvant   = std(0xffffff, 0, 0.2, { emissive: 0xe6f0ff, emissiveIntensity: 3 });
+const feuArriere = std(0x55040a, 0.2, 0.2, { emissive: 0xff1020, emissiveIntensity: 2 });
+
+const voiture = new THREE.Group();
+scene.add(voiture);
+const ajouter = (geo, mat, x = 0, y = 0, z = 0, parent = voiture) => {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  parent.add(m);
+  return m;
+};
+const tube = (points, rayon, mat) =>
+  ajouter(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points), Math.max(24, points.length * 2), rayon, 8, false), mat);
+
+/* ---------- Carrosserie (lissage des profils) ---------- */
+// courbe monotone passant par les points [x, y] : pas de bosses parasites
+function profil(pts) {
+  const n = pts.length, d = [], m = [];
+  for (let i = 0; i < n - 1; i++) d.push((pts[i+1][1] - pts[i][1]) / (pts[i+1][0] - pts[i][0]));
+  m.push(d[0]);
+  for (let i = 1; i < n - 1; i++) m.push(d[i-1] * d[i] <= 0 ? 0 : 2 / (1 / d[i-1] + 1 / d[i]));
+  m.push(d[n-2]);
+  return x => {
+    let i = 0;
+    while (i < n - 2 && x > pts[i+1][0]) i++;
+    const h = pts[i+1][0] - pts[i][0], t = Math.min(1, Math.max(0, (x - pts[i][0]) / h));
+    const t2 = t * t, t3 = t2 * t;
+    return (2*t3 - 3*t2 + 1) * pts[i][1] + (t3 - 2*t2 + t) * h * m[i]
+         + (-2*t3 + 3*t2) * pts[i+1][1] + (t3 - t2) * h * m[i+1];
+  };
+}
+const X = [-2.45, -2.3, -1.9, -1.5, -0.8, 0, 0.8, 1.5, 2.0, 2.3, 2.45];
+const courbe = vals => profil(X.map((x, i) => [x, vals[i]]));
+const largeur  = courbe([.72, .87, .97, .995, .945, .935, .95, .99, .94, .85, .72]);
+const epaule   = courbe([.83, .91, .955, .965, .925, .91, .915, .91, .81, .71, .64]);
+const dessus   = courbe([.87, .95, .99, .995, .965, .95, .96, .955, .87, .78, .71]);
+const plancher = courbe([.40, .30, .23, .22, .22, .22, .22, .22, .23, .27, .33]);
+
+const ROUE_X = 1.52, ROUE_R = 0.40, ARCHE_R = 0.47, VOIE = 0.83;
+function bas(x) {
+  let y = plancher(x) + 0.04;
+  for (const cx of [-ROUE_X, ROUE_X]) {
+    const dx = x - cx;
+    if (Math.abs(dx) < ARCHE_R) y = Math.max(y, ROUE_R + Math.sqrt(ARCHE_R**2 - dx*dx));
+  }
+  return y;
+}
+// flanc et capot d'un côté (z >= 0), de l'arche jusqu'au milieu du dessus
+function flanc(x) {
+  const w = largeur(x), s = epaule(x), t = dessus(x), a = bas(x);
+  return new THREE.CatmullRomCurve3([
+    V(x, a, .94*w), V(x, a + (s - a)*.45, w), V(x, s - .05*Math.min(1, (s - a)*4), .975*w),
+    V(x, s + .018, .87*w), V(x, t - .006, .5*w), V(x, t, 0)
+  ], false, 'centripetal');
+}
+// point sur la surface : u = 0 (bas) à 1 (milieu), côté = ±1
+function surface(x, u, cote = 1, ecart = 0) {
+  const p = flanc(x).getPoint(u);
+  p.z = (p.z + ecart) * cote;
+  if (u > 0.6) p.y += ecart;
+  return p;
+}
+function nappe(anneaux, mat, filtre) {
+  const pos = [], idx = [], k = anneaux[0].length;
+  anneaux.forEach(a => a.forEach(p => pos.push(p.x, p.y, p.z)));
+  for (let i = 0; i < anneaux.length - 1; i++)
+    for (let j = 0; j < k - 1; j++) {
+      if (filtre && !filtre(i, j)) continue;
+      const a = i*k + j, b = a + k;
+      idx.push(a, b, a+1, b, b+1, a+1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return ajouter(g, mat);
+}
+const stations = Array.from({ length: 241 }, (_, i) => -2.45 + 4.9 * i / 240);
+const miroir = pts => pts.concat(pts.slice(0, -1).reverse().map(p => V(p.x, p.y, -p.z)));
+const dessusAnneaux = stations.map(x => miroir(flanc(x).getPoints(30)));
+nappe(dessusAnneaux, peinture);
+
+// soubassement et passages de roue
+const dessous = x => {
+  const p = plancher(x), a = bas(x), w = largeur(x);
+  return [V(x, a, .94*w), V(x, a, .6), V(x, p, .56), V(x, p, -.56), V(x, a, -.6), V(x, a, -.94*w)];
+};
+const dessousAnneaux = stations.map(dessous);
+for (let j = 0; j < 5; j++) nappe(dessousAnneaux.map(a => [a[j], a[j+1]]), noir);
+
+// faces avant et arrière
+for (const x of [-2.45, 2.45]) {
+  const contour = miroir(flanc(x).getPoints(30)).concat(dessous(x).slice(1, -1).reverse());
+  const forme = new THREE.Shape(contour.map(p => new THREE.Vector2(p.z, p.y)));
+  const g = new THREE.ShapeGeometry(forme);
+  g.rotateY(Math.sign(x) * Math.PI / 2);   // normale tournée vers l'extérieur
+  ajouter(g, peinture, x);
+}
+
+/* ---------- Habitacle ---------- */
+const CX = [-1.62, -1.15, -0.65, -0.15, 0.25, 0.65, 1.0];
+const toit = profil([.97, 1.21, 1.355, 1.40, 1.355, 1.17, .95].map((y, i) => [CX[i], y]));
+const demi = profil([.66, .73, .76, .77, .78, .80, .80].map((y, i) => [CX[i], y]));
+function arceau(x) {
+  const b = dessus(x) - .03, h = Math.max(toit(x), b + .004), w = demi(x);
+  return new THREE.CatmullRomCurve3([
+    V(x, b, w), V(x, b + (h-b)*.55, .92*w), V(x, h - (h-b)*.1, .76*w), V(x, h - .004, .42*w), V(x, h, 0)
+  ], false, 'centripetal').getPoints(24);
+}
+const xs = Array.from({ length: 101 }, (_, i) => -1.62 + 2.62 * i / 100);
+const cabine = xs.map(x => miroir(arceau(x)));
+const estToit = (i, j) => xs[i] > -1.12 && xs[i] < 0.16 && j >= 13 && j < 35;
+nappe(cabine, verre, (i, j) => !estToit(i, j));
+nappe(cabine, peinture, estToit);
+
+for (const c of [1, -1]) {
+  const ligne = (de, a, j) => xs.filter(x => x >= de && x <= a)
+    .map(x => { const p = arceau(x)[j]; return V(p.x, p.y + .004, (p.z + .006) * c); });
+  tube(ligne(-1.55, .97, 1), .013, chrome);       // ceinture de vitrage
+  tube(ligne(-1.35, .9, 13), .012, chrome);       // jonc de toit
+  tube(arceau(-.42).slice(0, 14).map(p => V(p.x, p.y, (p.z + .008) * c)), .026, noir); // montant central
+
+  // ligne de caisse, bas de caisse, portières, poignée
+  tube(stations.filter(x => x > -2.3 && x < 2.3).map(x => surface(x, .46, c, .004)), .008, chrome);
+  tube(stations.filter(x => Math.abs(x) < 1.02).map(x => surface(x, .06, c, .008)), .022, chrome);
+  for (const x of [.82, -.55])
+    tube([.08, .2, .35, .5, .62].map((u, i) => surface(x - (x > 0 ? 0 : i*.012), u, c, .002)), .005, noir);
+  tube([-.36, -.24, -.12].map(x => surface(x, .55, c, .018)), .017, chrome);
+
+  // arches
+  for (const cx of [-ROUE_X, ROUE_X])
+    tube(stations.filter(x => Math.abs(x - cx) <= ARCHE_R + .01).map(x => surface(x, 0, c, .004)), .016, noir);
+
+  // rétroviseur
+  tube([V(.72, .97, .76*c), V(.7, 1.03, .93*c), V(.68, 1.06, 1.0*c)], .022, chrome);
+  const coque = ajouter(new THREE.SphereGeometry(1, 24, 16), peinture, .67, 1.08, 1.05*c);
+  coque.scale.set(.11, .068, .13);
+  ajouter(new THREE.CircleGeometry(1, 24), chrome, .575, 1.08, 1.05*c)
+    .rotateY(-Math.PI/2).scale.set(.095, .052, 1);
+}
+
+/* ---------- Face avant ---------- */
+function plaqueArrondie(l, h, r, ep) {
+  const s = new THREE.Shape(), x = -l/2, y = -h/2;
+  s.moveTo(x + r, y); s.lineTo(x + l - r, y); s.quadraticCurveTo(x + l, y, x + l, y + r);
+  s.lineTo(x + l, y + h - r); s.quadraticCurveTo(x + l, y + h, x + l - r, y + h);
+  s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+  s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y);
+  return new THREE.ExtrudeGeometry(s, { depth: ep, bevelEnabled: false }).rotateY(Math.PI/2).translate(-ep/2, 0, 0);
+}
+ajouter(plaqueArrondie(.72, .27, .08, .03), chrome, 2.45, .52);
+ajouter(plaqueArrondie(.67, .23, .065, .03), noir, 2.462, .52);
+for (let z = -.3; z <= .301; z += .05)
+  ajouter(new THREE.BoxGeometry(.012, .215, .011), std(0xf2f2f4, .7, .3, { emissive: 0x22242a }), 2.478, .52, z);
+ajouter(new THREE.TorusGeometry(.028, .007, 10, 28), laiton, 2.45, .685).rotation.y = Math.PI/2;
+for (const c of [1, -1]) {
+  for (const y of [.655, .615]) ajouter(new THREE.BoxGeometry(.02, .016, .25), feuAvant, 2.453, y, .53*c);
+  tube([2.45, 2.39, 2.3, 2.2, 2.1].map((x, i) => surface(x, .56 - i*.004, c, .006)), .014, feuAvant);
+}
+ajouter(plaqueArrondie(1.15, .055, .025, .03), noir, 2.45, .395);
+ajouter(new THREE.BoxGeometry(.05, .014, 1.2), chrome, 2.445, .35);
+
+/* ---------- Face arrière ---------- */
+ajouter(new THREE.BoxGeometry(.02, .034, 1.34), feuArriere, -2.455, .76);
+ajouter(new THREE.BoxGeometry(.015, .007, 1.36), chrome, -2.457, .8);
+ajouter(plaqueArrondie(1.2, .12, .05, .03), noir, -2.445, .47);
+for (const c of [1, -1]) {
+  ajouter(plaqueArrondie(.27, .085, .04, .05), chrome, -2.45, .47, .42*c);
+  ajouter(plaqueArrondie(.22, .05, .022, .05), noir, -2.458, .47, .42*c);
+}
+const toile = document.createElement('canvas');
+toile.width = 512; toile.height = 128;
+const g2 = toile.getContext('2d');
+g2.fillStyle = '#10141f'; g2.fillRect(0, 0, 512, 128);
+g2.fillStyle = '#d8c58c'; g2.font = '64px Georgia, serif';
+g2.textAlign = 'center'; g2.textBaseline = 'middle';
+g2.fillText('O R V A N E', 256, 66);
+const textePlaque = new THREE.CanvasTexture(toile);
+textePlaque.colorSpace = THREE.SRGBColorSpace;
+ajouter(new THREE.PlaneGeometry(.46, .115), new THREE.MeshBasicMaterial({ map: textePlaque }), -2.466, .63)
+  .rotation.y = -Math.PI/2;
+
+/* ---------- Roues ---------- */
+const roues = [];
+const profilPneu = [[.285,-.13],[.36,-.142],[.39,-.115],[.40,-.07],[.40,.07],[.39,.115],[.36,.142],[.285,.13]]
+  .map(([r, y]) => new THREE.Vector2(r, y));
+for (const x of [-ROUE_X, ROUE_X]) for (const c of [1, -1]) {
+  const support = new THREE.Group();
+  support.position.set(x, ROUE_R, VOIE * c);
+  support.scale.z = c;            // face extérieure toujours vers +z local
+  voiture.add(support);
+  const roue = new THREE.Group();
+  support.add(roue);
+  roues.push(roue);
+
+  ajouter(new THREE.LatheGeometry(profilPneu, 56), gomme, 0, 0, 0, roue).rotation.x = Math.PI/2;
+  ajouter(new THREE.CylinderGeometry(.29, .29, .24, 48, 1, true), noir, 0, 0, 0, roue).rotation.x = Math.PI/2;
+  ajouter(new THREE.CylinderGeometry(.22, .22, .03, 40), std(0x74767b, 1, .45), 0, 0, .03, roue).rotation.x = Math.PI/2;
+  ajouter(new THREE.TorusGeometry(.287, .02, 12, 56), jante, 0, 0, .13, roue);
+  for (let i = 0; i < 10; i++) {
+    const a = i * Math.PI / 5;
+    for (const d of [-.1, .1]) {
+      const rayon = ajouter(new THREE.BoxGeometry(.016, .23, .022), jante,
+        Math.sin(a + d*.55) * .175, Math.cos(a + d*.55) * .175, .118, roue);
+      rayon.rotation.z = -(a + d);
+    }
+  }
+  ajouter(new THREE.CylinderGeometry(.072, .085, .06, 32), jante, 0, 0, .125, roue).rotation.x = Math.PI/2;
+  ajouter(new THREE.CircleGeometry(.042, 32), laiton, 0, 0, .157, roue);
+  // étrier (ne tourne pas)
+  ajouter(new THREE.TorusGeometry(.19, .035, 8, 18, 1.1), laiton, 0, 0, .065, support).rotation.z = 2.4;
+}
+
+/* ---------- Showroom ---------- */
+function halo(couleur, centre) {
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const g = c.getContext('2d'), d = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+  d.addColorStop(0, `rgba(${couleur},${centre})`);
+  d.addColorStop(.55, `rgba(${couleur},${centre * .6})`);
+  d.addColorStop(1, `rgba(${couleur},0)`);
+  g.fillStyle = d; g.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+function auSol(l, p, options, y, x = 0) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(l, p),
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, ...options }));
+  m.rotation.x = -Math.PI/2; m.position.set(x, y, 0);
+  scene.add(m);
+  return m;
+}
+const sol = new THREE.Mesh(new THREE.CircleGeometry(30, 64), std(0x111318, .4, .68));
+sol.rotation.x = -Math.PI/2; sol.position.y = -.005; scene.add(sol);
+auSol(6.6, 3.2, { map: halo('0,0,0', .95) }, .004);
+const eclat = [auSol(2.6, 2.6, { map: halo('180,205,255', .35), blending: THREE.AdditiveBlending }, .008, 3.5),
+               auSol(1.6, 2.4, { map: halo('255,30,40', .3),   blending: THREE.AdditiveBlending }, .008, -3)];
+const anneau = new THREE.Mesh(new THREE.RingGeometry(3.6, 3.63, 128),
+  new THREE.MeshBasicMaterial({ color: 0xc2a35b, transparent: true, opacity: .55 }));
+anneau.rotation.x = -Math.PI/2; anneau.position.y = .002; scene.add(anneau);
+const traits = [];
+for (const z of [-1.7, 1.7]) for (let i = 0; i < 8; i++) {
+  const t = auSol(.7, .04, { color: 0xece7dc, opacity: 0 }, .01);
+  t.position.set(-8 + i*2.2, .01, z);
+  traits.push(t);
+}
+
+/* ---------- Commandes ---------- */
+function choisir(groupe, liste, creer, appliquer) {
+  liste.forEach((option, i) => {
+    const b = creer(option);
+    b.setAttribute('aria-pressed', i === 0);
+    b.onclick = () => {
+      groupe.querySelectorAll('button').forEach(a => a.setAttribute('aria-pressed', a === b));
+      appliquer(option);
+    };
+    groupe.appendChild(b);
+  });
+}
+const bouton = texte => Object.assign(document.createElement('button'), { textContent: texte });
+
+choisir($('peintures'),
+  [['Bleu Minuit', 0x0f1f45], ['Noir Obsidienne', 0x07070a], ['Blanc Nacre', 0xd9d6cc],
+   ['Rouge Grenat', 0x52060f], ['Vert Forêt', 0x0b3226], ['Or Champagne', 0x9c8352]],
+  ([nom, c]) => {
+    const b = document.createElement('button');
+    b.className = 'pastille';
+    b.style.background = '#' + c.toString(16).padStart(6, '0');
+    b.title = nom; b.setAttribute('aria-label', nom);
+    return b;
+  },
+  ([nom, c]) => { peinture.color.setHex(c); $('teinte').textContent = 'Coupé grand tourisme, peinture ' + nom; });
+
+choisir($('jantes'),
+  [['Argent', 0xd9dadd], ['Noir', 0x1b1c20], ['Or', 0xc2a35b]],
+  ([nom]) => bouton(nom),
+  ([, c]) => jante.color.setHex(c));
+
+let cible = null;
+function distance() { return Math.max(7.6, 8.4 / camera.aspect); }
+function placer(direction) { return V(...direction).normalize().multiplyScalar(distance()).add(orbite.target); }
+choisir($('vues'),
+  [['3/4', [1, .3, 1]], ['Profil', [0, .12, 1]], ['Avant', [1, .14, .001]], ['Arrière', [-1, .22, .001]]],
+  ([nom]) => bouton(nom),
+  ([, d]) => { orbite.autoRotate = false; cible = placer(d); });
+orbite.addEventListener('start', () => { cible = null; orbite.autoRotate = false; });
+
+$('phares').onclick = e => {
+  const on = e.target.getAttribute('aria-pressed') !== 'true';
+  e.target.setAttribute('aria-pressed', on);
+  feuAvant.emissiveIntensity = on ? 3 : 0;
+  feuArriere.emissiveIntensity = on ? 2 : 0;
+  eclat.forEach(m => m.visible = on);
+};
+let roule = false;
+$('rouler').onclick = e => {
+  roule = !roule;
+  e.target.setAttribute('aria-pressed', roule);
+};
+
+// Son de moteur synthétisé : démarrage, coup d'accélérateur, ralenti
+let audio, enMarche = false;
+$('moteur').onclick = () => {
+  if (enMarche) return;
+  try { audio ??= new AudioContext(); audio.resume(); } catch { return; }
+  enMarche = true;
+  const t = audio.currentTime;
+  const gain = audio.createGain(), filtre = audio.createBiquadFilter();
+  filtre.type = 'lowpass';
+  filtre.connect(gain).connect(audio.destination);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(.22, t + .15);
+  gain.gain.setValueAtTime(.22, t + 2.6);
+  gain.gain.linearRampToValueAtTime(0, t + 3.6);
+  const regime = [[0, 28], [.35, 55], [1.1, 130], [1.9, 48], [3.6, 40]];
+  [[1, 'sawtooth'], [1.5, 'square'], [.5, 'sawtooth']].forEach(([mult, type]) => {
+    const o = audio.createOscillator();
+    o.type = type;
+    regime.forEach(([dt, f], i) => i ? o.frequency.linearRampToValueAtTime(f*mult, t + dt) : o.frequency.setValueAtTime(f*mult, t));
+    o.connect(filtre); o.start(t); o.stop(t + 3.7);
+    if (mult === 1) o.onended = () => { enMarche = false; };
+  });
+  regime.forEach(([dt, f], i) => i ? filtre.frequency.linearRampToValueAtTime(f*6, t + dt) : filtre.frequency.setValueAtTime(f*6, t));
+};
+
+/* ---------- Boucle ---------- */
+function cadrer() {
+  const l = $('scene').clientWidth, h = $('scene').clientHeight;
+  rendu.setSize(l, h);
+  camera.aspect = l / h;
+  camera.updateProjectionMatrix();
+  const dir = camera.position.lengthSq() ? camera.position.clone().sub(orbite.target) : V(1, .3, 1);
+  camera.position.copy(placer(dir.toArray()));
+  orbite.minDistance = 4.5;
+  orbite.maxDistance = distance() * 1.6;
+  scene.fog.near = distance() + 6;
+  scene.fog.far = distance() + 22;
+}
+addEventListener('resize', cadrer);
+cadrer();
+
+const horloge = new THREE.Clock();
+let vitesse = 0;
+rendu.setAnimationLoop(() => {
+  const dt = Math.min(horloge.getDelta(), .05);
+  vitesse += ((roule ? 1 : 0) - vitesse) * dt * 1.5;
+  roues.forEach(r => r.rotation.z -= vitesse * dt * 14);
+  traits.forEach(t => {
+    t.material.opacity = vitesse * .3;
+    t.position.x -= vitesse * dt * 7;
+    if (t.position.x < -8.8) t.position.x += 17.6;
+  });
+  if (cible) {
+    camera.position.lerp(cible, 1 - Math.pow(.002, dt));
+    if (camera.position.distanceTo(cible) < .02) cible = null;
+  }
+  orbite.update(dt);
+  rendu.render(scene, camera);
+});
+</script>
+</body>
+</html>
