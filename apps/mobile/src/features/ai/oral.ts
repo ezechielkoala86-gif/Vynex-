@@ -53,7 +53,7 @@ export function talk(o: Opts, on: On): Talk {
   let s = begin(open && !prefs.cutIn, o.before), over = false, muted = false, deaf = false, ready = 0, mic: MediaStreamTrack | undefined;
   let sleep: Timer, hole: Timer, tail: Timer, opening: Timer, route: Timer;
   const pc = new RTCPeerConnection({ bundlePolicy: 'max-bundle' }), both = pc.addTransceiver('audio', { direction: 'sendrecv' }), line = pc.createDataChannel('oai-events');
-  const send = (x: object) => { if (line.readyState === 'open') try { line.send(JSON.stringify(x)); } catch { /* la liaison vient de tomber */ } };
+  const send = (x: object) => { const now = () => { try { line.send(JSON.stringify(x)); } catch { /* la liaison vient de tomber */ } }; if (line.readyState === 'open') now(); else if (line.readyState === 'connecting') line.addEventListener('open', now); };
   const ears = () => { if (mic) mic.enabled = !muted && !deaf; };
   const stop = () => {
     if (over) return; over = true; for (const t of [sleep, hole, tail, opening, route, long]) clearTimeout(t);

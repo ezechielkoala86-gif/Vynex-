@@ -30,7 +30,7 @@ const Awake = () => { useKeepAwake('vocal', { suppressDeactivateWarnings: true }
 let blocked = 0;
 /** Mode vocal : on parle normalement, l'IA répond aussitôt et se tait dès qu'on lui coupe la parole. Rien ne s'écrit à l'écran. */
 export function AiVoice({ navigation: n }: S<'AiVoice'>) {
-  const c = useTheme(), { height } = useWindowDimensions(), { call } = useCalls(), models = useModels().data, lvoice = usePrefs((x) => x.lvoice), keep = usePrefs((x) => x.keepText);
+  const c = useTheme(), { width, height } = useWindowDimensions(), wide = width > height, { call } = useCalls(), models = useModels().data, lvoice = usePrefs((x) => x.lvoice), keep = usePrefs((x) => x.keepText);
   const [step, setStep] = useState<Step>('idle'), [relay, setRelay] = useState<'' | 'lent' | 'bloqué'>(''), [guard, setGuard] = useState(false), [bad, setBad] = useState(''), [info, setInfo] = useState(''), [muted, setMuted] = useState(false), [loud, setLoud] = useState(true), [level, setLevel] = useState(0), [slow, setSlow] = useState(false);
   const live = useRef<Talk | null>(null), spare = useRef<Spare | null>(null), lines = useRef<Line[]>([]), last = useRef<State | null>(null), tries = useRef(0), id = useRef<string>(randomUUID()), saved = useRef(0), born = useRef(0), closed = useRef(false), route = useRef(false);
   /** Fin d'une discussion en direct : le texte est gardé si la personne l'a choisi, et le journal technique reçoit les temps, jamais les mots. */
@@ -79,7 +79,7 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
   useEffect(() => { const x = AppState.addEventListener('change', (a) => { if (a === 'background' && !asking() && (live.current || spare.current)) rest(); }); return () => x.remove(); }, []);
   // Une phrase qui n'en finit pas : souvent, c'est le bruit autour
   useEffect(() => { setSlow(false); if (step !== 'hear') return; const t = setTimeout(() => setSlow(true), 5000); return () => clearTimeout(t); }, [step]);
-  const picked = models?.direct?.list.find((x) => x.id === lvoice) ?? models?.direct?.list[0], size = Math.round(Math.min(240, height * 0.32));
+  const picked = models?.direct?.list.find((x) => x.id === lvoice) ?? models?.direct?.list[0], size = Math.round(Math.min(240, height * (wide ? 0.44 : 0.32)));
   const choose = () => { rest(); sheet({ title: 'Voix de Vynex AI', body: (done) => <LiveVoices onPick={() => { done(); start('Bonjour, voici ma voix. On continue ?'); }} /> }); };
   const shut = muted && (step === 'listen' || step === 'hear');
   const hint = shut ? 'Touchez le micro pour le rouvrir' : muted ? 'Micro coupé' : step === 'speak' ? (guard || relay ? 'Touchez la boule pour l\'interrompre' : 'Parlez pour l\'interrompre') : slow ? 'Touchez la boule quand vous avez fini' : relay && step !== 'idle' ? (relay === 'lent' ? 'Connexion faible : les réponses prennent un peu plus de temps' : 'Direct indisponible : les réponses prennent un peu plus de temps') : '';
@@ -87,12 +87,12 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       {step !== 'idle' && <Awake />}{relay && <Relay hold={spare} before={kept(lines.current)} conversation={id.current} on={{ step: setStep, bad: setBad, level: setLevel }} />}
       <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 }}><View style={{ width: 46 }} /><Txt bold style={{ flex: 1, textAlign: 'center' }}>Mode vocal</Txt><Ico icon={Settings2} label="Réglages de la voix" on={() => { rest(); n.navigate('Settings', { page: 'voix' }); }} /></View>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 18, paddingHorizontal: 28 }}>
+      <View style={{ flex: 1, flexDirection: wide ? 'row' : 'column' }}><View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: wide ? 8 : 18, paddingHorizontal: 28 }}>
         <Pressable accessibilityRole="button" accessibilityLabel={TOUCH[step]} onPress={tap} style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}><Blob mood={muted ? 'idle' : MOOD[step]} level={step === 'listen' ? level : 0} size={size} />{step === 'idle' && <View pointerEvents="none" style={{ position: 'absolute' }}><Mic size={36} color={c.onMain} strokeWidth={2} /></View>}</Pressable>
         <View style={{ alignItems: 'center', gap: 5, minHeight: 58 }}><Txt bold style={{ fontSize: 19, lineHeight: 25, textAlign: 'center' }}>{shut ? 'Micro coupé' : SAY[step]}</Txt>{!!hint && <Txt dim style={{ textAlign: 'center' }}>{hint}</Txt>}</View>
         {!!(bad || info) && <Txt style={{ color: bad ? c.danger : c.dim, textAlign: 'center' }}>{bad || info}</Txt>}
       </View>
-      <View style={{ alignItems: 'center', gap: 16, paddingBottom: 18 }}>
+      <View style={{ alignItems: 'center', justifyContent: 'center', gap: 16, paddingBottom: 18, ...(wide && { width: '46%' }) }}>
         {!relay && !!picked && <Pressable accessibilityRole="button" accessibilityLabel="Changer de voix" onPress={choose} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44, paddingHorizontal: 16, borderRadius: 22, backgroundColor: c.bg2, opacity: pressed ? 0.6 : 1 })}><AudioLines size={18} color={c.main} /><Txt bold style={{ fontSize: 15 }}>{`Voix : ${picked.name}`}</Txt></Pressable>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 26 }}>
           <Round icon={muted ? MicOff : Mic} label={muted ? 'Rouvrir le micro' : 'Couper le micro'} on={mute} lit={muted} off={!relay && ['idle', 'connect'].includes(step)} />
@@ -100,7 +100,7 @@ export function AiVoice({ navigation: n }: S<'AiVoice'>) {
           <Round icon={Volume2} label={loud ? 'Couper le haut-parleur' : 'Haut-parleur'} on={aloud} lit={loud} off={!!relay || ['idle', 'connect'].includes(step)} />
         </View>
         <Txt dim style={{ fontSize: 13, lineHeight: 18, textAlign: 'center', paddingHorizontal: 28 }}>{[!relay ? 'Votre voix va directement à OpenAI.' : natural() ? 'Votre voix est envoyée à OpenAI. ElevenLabs lit la réponse.' : 'Votre voix est envoyée à OpenAI.', keep ? 'Vynex garde le texte dans l\'historique, jamais le son.' : 'Vynex ne garde ni le son, ni le texte.'].join(' ')}</Txt>
-      </View>
+      </View></View>
     </SafeAreaView>
   );
 }
