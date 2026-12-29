@@ -70,7 +70,11 @@ class Peigne {
   }
 }
 
-class MoteurV4 extends AudioWorkletProcessor {
+// hors AudioWorklet (mode de secours), la même classe tourne dans la page
+const Socle = typeof AudioWorkletProcessor === 'function' ? AudioWorkletProcessor
+  : class { constructor() { this.port = {}; } };
+
+class MoteurV4 extends Socle {
   constructor() {
     super();
     this.angle = 0;
@@ -200,4 +204,5 @@ class MoteurV4 extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor('moteur-v4', MoteurV4);
+if (typeof registerProcessor === 'function') registerProcessor('moteur-v4', MoteurV4);
+else globalThis.MoteurV4 = MoteurV4;

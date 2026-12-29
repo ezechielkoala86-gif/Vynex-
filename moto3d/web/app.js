@@ -333,14 +333,36 @@ function ouvrirSon() {
     const AC = window.AudioContext || window.webkitAudioContext;
     son.ctx = new AC();
     son.ctx.resume().catch(() => {});
+    if (!son.ctx.audioWorklet) { sonDeSecours(); return; }
     son.ctx.audioWorklet.addModule('son-worklet.js').then(() => {
       son.noeud = new AudioWorkletNode(son.ctx, 'moteur-v4', { numberOfInputs: 0, outputChannelCount: [2] });
       son.noeud.connect(son.ctx.destination);
+      son.mode = 'worklet';
       son.pret = true;
-    }).catch(() => signaler('Son indisponible', 'Ce navigateur a refusé le moteur sonore.'));
+    }).catch(sonDeSecours);
   } catch {
     signaler('Son indisponible', 'Ce navigateur ne gère pas le Web Audio.');
   }
+}
+// si le module audio est refusé, le même synthétiseur tourne dans la page
+function sonDeSecours() {
+  const refus = () => signaler('Son indisponible', 'Ce navigateur a refusé le moteur sonore.');
+  const s = document.createElement('script');
+  s.src = 'son-worklet.js';
+  s.onerror = refus;
+  s.onload = () => {
+    try {
+      window.sampleRate = son.ctx.sampleRate;
+      const synthe = new window.MoteurV4();
+      const n = son.ctx.createScriptProcessor(2048, 1, 2);
+      n.onaudioprocess = (e) => synthe.process([], [[e.outputBuffer.getChannelData(0), e.outputBuffer.getChannelData(1)]]);
+      n.connect(son.ctx.destination);
+      son.noeud = { port: { postMessage: (m) => synthe.port.onmessage({ data: m }) }, sortie: n };
+      son.mode = 'secours';
+      son.pret = true;
+    } catch { refus(); }
+  };
+  document.head.append(s);
 }
 const envoyer = (m) => { if (son.pret) son.noeud.port.postMessage(m); };
 
@@ -650,7 +672,7 @@ function boucle(t) {
 window.addEventListener('resize', dimensionner);
 dimensionner();
 aller('trois_quarts', true);
-window.garage = { moteur, aller, basculerRayons, basculerEclate, choisir, camera, controles };
+window.garage = { moteur, son, aller, basculerRayons, basculerEclate, choisir, camera, controles };
 
 charger().then(() => {
   $('attente').hidden = true;
