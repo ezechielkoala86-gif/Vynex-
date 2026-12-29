@@ -26,7 +26,7 @@ La forme, les épaisseurs et la résistance des pièces ne sont pas calculées :
 
 ## Tout reconstruire
 
-Python 3.13 et ffmpeg. Le son et l'image sont calculés par le processeur, sans carte graphique ; le film prend environ une heure et quart sur 4 cœurs.
+Python 3.13 et ffmpeg. Le son et l'image sont calculés par le processeur, sans carte graphique ; le film prend environ une heure et demie sur 4 cœurs.
 
 ```
 cd moto3d
