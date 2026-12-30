@@ -17,6 +17,7 @@ import { msgChannel, pushOn } from './push';
 import { fetchProfiles, searchProfiles } from './profiles';
 import { calm, level, onBack } from './reseau';
 import { supabase } from './supabase';
+import { useBackgroundAsk } from '../features/settings/fond';
 import { pickPrefs, usePlus, usePrefs } from './theme';
 
 /** Au démarrage, la navigation met un instant à être prête. */
@@ -35,6 +36,7 @@ function sameConv(n: Partial<Conv>): boolean {
 export function Live({ me }: { me: string }) {
   const wait = useRef(new Map<string, ReturnType<typeof setTimeout>>()), plus = usePerson(me)?.plus;
   useEffect(() => { if (plus !== undefined) usePlus.setState({ on: plus }); }, [plus]);
+  useBackgroundAsk();
   useEffect(() => {
     // Une lecture déjà en route n'est pas coupée : sur une connexion lente, elle ne finirait jamais. On relit juste après
     const soon = (k: string, key: unknown[], ms = 250) => { if (wait.current.has(k)) return; wait.current.set(k, setTimeout(() => { wait.current.delete(k); if (client.isFetching({ queryKey: key })) soon(k, key, 1500); else void client.invalidateQueries({ queryKey: key }); }, ms)); };
