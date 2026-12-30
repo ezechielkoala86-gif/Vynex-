@@ -18,14 +18,27 @@ export async function withPhotos(rows: Row[]): Promise<Profile[]> {
   }
   return rows.map(({ avatar_path, ...r }) => ({ ...r, avatar_url: avatar_path ? signed.get(avatar_path)?.url ?? null : null }));
 }
+/** Les demandes faites au même moment par plusieurs écrans partent en une seule : moins d'allers-retours, surtout sur un réseau lent. */
+let group: { ids: Set<string>; done: Promise<Map<string, Profile>> } | null = null;
+function gather(ids: string[]) {
+  if (!group) { const set = new Set<string>(); group = { ids: set, done: new Promise((r) => setTimeout(r, 12)).then(() => { group = null; return load([...set]); }) }; }
+  for (const id of ids) group.ids.add(id);
+  return group.done;
+}
+async function load(ids: string[]): Promise<Map<string, Profile>> {
+  const out = new Map<string, Profile>();
+  for (let i = 0; i < ids.length; i += 150) { // l'adresse de la demande reste courte
+    const { data, error } = await supabase.from('visible_profiles').select(FIELDS).in('id', ids.slice(i, i + 150));
+    if (error) throw error;
+    (await withPhotos(data as Row[])).forEach((p) => out.set(p.id, p));
+  }
+  return out;
+}
 /** Chaque identifiant demandé a une entrée, même si la personne est supprimée ou nous bloque. */
 export async function fetchProfiles(ids: string[]): Promise<Map<string, Profile>> {
-  const unique = [...new Set(ids)], out = new Map<string, Profile>(unique.map((id) => [id, { id, name: 'Utilisateur', username: null, avatar_url: null, bio: null, is_friend: false }]));
-  if (!unique.length) return out;
-  const { data, error } = await supabase.from('visible_profiles').select(FIELDS).in('id', unique);
-  if (error) throw error;
-  (await withPhotos(data as Row[])).forEach((p) => out.set(p.id, p));
-  return out;
+  const unique = [...new Set(ids)]; if (!unique.length) return new Map();
+  const all = await gather(unique);
+  return new Map(unique.map((id) => [id, all.get(id) ?? { id, name: 'Utilisateur', username: null, avatar_url: null, bio: null, is_friend: false }]));
 }
 export async function fetchFriends(me: string): Promise<Profile[]> {
   const { data, error } = await supabase.from('friendships').select('a, b');
