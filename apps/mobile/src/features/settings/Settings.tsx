@@ -47,9 +47,9 @@ import { canLock, unlock, useLock } from './lock';
 
 /** Cinq secondes pour se raviser : le message ne part qu'ensuite, et l'autre ne voit rien. */
 function UndoRow() { const on = usePrefs((s) => s.undo); return <Toggle label="Annuler l'envoi" sub="Vos textes partent après 5 secondes. Pendant ce temps, vous pouvez les reprendre." value={on} on={(undo) => usePrefs.getState().set({ undo })} />; }
-export const PAGES: Record<string, string> = { langue: 'Langue', compte: 'Mon compte', securite: 'Sécurité', chiffrement: 'Chiffrement', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', integrations: 'Intégrations', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
+export const PAGES: Record<string, string> = { langue: 'Langue', compte: 'Mon compte', securite: 'Sécurité', chiffrement: 'Chiffrement', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
 export function Settings({ navigation: n, route: { params: { page } } }: S<'Settings'>) {
-  const P = ({ langue: Lang, compte: Account, securite: Security, chiffrement: SealSettings, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, integrations: Links, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
+  const P = ({ langue: Lang, compte: Account, securite: Security, chiffrement: SealSettings, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
   return <Screen title={PAGES[page] ?? ''} onBack={() => n.goBack()} scroll><P /></Screen>;
 }
 const Models = () => <ModelList />;
@@ -100,6 +100,8 @@ function Privacy() {
     <Head>Vynex AI dans les discussions</Head><Card><Toggle label="Traduire avec l'IA" sub="En écrivant et sous les messages reçus. Seul le texte choisi est envoyé à OpenAI." value={tr} on={(translate) => usePrefs.getState().set({ translate })} /><Toggle label="Réponses suggérées" sub="Un bouton sous les messages reçus. Rien n'est envoyé tant que vous ne le touchez pas." value={sg} on={(suggest) => usePrefs.getState().set({ suggest })} /></Card>
     <Head>Envoi</Head><Card><UndoRow /></Card>
     <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
+    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris votre voix en mode vocal et les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active.</Txt>
+    <Permissions />
     <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt>
     <Txt dim style={{ fontSize: 14 }}>Si Vynex se ferme ou rencontre une erreur, un rapport technique est envoyé au responsable : modèle du téléphone, cause, temps d'ouverture et fonctionnement de l'IA vidéo. Aucun contact n'y figure et vos messages n'y sont pas ajoutés.</Txt></>;
@@ -177,16 +179,14 @@ function VoicePage() {
     <Head>Voix du téléphone</Head>{q.data ? <Card><Item label="Voix du téléphone" picked={!nat && !p.voice} on={() => choose('')} />{q.data.slice(0, 12).map((v, i) => <Item key={v.identifier} label={`Voix ${i + 1}`} sub={[v.language.replace('_', '-'), v.quality === 'Enhanced' ? 'qualité améliorée' : ''].filter(Boolean).join(', ')} picked={!nat && p.voice === v.identifier} on={() => choose(v.identifier)} />)}</Card> : <Empty q={q} title="" />}<Button label="Écouter un exemple" kind="soft" onPress={test} />
     <Head>Appels</Head><Card><Toggle label="Réduction du bruit" sub="Pendant les appels et les salons vocaux" value={p.noise} on={(noise) => p.set({ noise })} /></Card></>;
 }
-/* ── Intégrations ── */
+/* ── Autorisations ── */
 type Ask = [string, string, () => Promise<{ granted: boolean }>];
 const ASKS: Ask[] = [['Microphone', 'Appels, vocaux et dictée', getRecordingPermissionsAsync], ['Appareil photo', 'Appels vidéo, photos et QR codes', getCameraPermissionsAsync], ['Photos', 'Envoyer des images choisies', getMediaLibraryPermissionsAsync], ['Position', 'Seulement quand vous la partagez', getForegroundPermissionsAsync], ['Notifications', 'Messages et appels', getPermissionsAsync as never]];
-function Links() {
-  const p = usePrefs(), s = useServices(), m = useModels().data, q = useQuery(permsQ());
+/** Ce que le téléphone autorise à Vynex ; on le change dans les réglages du téléphone. */
+function Permissions() {
+  const q = useQuery(permsQ());
   useFocusEffect(useCallback(() => { void q.refetch(); }, []));
-  const flip = () => (p.ai ? confirm('Déconnecter Vynex AI ?', 'Rien ne sera plus envoyé à OpenAI. Vos conversations avec l\'IA restent enregistrées.', 'Déconnecter', () => p.set({ ai: false })) : p.set({ ai: true }));
-  return <><Head>Applications connectées</Head><Card><Toggle label="OpenAI, pour Vynex AI" sub={!s.data ? 'Vérification…' : !s.data.ia ? 'Pas encore activé par le responsable' : p.ai ? `Connecté${m ? `, ${m.used} demande${m.used > 1 ? 's' : ''} aujourd'hui` : ''}` : 'Déconnecté'} value={p.ai && !!s.data?.ia} off={!s.data?.ia} on={flip} /></Card>
-    <Txt dim style={{ fontSize: 14 }}>OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris votre voix en mode vocal et les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.</Txt>
-    <Head>Autorisations du téléphone</Head><Card>{ASKS.map(([l, d], i) => <View key={l}>{i > 0 && <Line inset={14} />}<Item label={l} sub={d} right={<Txt dim style={{ fontSize: 14 }}>{q.data ? (q.data[i] ? 'Autorisé' : 'Non autorisé') : ''}</Txt>} /></View>)}</Card><Button label="Gérer les autorisations" kind="soft" onPress={() => void Linking.openSettings()} /></>;
+  return <><Head>Autorisations du téléphone</Head><Card>{ASKS.map(([l, d], i) => <View key={l}>{i > 0 && <Line inset={14} />}<Item label={l} sub={d} right={<Txt dim style={{ fontSize: 14 }}>{q.data ? (q.data[i] ? 'Autorisé' : 'Non autorisé') : ''}</Txt>} /></View>)}</Card><Button label="Gérer les autorisations" kind="soft" onPress={() => void Linking.openSettings()} /></>;
 }
 /* ── Stockage et données ── */
 function Data() {

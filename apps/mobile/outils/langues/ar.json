@@ -1089,6 +1089,7 @@
 "Offrir Vynex Plus": "Give Vynex Plus",
 "Oman": "عُمان",
 "On vous trouve aussi avec @identifiant": "يمكن أيضًا العثور عليك عبر @اسم_المستخدم",
+"OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris votre voix en mode vocal et les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active.": "لا تستلم OpenAI إلا ما ترسله بنفسك إلى Vynex AI، ومنه صوتك في الوضع الصوتي والصور المطلوب إنشاؤها أو تعديلها. ولا تستلم ElevenLabs إلا الرد الذي تطلب قراءته، إذا كان الصوت الطبيعي مفعّلاً.",
 "OpenAI reçoit seulement ce que vous envoyez vous-même à Vynex AI, y compris votre voix en mode vocal et les images à créer ou à modifier. ElevenLabs reçoit seulement la réponse que vous faites lire, si la voix naturelle est active. Vynex ne propose pas encore de connexion à d'autres applications, comme un agenda ou un stockage en ligne.": "لا تستلم OpenAI إلا ما ترسله بنفسك إلى Vynex AI، ومنه صوتك في الوضع الصوتي والصور المراد إنشاؤها أو تعديلها. ولا تستلم ElevenLabs إلا الرد الذي تطلب قراءته إذا كان الصوت الطبيعي مفعّلًا. لا يتيح Vynex بعد الاتصال بتطبيقات أخرى مثل التقويم أو التخزين السحابي.",
 "OpenAI, pour Vynex AI": "OpenAI، من أجل Vynex AI",
 "Options de l'appel": "خيارات المكالمة",

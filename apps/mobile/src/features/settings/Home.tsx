@@ -1,4 +1,4 @@
-import { Heart, AudioLines, Bell, Blocks, ChevronRight, CircleHelp, Contact, Crown, HardDrive, Info, Languages, Lock, LogOut, Palette, QrCode, Shield, ShieldCheck, Sparkles, UserRound, type IconType } from '../../core/icones';
+import { Heart, AudioLines, Bell, ChevronRight, CircleHelp, Contact, Crown, HardDrive, Info, Languages, Lock, LogOut, Palette, QrCode, Shield, ShieldCheck, Sparkles, UserRound, type IconType } from '../../core/icones';
 import { Fragment } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { peopleQ } from '../../core/db';
@@ -29,11 +29,11 @@ export function SettingsHome() {
         </Pressable>
         {group([page('compte'), page('confidentialite'), page('securite'), page('notifications')])}
         {group([[Heart, 'Messages importants', () => n.navigate('Starred')], page('apparence'), page('langue'), page('donnees')])}
-        {group([page('voix'), page('modeles'), page('integrations'), [Crown, 'Abonnement', () => n.navigate('Plans')]])}
+        {group([page('voix'), page('modeles'), [Crown, 'Abonnement', () => n.navigate('Plans')]])}
         {group([[Contact, 'Contacts', () => n.navigate('Contacts', asks ? { tab: 'asks' } : undefined), asks ? `${asks} invitation${asks > 1 ? 's' : ''} à voir` : undefined], page('aide'), page('apropos'), ...(role === 'admin' || role === 'moderator' ? [[ShieldCheck, 'Administration', () => n.navigate('Admin')] as Row] : [])])}
         <Card><Item icon={LogOut} label="Se déconnecter" danger on={() => confirm('Se déconnecter ?', 'Vos messages restent enregistrés dans votre compte. Pour revenir, il faudra un code reçu par SMS.', 'Se déconnecter', out)} /></Card>
       </ScrollView>
     </View>
   );
 }
-const ICONS: Record<string, IconType> = { compte: UserRound, confidentialite: Lock, securite: Shield, notifications: Bell, apparence: Palette, langue: Languages, donnees: HardDrive, voix: AudioLines, modeles: Sparkles, integrations: Blocks, aide: CircleHelp, apropos: Info };
+const ICONS: Record<string, IconType> = { compte: UserRound, confidentialite: Lock, securite: Shield, notifications: Bell, apparence: Palette, langue: Languages, donnees: HardDrive, voix: AudioLines, modeles: Sparkles, aide: CircleHelp, apropos: Info };

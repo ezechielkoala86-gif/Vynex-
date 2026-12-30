@@ -60,7 +60,7 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
           'Voir et corriger vos informations : Réglages, puis votre profil.',
           'Recevoir une copie de vos données : Réglages, Mon compte, Exporter mes données.',
           'Tout effacer : Réglages, Mon compte, Supprimer mon compte.',
-          'Retirer une autorisation (répertoire, photos, position, micro) : dans les réglages du téléphone. Couper l\'IA : Réglages, Intégrations.',
+          'Retirer une autorisation (répertoire, photos, position, micro) : dans les réglages du téléphone. Couper la traduction par IA : Réglages, Confidentialité.',
           'Vous pouvez aussi saisir l\'autorité de protection des données de votre pays.',
         ]],
         ['Enfants', [
@@ -117,7 +117,7 @@ export const LEGAL: Record<Cle, { fr: Page; en: Page }> = {
           'See and correct your information: Settings, then your profile.',
           'Get a copy of your data: Settings, My account, Export my data.',
           'Erase everything: Settings, My account, Delete my account.',
-          'Withdraw a permission (contacts, photos, location, microphone): in your phone settings. Turn off the AI: Settings, Integrations.',
+          'Withdraw a permission (contacts, photos, location, microphone): in your phone settings. Turn off AI translation: Settings, Privacy.',
           'You can also contact the data protection authority of your country.',
         ]],
         ['Children', [
