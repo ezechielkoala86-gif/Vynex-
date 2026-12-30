@@ -106,6 +106,7 @@ internal object Alerts {
     when {
       kind == "message" && data["conv"] != null -> {
         val conv = data["conv"]!!
+        if (!visible) Flash.start(c, false)
         var info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 4000) else null
         if (info?.optBoolean("fini") == true) return
         if (info == null || info.has("refus")) {
@@ -129,19 +130,21 @@ internal object Alerts {
           listener?.invoke(JSONObject().put("type", "appel").put("call", id).toString())
           return
         }
+        Flash.start(c, true)
         wake(c)
         val info = if (key != null) post(c, "alerte", JSONObject().put("cle", key), 2500) else null
-        if (info?.optBoolean("fini") == true || prefs(c).getString("fin", "") == id) return
+        if (info?.optBoolean("fini") == true || prefs(c).getString("fin", "") == id) { Flash.stop(); return }
         call(c, id, key ?: "", data, info)
       }
       kind == "appel-fin" && data["call"] != null -> {
         prefs(c).edit().putString("fin", data["call"]).apply()
+        Flash.stop()
         endCall(c, data["call"]!!)
         // App à l'écran : elle l'affiche elle-même
         if (data["manque"] == "1" && !visible) missed(c, data)
         listener?.invoke(JSONObject().put("type", "fin").put("call", data["call"]).toString())
       }
-      !data["title"].isNullOrEmpty() && !visible -> simple(c, data)
+      !data["title"].isNullOrEmpty() && !visible -> { Flash.start(c, false); simple(c, data) }
     }
   }
 
@@ -509,6 +512,7 @@ internal object Alerts {
   }
 
   fun decline(c: Context, id: String, key: String) {
+    Flash.stop()
     endCall(c, id)
     for (go in 0 until 2) if (post(c, "alerte/refuser", JSONObject().put("cle", key), 4000) != null) break
   }

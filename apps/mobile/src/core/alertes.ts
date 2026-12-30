@@ -6,7 +6,7 @@ import { usePrefs } from './theme';
 export type Opened = { type: 'discussion' | 'appel' | 'appeler' | 'retour' | 'autre'; page?: string; conv?: string; call?: string; accept?: boolean; user?: string; video?: boolean; person?: string };
 export type Live = { type: 'message' | 'appel' | 'fin' | 'raccrocher'; conv?: string; call?: string };
 type Sub = { remove(): void };
-type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; journal(): string; age(): number; opened(): string | null; calling(): boolean; ready(id: string): string | null; recents(): string; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; link?(): string; fresh?(hard: boolean): void; later?(on: boolean): void; unsent?(): string; ongoing?(name: string, video: boolean, since: number): void; ongoingEnd?(): void; pip?(on: boolean): void; addListener(e: 'alerte' | 'ouvert' | 'reseau', f: (x: { json: string }) => void): Sub };
+type Native = { configure(url: string, key: string, msgTone: string, callTone: string): void; journal(): string; age(): number; opened(): string | null; calling(): boolean; ready(id: string): string | null; recents(): string; flash?(on: boolean): void; flashPref?(on: boolean): void; onScreen(on: boolean): void; clear(conv: string): void; endCall(id: string): void; forget(): void; overLock(on: boolean): void; locked(): boolean; ring(call: boolean): void; hush(): void; dialing(on: boolean): boolean; link?(): string; fresh?(hard: boolean): void; later?(on: boolean): void; unsent?(): string; ongoing?(name: string, video: boolean, since: number): void; ongoingEnd?(): void; pip?(on: boolean): void; addListener(e: 'alerte' | 'ouvert' | 'reseau', f: (x: { json: string }) => void): Sub };
 // Tâche vide, tenue par le service d'appel : tant qu'elle dure, les minuteries de l'app continuent même hors de l'écran. Le service la termine avec l'appel
 if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VynexAppel', () => () => new Promise<void>(() => {}));
 export type Ready = { video: boolean; group: boolean; name: string; from: string; photo?: string; acces?: { callId: string; url: string; token: string } };
@@ -14,7 +14,10 @@ export type Ready = { video: boolean; group: boolean; name: string; from: string
 export const alertes = requireOptionalNativeModule<Native>('VynexAlertes');
 /** Appel dont l'alerte connaît déjà tout : l'écran s'affiche sans attendre le serveur. */
 export const readyCall = (id: string): Ready | null => { try { return JSON.parse(alertes?.ready(id) ?? 'null') as Ready | null; } catch { return null; } };
+const flashPref = () => { const n = usePrefs.getState().notif; alertes?.flashPref?.(n.flash && !n.dnd && !n.silent); };
+usePrefs.subscribe((s, old) => { if (s.notif !== old.notif) flashPref(); });
 export function configureAlertes() {
+  flashPref();
   const { ringTone, msgTone } = usePrefs.getState(); alertes?.configure(process.env.EXPO_PUBLIC_SUPABASE_URL ?? '', process.env.EXPO_PUBLIC_SUPABASE_ANON_JWT ?? '', msgTone, ringTone);
 }
 let last: { o: Opened; n: number } | null = null, n = 0, wired = false;

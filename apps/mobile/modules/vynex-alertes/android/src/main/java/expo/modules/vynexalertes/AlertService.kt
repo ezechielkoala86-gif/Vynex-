@@ -8,6 +8,7 @@ class AlertService : FirebaseMessagingService() {
   override fun onMessageReceived(remote: RemoteMessage) {
     try {
       Alerts.receive(applicationContext, remote.data)
+      Flash.finish()
     } catch (e: Exception) {
       android.util.Log.e("VynexAlertes", "Alerte non affichée", e)
     }

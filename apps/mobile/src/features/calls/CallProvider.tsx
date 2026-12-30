@@ -63,11 +63,11 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     // Celui qui appelle entend la tonalité jusqu'à la réponse. Android la joue sur le canal des appels, sinon l'appel la couperait
     if (call.phase === 'outgoing' && alertes?.dialing(true)) return () => { alertes!.dialing(false); };
     let on = false; const { id } = call;
-    const play = () => { if (on) return; on = true; if (id) alertes?.endCall(id); if (tel) alertes!.ring(true); else { p.loop = true; void p.seekTo(0); p.play(); } if (call.phase === 'incoming') Vibration.vibrate([0, 500, 600], true); };
+    const play = () => { if (on) return; on = true; if (id) alertes?.endCall(id); if (tel) alertes!.ring(true); else { p.loop = true; void p.seekTo(0); p.play(); } if (call.phase === 'incoming') alertes?.flash?.(true); if (call.phase === 'incoming') Vibration.vibrate([0, 500, 600], true); };
     // App derrière une autre : l'alerte Android sonne déjà, l'app prend le relais quand on l'ouvre
     if (call.phase === 'outgoing' || AppState.currentState === 'active' || !pushOn() || !alertes) play();
     const s = AppState.addEventListener('change', (x) => { if (x === 'active') play(); });
-    return () => { s.remove(); if (!on) return; if (tel) alertes!.hush(); else p.pause(); Vibration.cancel(); };
+    return () => { s.remove(); if (!on) return; alertes?.flash?.(false); if (tel) alertes!.hush(); else p.pause(); Vibration.cancel(); };
   }, [call.phase, call.video, ring, ringVideo, back]);
 
   const finish = useCallback((reason: string, silent = false, missed = false) => {
@@ -193,7 +193,7 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
   }, [finish]);
 
   /* L'alerte disparaît dès qu'on répond, refuse, ou que ça ne sonne plus */
-  useEffect(() => { const { id } = call; if (id && call.phase !== 'incoming') { alertes?.endCall(id); void Notifications.dismissNotificationAsync(id).catch(() => {}); } return () => { if (id && call.phase === 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); }; }, [call.id, call.phase]);
+  useEffect(() => { const { id } = call; if (id && call.phase !== 'incoming') { alertes?.endCall(id); alertes?.flash?.(false); void Notifications.dismissNotificationAsync(id).catch(() => {}); } return () => { if (id && call.phase === 'incoming') void Notifications.dismissNotificationAsync(id).catch(() => {}); }; }, [call.id, call.phase]);
 
   /* Délais : on n'attend jamais sans fin */
   useEffect(() => {

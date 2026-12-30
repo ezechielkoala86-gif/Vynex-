@@ -196,6 +196,11 @@ class VynexAlertesModule : Module() {
 
     Function("hush") { hush() }
 
+    // Flash et écran : pendant qu'un appel sonne dans l'app, et le choix de la personne
+    Function("flash") { on: Boolean -> if (on) Flash.start(context, true) else Flash.stop() }
+
+    Function("flashPref") { on: Boolean -> Alerts.prefs(context).edit().putBoolean("flash", on).apply(); if (!on) Flash.stop() }
+
     // Réseau : à quoi le téléphone est relié, et repartir sur une liaison neuve
     Function("link") { Reseau.link(context) }
 
