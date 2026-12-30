@@ -23,7 +23,7 @@ import { keepVoice } from './voice';
 export type LocalFile = { uri: string; mime: string; size: number; name: string; w?: number; h?: number; duration?: number; wave?: number[]; thumb?: string };
 /** « part » : morceaux déjà arrivés, nommés « début-longueur », et longueur du suivant. L'envoi reprend là où il s'est arrêté. */
 /** « wait » : message déjà affiché, dont le téléphone finit de préparer le fichier. « shut » : le même fichier, fermé pour une discussion chiffrée. */
-export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; part?: { list: string[]; at: number; len: number; whole?: boolean }; cut?: boolean; alert?: boolean; wait?: boolean; shut?: { uri: string; key: string; size: number } };
+export type Out = { id: string; me: string; conv: string; kind: Kind; body: string; payload?: Payload; reply?: string | null; ttl?: number | null; file?: LocalFile; at: number; failed?: string; part?: { list: string[]; at: number; len: number; whole?: boolean }; cut?: boolean; alert?: boolean; wait?: boolean; /** Ne part pas avant cette heure : on peut encore annuler. */ after?: number; shut?: { uri: string; key: string; size: number } };
 export const MAX_FILE = 50e6;
 /** Progression des gros envois, en pourcentage. */
 export const useUp = create<Record<string, number>>()(() => ({}));
@@ -34,7 +34,7 @@ type Store = { list: Out[]; add: (o: Omit<Out, 'id' | 'at'>) => string; drop: (i
 /** File d'attente gardée dans le téléphone : un message écrit sans réseau part au retour de la connexion. */
 export const useOutbox = create<Store>()(persist((set) => ({
   list: [],
-  add: (o) => { const id = randomUUID(); set((s) => ({ list: [...s.list, { ...o, id, at: Date.now() }] })); if (!o.wait) void flush(); return id; },
+  add: (o) => { const id = randomUUID(); if (!o.after) release(o.conv); set((s) => ({ list: [...s.list, { ...o, id, at: Date.now() }] })); if (!o.wait) void flush(); return id; },
   drop: (id) => set((s) => ({ list: s.list.filter((x) => x.id !== id) })),
   patch: (id, p) => set((s) => ({ list: s.list.map((x) => (x.id === id ? { ...x, ...p } : x)) })),
 }), { name: 'vynex.outbox', storage: createJSONStorage(() => AsyncStorage), partialize: (s) => ({ list: s.list.filter((x) => !x.wait) }) }));
@@ -95,7 +95,8 @@ const belongs = (id?: string) => { if (id !== owner) { owner = id; first(); } re
 supabase.auth.onAuthStateChange((e, s) => { if (s || e === 'SIGNED_OUT') belongs(s?.user.id); });
 /** Au démarrage, lu sur le téléphone : on sait qui écrit même sans réseau. */
 const myId = async () => owner ?? belongs((await savedSession())?.user.id);
-const waiting = (me: string) => useOutbox.getState().list.filter((x) => !x.file && !x.failed && x.me === me);
+const held = (x: Out) => !!x.after && x.after > Date.now();
+const waiting = (me: string) => useOutbox.getState().list.filter((x) => !x.file && !x.failed && x.me === me && !held(x));
 async function texts(n = 0): Promise<void> {
   if (flying.length && !n) return; // la réponse en route relancera la suite
   const t: Try = { ctl: new AbortController(), path: n % 2, at: Date.now() }, stuck = flying.filter((x) => x.path === t.path); dismiss(stuck); flying = [...flying, t];
@@ -219,7 +220,10 @@ async function deliver(o: Out): Promise<Partial<Msg> & { created_at: string }> {
 }
 const running = { gros: false, petit: false }; let timer: ReturnType<typeof setTimeout> | undefined, cuts = 0;
 /** Trois voies : les textes d'abord, puis les photos et vocaux, puis les longues vidéos. Aucune ne bloque les autres. */
-export const flush = async () => { clearTimeout(timer); await ready(); await replies(); await Promise.all([texts(), lane('petit'), lane('gros')]); };
+let soon: ReturnType<typeof setTimeout> | undefined;
+/** Un message retenu part à son heure, même après une réouverture de l'app. */
+const later = () => { clearTimeout(soon); const next = Math.min(...useOutbox.getState().list.filter(held).map((x) => x.after!)); if (Number.isFinite(next)) soon = setTimeout(() => void flush(), next - Date.now() + 20); };
+export const flush = async () => { clearTimeout(timer); await ready(); later(); await replies(); await Promise.all([texts(), lane('petit'), lane('gros')]); };
 /** Réponses écrites dans une alerte sans réseau : elles rejoignent la file, sous leur identifiant d'origine. */
 async function replies() {
   if (!alertes?.unsent) return; const me = await myId(); if (!me) return;
@@ -253,7 +257,9 @@ onBack((neuf) => { tries = cuts = 0; if (neuf) { dismiss(flying); fresh(); } voi
 export const pending = () => useOutbox.getState().list.some(mine);
 /** Demande à Android de finir l'envoi dès qu'il y a du réseau, même si l'app est fermée. */
 const handOver = () => { try { alertes?.later?.(pending()); } catch { /* ancien téléphone : l'envoi reprendra à l'ouverture */ } };
-AppState.addEventListener('change', (s) => { if (s === 'active') void flush(); else handOver(); });
+/** Les messages retenus (« Annuler l'envoi ») partent tout de suite : on quitte l'app, ou autre chose les suit. */
+const release = (conv?: string) => useOutbox.setState((st) => ({ list: st.list.map((x) => (x.after && (!conv || x.conv === conv) ? { ...x, after: undefined } : x)) }));
+AppState.addEventListener('change', (s) => { if (s === 'active') return void flush(); release(); handOver(); if (s === 'background') void flush(); });
 if (Platform.OS === 'android') AppRegistry.registerHeadlessTask('VynexEnvoi', () => async () => {
   await flush(); const end = Date.now() + 8 * 60_000;
   while (pending() && Date.now() < end && AppState.currentState !== 'active') { await flush(); if (pending()) await new Promise((r) => setTimeout(r, 2000)); }

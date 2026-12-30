@@ -459,3 +459,22 @@ test('messages importants : ma liste à moi, seulement pour mes discussions', as
   await no(as(A, 'insert into starred_messages (user_id, message_id) values ($1, $2)', [A, id]));
   await as(A, 'select star_message($1, false)', [id]); assert.equal(await count(A), 0);
 });
+
+test('tontine : les membres la lisent, seuls les responsables la tiennent, un étranger rien', async () => {
+  const [A, B, C] = [1, 2, 3].map((i) => `00000000-0000-0000-0000-00000070000${i}`);
+  for (const [u, name] of [[A, 'sia'], [B, 'tom'], [C, 'uma']]) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [name + ' test', name + 'tont', '1995-01-01']); }
+  const c = uuid(); await root("insert into conversations (id, type, title) values ($1, 'group', 'Amis')", [c]);
+  await root("insert into conversation_members (conversation_id, user_id, role) values ($1, $2, 'owner'), ($1, $3, 'member')", [c, A, B]);
+  await no(as(C, 'select tontine_create($1, $2, $3, $4, $5)', [c, 'T', 500, 'FCFA', [A, B]]), /réservé/);
+  await assert.rejects(as(A, 'select tontine_create($1, $2, $3, $4, $5)', [c, 'T', 500, 'FCFA', [A, C]]), /refusés/);
+  await as(A, 'select tontine_create($1, $2, $3, $4, $5)', [c, 'Tontine', 500, 'FCFA', [A, B]]);
+  const read = async (u) => (await as(u, 'select * from tontines where conversation_id = $1', [c]));
+  assert.equal((await read(B)).length, 1); assert.equal((await read(C)).length, 0);
+  await no(as(B, 'select tontine_mark($1, $2, true)', [c, B]), /réservé/); await no(as(B, 'select tontine_delete($1)', [c]), /réservé/);
+  await no(as(B, 'update tontines set round = 2 where conversation_id = $1', [c]));
+  await as(A, 'select tontine_mark($1, $2, true)', [c, B]); await as(A, 'select tontine_mark($1, $2, true)', [c, B]); await as(A, 'select tontine_mark($1, $2, true)', [c, C]);
+  assert.deepEqual((await read(A))[0].paid, [B]);
+  await as(A, 'select tontine_next($1, 1)', [c]); await as(A, 'select tontine_next($1, 1)', [c]);
+  const t = (await read(B))[0]; assert.equal(t.round, 2); assert.deepEqual(t.paid, []); assert.equal(t.history.length, 1);
+  await as(A, 'select tontine_delete($1)', [c]); assert.equal((await read(A)).length, 0);
+});

@@ -45,6 +45,8 @@ import { PersonRow, useFriends } from '../people/Picker';
 import { Choice } from '../profile/ProfileSetup';
 import { canLock, unlock, useLock } from './lock';
 
+/** Cinq secondes pour se raviser : le message ne part qu'ensuite, et l'autre ne voit rien. */
+function UndoRow() { const on = usePrefs((s) => s.undo); return <Toggle label="Annuler l'envoi" sub="Vos textes partent après 5 secondes. Pendant ce temps, vous pouvez les reprendre." value={on} on={(undo) => usePrefs.getState().set({ undo })} />; }
 export const PAGES: Record<string, string> = { langue: 'Langue', compte: 'Mon compte', securite: 'Sécurité', chiffrement: 'Chiffrement', double: 'Double authentification', appareils: 'Appareils connectés', connexions: 'Historique des connexions', confidentialite: 'Confidentialité', bloques: 'Utilisateurs bloqués', notifications: 'Notifications', apparence: 'Apparence', voix: 'Voix', modeles: 'Modèles IA', integrations: 'Intégrations', donnees: 'Stockage et données', aide: 'Centre d\'aide', apropos: 'À propos de Vynex' };
 export function Settings({ navigation: n, route: { params: { page } } }: S<'Settings'>) {
   const P = ({ langue: Lang, compte: Account, securite: Security, chiffrement: SealSettings, double: Mfa, appareils: Devices, connexions: Logins, confidentialite: Privacy, bloques: Blocked, notifications: Notifs, apparence: Look, voix: VoicePage, modeles: Models, integrations: Links, donnees: Data, aide: Help, apropos: About } as Record<string, () => React.ReactElement>)[page] ?? About;
@@ -96,6 +98,7 @@ function Privacy() {
     <Card><Item label="Amis exclus" sub={v.excluded.length ? `${v.excluded.length} personne${v.excluded.length > 1 ? 's' : ''}` : 'Pour le choix « Mes amis, sauf… »'} on={except} /></Card>
     <Head>Contacts</Head><Card><Toggle label="Me trouver avec mon numéro" sub="Les personnes qui ont votre numéro dans leurs contacts voient votre compte" value={v.find_by_phone ?? true} on={(x) => void save({ find_by_phone: x })} /></Card>
     <Head>Vynex AI dans les discussions</Head><Card><Toggle label="Traduire avec l'IA" sub="En écrivant et sous les messages reçus. Seul le texte choisi est envoyé à OpenAI." value={tr} on={(translate) => usePrefs.getState().set({ translate })} /><Toggle label="Réponses suggérées" sub="Un bouton sous les messages reçus. Rien n'est envoyé tant que vous ne le touchez pas." value={sg} on={(suggest) => usePrefs.getState().set({ suggest })} /></Card>
+    <Head>Envoi</Head><Card><UndoRow /></Card>
     <Head>Messages</Head><Card><Toggle label="Confirmations de lecture" sub="Montre quand vous avez lu un message" value={v.read_receipts} on={(x) => void save({ read_receipts: x })} /><Toggle label="Indicateur de saisie" sub="Montre « écrit… » pendant que vous écrivez" value={v.typing} on={(x) => void save({ typing: x })} /></Card>
     <Card><Item label="Utilisateurs bloqués" on={() => n.push('Settings', { page: 'bloques' })} /></Card>
     <Txt dim style={{ fontSize: 14 }}>Avant 18 ans, seuls vos amis peuvent vous contacter et voir votre profil, quels que soient ces choix.</Txt>

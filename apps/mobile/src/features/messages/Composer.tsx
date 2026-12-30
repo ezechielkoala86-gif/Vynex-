@@ -66,12 +66,13 @@ function Mentions({ text, names, set }: { text: string; names?: string; set: (t:
   if (!found.length) return null;
   return <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingTop: 8 }}>{found.map((n) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={`Mentionner ${n}`} onPress={() => set(`${text.slice(0, text.length - at[2].length)}${n} `)} style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 19, backgroundColor: c.bg2 }}><Txt bold style={{ fontSize: 14, color: c.main }}>{`@${n}`}</Txt></Pressable>)}</ScrollView>;
 }
-export const Composer = memo(function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context, suggest, names }: {
-  me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string; suggest?: string; names?: string;
+export const Composer = memo(function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context, suggest, names, back }: {
+  me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string; suggest?: string; names?: string; back?: { text: string } | null;
 }) {
   const c = useTheme(), [text, setText] = useState(draft ?? ''), [panel, setPanel] = useState<'' | 'emoji' | 'stick'>(''), [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
+  useEffect(() => { if (back) setText((t) => (t ? `${back.text}\n${t}` : back.text)); }, [back]); // envoi annulé : le texte revient
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
   const media = (f: typeof pickAssets) => void attempt(async () => { const l = await f(); if (l.length) openPreview(l, text.trim(), (chosen, caption) => { setText(''); let words = caption; void attempt(() => sendAssets(chosen, (kind, file) => { const w = words; words = ''; return send(kind, w, undefined, file, true); }, filled)); }); });
   const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, tint: string) => <Tile key={label} icon={icon} label={label} tint={tint} on={() => { close(); on(); }} />; return <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 6 }}>
