@@ -13,7 +13,27 @@ Une moto entièrement construite en 3D avec Blender : superbike sans carénage �
 | `web/film.mp4` | Le film avec le son |
 | `moteur_v4.mp3` | La bande son seule |
 | `rendus/` | Images haute résolution |
+| `fauve_v4_pilote.blend` | La moto avec son pilote, riggé (lecture : il se couche sur le réservoir) |
+| `web/pilote.glb` | Le pilote seul, avec la position couchée en clé de forme |
 | `blender/` | Les scripts qui construisent tout |
+
+## Le pilote
+
+Un adulte inventé, qui ne représente personne d'existant : combinaison en cuir, gants, bottes, casque intégral à visière relevée, et un squelette de 52 os. Les mains sont posées sur les poignées et les pieds sur les repose-pieds par cinématique inverse.
+
+| Script | Rôle |
+| --- | --- |
+| `blender/humain.py` | Morphologie, squelette, déformation de la peau |
+| `blender/posture.py` | La position de conduite (droit et couché) |
+| `blender/pilote.py` | Peau, visage, cheveux, équipement, casque, images et export |
+| `blender/extraire_humain.py` | Extrait les données humaines de MakeHuman (CC0, voir `blender/donnees/LICENCE.md`) |
+
+```
+python blender/pilote.py sortie                              # homme, peau « moyenne »
+python blender/pilote.py sortie --femme --peau=foncee        # autres réglages : claire, moyenne, foncee
+```
+
+Copier ensuite `sortie/pilote.glb` dans `web/` pour le voir dans le garage.
 
 ## Ce qui est mécaniquement juste
 

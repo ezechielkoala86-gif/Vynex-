@@ -8,7 +8,7 @@ const B = (x, y, z) => new THREE.Vector3(x, z, -y); // repère Blender -> three.
 
 const CACHES = new Set(['carrosserie', 'refroidissement', 'echappement', 'cadre', 'electrique']);
 const SYSTEMES = {
-  moteur: 'Moteur', equipage_mobile: 'Équipage mobile', distribution: 'Distribution',
+  pilote: 'Pilote', moteur: 'Moteur', equipage_mobile: 'Équipage mobile', distribution: 'Distribution',
   admission: 'Admission', embrayage: 'Embrayage', transmission: 'Transmission', roue_avant: 'Roue avant',
   roue_arriere: 'Roue arrière', freins: 'Freinage', suspension: 'Suspension', direction: 'Direction',
   cadre: 'Châssis', commandes: 'Commandes', carrosserie: 'Carrosserie', eclairage: 'Éclairage',
@@ -21,7 +21,10 @@ const VUES = {
   moteur: { az: 64, el: 13, d: 1.55, r: 0.40, c: [-0.01, 0.46, 0] },
   cockpit: { az: 164, el: 34, d: 1.35, r: 0.46, c: [0.40, 1.02, 0] },
   avant: { az: 14, el: 7, d: 2.7, r: 0.62, c: [0.35, 0.65, 0] },
+  visage: { az: 30, el: 6, d: 1.25, r: 0.30, c: [0.09, 1.54, 0] },
 };
+// avec le pilote en selle, on vise plus haut et d'un peu plus loin
+const VUES_HAUTES = new Set(['trois_quarts', 'profil', 'gauche', 'avant']);
 
 // ------------------------------------------------------------------ scène
 const toile = $('scene');
@@ -224,6 +227,32 @@ async function charger() {
     lots.push({ im, liste: g.liste, chaine: g.d.anim === 'maillon', cache: g.d.anim !== 'maillon' });
   }
   $('pieces').textContent = String(noeuds.length);
+}
+
+// ------------------------------------------------------------------ pilote
+const pilote = new THREE.Group();
+moto.add(pilote);
+const morphes = [], casques = [];
+let piloteVoulu = true, casqueVoulu = true, couche = 0, vueActive = 'trois_quarts';
+
+async function chargerPilote() {
+  const gltf = await new GLTFLoader().loadAsync('pilote.glb');
+  gltf.scene.traverse((o) => {
+    if (o.isMesh && o.material.name === 'p_peau') o.material.envMapIntensity = 0.7;
+    if (o.isMesh && o.morphTargetInfluences) morphes.push(o);
+    if (o.userData.casque) casques.push(o);
+  });
+  pilote.add(gltf.scene);
+}
+
+// il se couche sur le réservoir quand la vitesse monte, et se relève au freinage
+function animerPilote(dt) {
+  const cible = THREE.MathUtils.clamp((moteur.vitesse - 50) / 90, 0, 1);
+  couche += (cible - couche) * (1 - Math.exp(-dt * 2.4));
+  for (const m of morphes) m.morphTargetInfluences[0] = couche;
+  for (const c of casques) c.visible = casqueVoulu;
+  // caché pour voir la mécanique, et au guidon (la caméra prend sa place)
+  pilote.visible = piloteVoulu && vueActive !== 'cockpit' && ecart < 0.02 && rx < 0.02;
 }
 
 // ------------------------------------------------------------ cinématique
@@ -487,12 +516,21 @@ let vol = null;
 function positionVue(v) {
   const aspect = camera.aspect;
   const demiH = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * aspect;
-  const d = Math.max(v.d, v.r * 0.98 / demiH) * (v === VUES.trois_quarts && ecartVoulu > 0 ? 1.9 : 1);
+  const haut = piloteVoulu && ecartVoulu === 0 && VUES_HAUTES.has(Object.keys(VUES).find((k) => VUES[k] === v));
+  let d = Math.max(v.d, v.r * 0.98 / demiH) * (v === VUES.trois_quarts && ecartVoulu > 0 ? 1.9 : 1);
+  if (haut) {
+    // toute la hauteur moto + pilote doit tenir entre le titre et le tableau de bord
+    const h = window.innerHeight;
+    const libre = (h - 110 - (h <= 560 ? 0 : $('bord').offsetHeight)) / h;
+    d = Math.max(d, 1.92 / (Math.max(libre, 0.34) * 2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))));
+  }
   const az = THREE.MathUtils.degToRad(v.az), el = THREE.MathUtils.degToRad(v.el);
   const c = new THREE.Vector3(...v.c);
+  if (haut) c.y = 0.84;
   return { c, p: c.clone().add(new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).multiplyScalar(d)) };
 }
 function aller(nom, immediat = false) {
+  vueActive = nom;
   const { c, p } = positionVue(VUES[nom]);
   if (immediat) { camera.position.copy(p); controles.target.copy(c); controles.update(); return; }
   const rel = (pos, cible) => new THREE.Spherical().setFromVector3(pos.clone().sub(cible));
@@ -585,7 +623,23 @@ $('ralenti').addEventListener('click', (e) => e.currentTarget.setAttribute('aria
 $('tourner').addEventListener('click', () => { controles.autoRotate = !controles.autoRotate; majRotation(); });
 $('ecart').addEventListener('input', (e) => { ecartVoulu = Math.max(0.001, Number(e.target.value) / 100); });
 $('fiche-fermer').addEventListener('click', deselectionner);
+$('pilote').addEventListener('click', (e) => {
+  deselectionner();
+  piloteVoulu = !piloteVoulu;
+  e.currentTarget.setAttribute('aria-pressed', String(piloteVoulu));
+  aller(vueActive === 'visage' && !piloteVoulu ? 'trois_quarts' : vueActive);
+});
+$('casque').addEventListener('click', (e) => {
+  casqueVoulu = !casqueVoulu;
+  e.currentTarget.setAttribute('aria-pressed', String(casqueVoulu));
+});
 document.querySelectorAll('nav button').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.vue === 'visage') {            // voir le pilote : on le remet en selle, moto entière
+    piloteVoulu = true;
+    $('pilote').setAttribute('aria-pressed', 'true');
+    if (rxVoulu) basculerRayons(0);
+    if (ecartVoulu > 0) basculerEclate();
+  }
   controles.autoRotate = false; majRotation(); aller(b.dataset.vue);
 }));
 
@@ -646,6 +700,7 @@ function boucle(t) {
   rx += Math.sign(rxVoulu - rx) * Math.min(Math.abs(rxVoulu - rx), dt / 0.8);
   const rxDoux = rx * rx * (3 - 2 * rx);
   poser(moteur.angle, moteur.roue, ecart < 0.002 ? 0 : ecart, rxDoux);
+  animerPilote(dt);
 
   const enVerre = rxDoux > 0.35;
   fantome.uniforms.dose.value = rxDoux;
@@ -674,7 +729,8 @@ dimensionner();
 aller('trois_quarts', true);
 window.garage = { moteur, son, aller, basculerRayons, basculerEclate, choisir, camera, controles };
 
-charger().then(() => {
+Promise.all([charger(), chargerPilote().catch((e) => console.warn('pilote absent', e))]).then(() => {
+  aller('trois_quarts', true);
   $('attente').hidden = true;
   window.garage.pret = true;
   rendu.setAnimationLoop(boucle);
