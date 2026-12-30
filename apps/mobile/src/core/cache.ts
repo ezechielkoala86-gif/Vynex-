@@ -8,7 +8,7 @@ import { forgetPics, noToken } from './pic';
  * Une case par donnée. Seules celles qui ont vraiment changé sont réécrites, une à une, en rendant la main entre deux :
  * tout récrire après chaque message bloquait les boutons une demi-seconde sur un téléphone modeste.
  */
-const CASE = 'vynex.k.', KEEP = ['inbox', 'people', 'friends', 'conv', 'msgs', 'stories', 'requests', 'notices', 'suggestions', 'communities', 'calls', 'plans', 'role', 'ai-models', 'ai-chats', 'services', 'privacy', 'blocked', 'community', 'common', 'shared', 'blocked', 'sessions', 'logins', 'usage', 'directs', 'channels', 'channel'];
+const CASE = 'vynex.k.', KEEP = ['inbox', 'people', 'friends', 'conv', 'msgs', 'stories', 'requests', 'notices', 'suggestions', 'communities', 'calls', 'plans', 'role', 'ai-models', 'ai-chats', 'services', 'privacy', 'blocked', 'community', 'common', 'shared', 'blocked', 'sessions', 'logins', 'usage', 'directs', 'channels', 'channel', 'stars'];
 /** Lues avant le premier écran. Le reste suit juste après, sans le retarder. */
 const FIRST = ['inbox', 'people', 'friends', 'conv', 'directs', 'channels', 'stories', 'requests', 'notices'];
 /** Nombre gardé de chaque sorte, les plus récentes. Android limite l'espace de l'app à 6 Mo : ici, jamais plus de 3,5. */

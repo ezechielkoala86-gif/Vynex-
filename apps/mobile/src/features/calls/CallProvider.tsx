@@ -216,12 +216,14 @@ export function CallProvider({ me, onOpenChat, children }: { me: string; onOpenC
     };
     // Abonnement refusé ou coupé : on recommence, sinon plus aucun appel ne sonnerait
     let ch: ReturnType<typeof supabase.channel> | undefined, again: ReturnType<typeof setTimeout> | undefined, on = true, n = 0;
-    const listen = () => {
+    // L'identité d'abord : un abonnement ouvert avant elle est refusé, et les appels attendraient cinq secondes de plus
+    const listen = () => void supabase.realtime.setAuth().catch(() => {}).then(() => {
+      if (!on) return;
       const mine = supabase.channel(`appels-${me}-${n++}`); ch = mine;
       mine.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'call_participants', filter: `user_id=eq.${me}` }, (p) => {
         if (p.new.status === 'calling') void incoming(p.new.call_id);
       }).subscribe((s) => { if (s === 'SUBSCRIBED') return void check(); if (s === 'CHANNEL_ERROR' && on && ch === mine && !again) again = setTimeout(() => { again = undefined; if (!on) return; void supabase.removeChannel(mine); listen(); }, 5000); });
-    };
+    });
     listen();
     const app = AppState.addEventListener('change', (s) => { if (s === 'active') void check(); });
     return () => { on = false; clearTimeout(again); if (ch) void supabase.removeChannel(ch); app.remove(); };

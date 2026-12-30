@@ -447,3 +447,15 @@ test('supprimer pour moi : le message disparaît chez moi seulement, et un étra
   assert.equal((await as(A, 'select * from hidden_messages')).length, 0);
   await no(as(B, 'insert into hidden_messages (user_id, message_id) values ($1, $2)', [A, id]));
 });
+
+test('messages importants : ma liste à moi, seulement pour mes discussions', async () => {
+  const [A, B, C] = [9, 10, 11].map((i) => `00000000-0000-0000-0000-0000000000${String(i).padStart(2, '0')}`);
+  for (const [u, name] of [[A, 'pia'], [B, 'quo'], [C, 'rui']]) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [name + ' test', name + 'etoile', '1995-01-01']); }
+  await friends(A, B);
+  const c = (await as(A, 'select open_direct($1) as c', [B]))[0].c, id = uuid(); await send(B, c, 'À garder', id);
+  const count = async (u) => (await as(u, 'select * from starred_messages')).length;
+  await as(A, 'select star_message($1, true)', [id]); await as(A, 'select star_message($1, true)', [id]); await as(C, 'select star_message($1, true)', [id]);
+  assert.equal(await count(A), 1); assert.equal(await count(B), 0); assert.equal(await count(C), 0);
+  await no(as(A, 'insert into starred_messages (user_id, message_id) values ($1, $2)', [A, id]));
+  await as(A, 'select star_message($1, false)', [id]); assert.equal(await count(A), 0);
+});
