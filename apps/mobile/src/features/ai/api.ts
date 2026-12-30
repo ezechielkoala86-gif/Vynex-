@@ -18,7 +18,7 @@ export const useModels = () => useQuery({ queryKey: ['ai-models'], staleTime: 60
 export const aiAllowed = () => { if (!usePrefs.getState().ai) throw new Error('Vynex AI est déconnecté. Réactivez-le dans Réglages, Intégrations.'); };
 export const askAi = async (messages: AiMsg[]) => { aiAllowed(); return api<{ text: string }>('POST', '/ai', { messages }, 110_000); };
 export const transcribeAudio = async (audio: string) => { aiAllowed(); return (await api<{ text: string }>('POST', '/ai/transcribe', { audio }, 70_000)).text.trim(); };
-type Opts = { help?: boolean; conversation?: string; model?: string; voice?: boolean; save?: boolean; stop: AbortSignal; on: (t: string) => void; drawing?: () => void };
+type Opts = { help?: boolean; conversation?: string; model?: string; voice?: boolean; save?: boolean; stop: AbortSignal; on: (t: string) => void; drawing?: () => void; searching?: () => void };
 /** Réponse affichée au fur et à mesure : le serveur envoie une ligne JSON par morceau. */
 export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   aiAllowed();
@@ -26,11 +26,11 @@ export async function streamAi(messages: AiMsg[], o: Opts): Promise<{ text: stri
 }
 async function stream(messages: AiMsg[], o: Opts): Promise<{ text: string; conversation?: string; made?: { created: string; alt: string } }> {
   const clean = messages.map(({ joined: _, ...m }) => m); let r: Awaited<ReturnType<typeof streamFetch>>, t: string;
-  try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, save: o.save !== false, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice && !o.help, ...(o.help && { save: false, aide: true, langue, anglais: langue === 'en', noms: NOMS }) }) }); }
+  try { t = await token(); r = await streamFetch(`${BASE}/ai`, { method: 'POST', signal: o.stop, headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '', 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify({ messages: clean, stream: true, web: true, save: o.save !== false, conversation: o.conversation, model: o.model, voice: o.voice, draw: !o.voice && !o.help, ...(o.help && { save: false, aide: true, langue, anglais: langue === 'en', noms: NOMS }) }) }); }
   catch (e) { if (o.stop.aborted) return { text: '' }; throw new Error('Connexion impossible. Vérifiez votre réseau.'); }
   if (!r.ok || !r.body) { const j = await r.json().catch(() => null) as { message?: string } | null; throw new Error(j?.message ?? 'Vynex AI ne répond pas pour le moment.'); }
   const read = r.body.getReader(), utf = new TextDecoder(); let rest = new Uint8Array(0), text = '', end: { conversation?: string } | null = null, made: { created: string; alt: string } | undefined;
-  const line = (b: Uint8Array) => { if (!b.length) return; const x = JSON.parse(utf.decode(b)) as { t?: string; done?: boolean; error?: string; conversation?: string; etat?: string; image?: { created: string; alt: string } }; if (x.t) { text += x.t; o.on(text); } else if (x.image) made = x.image; else if (x.etat) o.drawing?.(); else if (x.done) end = x; else if (x.error) throw new Error(x.error); };
+  const line = (b: Uint8Array) => { if (!b.length) return; const x = JSON.parse(utf.decode(b)) as { t?: string; done?: boolean; error?: string; conversation?: string; etat?: string; image?: { created: string; alt: string } }; if (x.t) { text += x.t; o.on(text); } else if (x.image) made = x.image; else if (x.etat === 'web') o.searching?.(); else if (x.etat) o.drawing?.(); else if (x.done) end = x; else if (x.error) throw new Error(x.error); };
   try {
     for (;;) {
       const { value, done } = await read.read(); if (done) break; heard();

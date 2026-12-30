@@ -88,17 +88,28 @@ export function talk(o: Opts, on: On): Talk {
       clearTimeout(tail); if (x === 'deaf') { deaf = true; ears(); } else tail = setTimeout(() => { deaf = false; ears(); }, TAIL); // la fin de sa phrase sort encore du haut-parleur
     }
   };
+  /** Pendant une recherche sur internet, la réponse met plus longtemps à venir. */
+  let looking = 0;
+  const lookUp = async (e: any) => {
+    let question = ''; try { question = String(JSON.parse(e.arguments).question ?? ''); } catch { /* demande illisible */ }
+    looking++; show({ ...s, step: 'think' });
+    const output = await api<{ texte: string }>('POST', '/ai/chercher', { question }, 25_000).then((r) => r.texte).catch(() => 'La recherche a échoué. Dis-le simplement.');
+    looking--; if (over) return;
+    send({ type: 'conversation.item.create', item: { type: 'function_call_output', call_id: e.call_id, output } });
+    if (s.step !== 'hear') send({ type: 'response.create' }); // si la personne parle, la réponse suivra sa phrase
+  };
   const show = (next: State) => {
     const moved = next.step !== s.step || next.guard !== s.guard || next.lines !== s.lines; s = next;
     // Personne ne parle depuis une minute : le micro ne reste pas ouvert pour rien
     clearTimeout(sleep); if (s.step === 'listen') sleep = setTimeout(() => lost('veille'), muted ? SLEEP * 3 : SLEEP);
     // Une question restée sans suite : on le dit et on écoute de nouveau
-    if (s.step === 'think') sleep = setTimeout(() => { act(['ears']); show({ ...s, step: 'listen', held: false }); on.bad?.('panne', 'sans réponse'); }, 12_000);
+    if (s.step === 'think') sleep = setTimeout(() => { act(['ears']); show({ ...s, step: 'listen', held: false }); on.bad?.('panne', 'sans réponse'); }, looking ? 30_000 : 12_000);
     if (moved) on.state(s);
   };
   const hear = (e: any) => {
     if (over) return; const r = read(s, e, Date.now(), prefs.keepText); act(r.act);
     if (e?.type === 'session.created' && !ready) { ready = Date.now() - born; clearTimeout(opening); if (o.hello) send({ type: 'response.create', response: { instructions: `Dis seulement cette phrase, sans rien ajouter : « ${o.hello} »` } }); }
+    if (e?.type === 'response.function_call_arguments.done' && e.name === 'chercher_sur_internet') void lookUp(e);
     show(r.s); if (r.bad) on.bad?.(r.bad, r.code ?? ''); else if (r.code) on.note?.(r.code);
   };
   line.addEventListener('message', (m: any) => { let e: unknown; try { e = JSON.parse(String(m.data)); } catch { return; } hear(e); });
@@ -119,7 +130,7 @@ export function talk(o: Opts, on: On): Talk {
     mine.catch(() => {}); // l'erreur est lue plus bas
     if (open) route = setTimeout(() => void worn().then((x) => { if (!over) on.loud?.(!x); }).catch(() => {}), 700); // le temps qu'Android trouve les écouteurs
     const offer = await w.offer, local = pc.setLocalDescription(offer as never); local.catch(() => {}); if (over) return;
-    const r = await api<{ sdp?: string; repli?: boolean; canal?: boolean }>('POST', '/ai/direct', { sdp: offer.sdp, ...(w.brief && { canal: CANAL }), voix: (o.voice ?? prefs.lvoice) || undefined, vitesse: prefs.rate, sens: prefs.sens, langue, anglais: langue === 'en', texte: open && prefs.keepText, ...(o.before?.length && { avant: o.before.filter((x) => x.text).slice(-12).map((x) => ({ role: x.role, content: x.text })) }) }, 12_000);
+    const r = await api<{ sdp?: string; repli?: boolean; canal?: boolean }>('POST', '/ai/direct', { sdp: offer.sdp, web: true, ...(w.brief && { canal: CANAL }), voix: (o.voice ?? prefs.lvoice) || undefined, vitesse: prefs.rate, sens: prefs.sens, langue, anglais: langue === 'en', texte: open && prefs.keepText, ...(o.before?.length && { avant: o.before.filter((x) => x.text).slice(-12).map((x) => ({ role: x.role, content: x.text })) }) }, 12_000);
     if (over) return; if (r.canal === false) return longWay(); if (!r.sdp) return lost('repli');
     await Promise.all([sound, local]); if (over) return;
     opening = setTimeout(() => lost('coupure', new Error(`liaison sans réponse, ${pc.connectionState}, ${pc.iceConnectionState}`)), level() ? 10_000 : 7000);

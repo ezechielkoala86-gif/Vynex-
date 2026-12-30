@@ -46,7 +46,7 @@ export function read(old: State, e: any, now: number, keep = false): Out {
       const r = e.response ?? {}, why = String(r.status_details?.error?.code ?? r.status_details?.error?.type ?? ''); s.used += Number(r.usage?.total_tokens ?? 0);
       if (r.status === 'failed') { s.step = 'listen'; return out(mine(), { bad: /quota|billing|credit/.test(why) ? 'quota' : 'panne', code: why || 'failed' }); }
       // Réponse arrêtée ou vide : rien ne sera dit, on écoute de nouveau
-      if (s.step === 'think' && (r.status === 'cancelled' || (r.status === 'completed' && !r.output?.some((x: any) => x?.type === 'message')))) { s.step = 'listen'; return out(mine()); }
+      if (s.step === 'think' && (r.status === 'cancelled' || (r.status === 'completed' && !r.output?.some((x: any) => x?.type === 'message' || x?.type === 'function_call')))) { s.step = 'listen'; return out(mine()); }
       return out();
     }
     case 'error': { const code = String(e.error?.code ?? e.error?.type ?? ''); return out([], FINE.test(code) ? {} : { code: `${code} ${String(e.error?.message ?? '').slice(0, 160)}`.trim() }); }
