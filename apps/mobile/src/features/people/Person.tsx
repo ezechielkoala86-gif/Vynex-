@@ -16,7 +16,7 @@ import { Avatar, PlusMark } from '../calls/ui';
 import { Shared } from '../messages/ConvInfo';
 import { SealItem } from '../messages/Secret';
 import { openDirect, useInbox } from '../messages/data';
-import { addFriend, answer, block, cancelAsk, report, unfriend } from './actions';
+import { addFriend, answer, askUnblock, block, blockedQ, cancelAsk, report, unfriend } from './actions';
 import { Zoom } from './PhotoView';
 import { useRequests } from './Contacts';
 
@@ -28,7 +28,8 @@ const Big = ({ icon: I, label, on }: { icon: IconType; label: string; on: () => 
 export function Person({ route: { params: { id } } }: S<'Person'>) {
   usePulse();
   const c = useTheme(), n = useNav(), { me, start } = useCalls(), q = usePeople([id]), p = q.data?.get(id), asks = useRequests().data, inbox = useInbox().data, direct = inbox?.find((r) => r.other_id === id)?.id, got = asks?.received.some((x) => x.id === id), sent = asks?.sent.some((x) => x.id === id);
-  const groups = useQuery(commonQ(id)).data;
+  const groups = useQuery(commonQ(id)).data, blocked = useQuery(blockedQ()).data?.find((b) => b.id === id);
+  if (blocked) return <Screen title="Contact" onBack={() => n.goBack()} scroll><Card><Item label={blocked.name} sub="Vous avez bloqué cette personne." /></Card><Button label="Débloquer" onPress={() => askUnblock(id, blocked.name)} /></Screen>;
   if (!p || !p.username) return <Screen title="Contact" onBack={() => n.goBack()}><Empty q={q} title="Personne indisponible" text="Ce compte n'existe plus, ou vous vous êtes bloqués." /></Screen>;
   const chat = () => attempt(async () => n.navigate('Chat', { id: await openDirect(id) }));
   return (

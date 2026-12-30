@@ -432,3 +432,18 @@ test('chiffrement : activé par un membre, plus rien en clair, une clé neuve à
   await reg(z); await me(x, 'select e2e_key($1, $2, $3::jsonb)', [g, k2, boxes(x, y, z)]); await root('delete from conversation_members where conversation_id = $1 and user_id = $2', [g, z]); assert.equal((await one(x, { id: uuid(), conv: g, sealed: shut(k2, x) })).code, 'VX001'); // et quand il part non plus
   await me(y, "insert into reports (target_type, target_id, reason, copy) values ('message', $1, 'Autre', $2::jsonb)", [m, JSON.stringify({ lus: { [m]: { kind: 'text', body: 'lu ici' } } })]); const r = (await root('select copy from reports where target_id = $1', [m]))[0].copy.messages[0]; assert.equal(r.body, 'lu ici'); assert.equal(r.fourni, true);
 });
+
+test('supprimer pour moi : le message disparaît chez moi seulement, et un étranger ne peut rien masquer', async () => {
+  const [A, B, C] = [6, 7, 8].map((i) => `00000000-0000-0000-0000-00000000000${i}`);
+  for (const [u, name] of [[A, 'mia'], [B, 'noe'], [C, 'oza']]) { await signup(u); await as(u, 'select complete_onboarding($1, $2, $3)', [name + ' test', name + 'sup', '1995-01-01']); }
+  await friends(A, B);
+  const c = (await as(A, 'select open_direct($1) as c', [B]))[0].c, all = async (u) => (await as(u, 'select * from messages where conversation_id = $1', [c])).length;
+  await send(A, c, 'Premier'); const id = uuid(); await send(A, c, 'Second', id); const [a, b] = [await all(A), await all(B)];
+  await as(B, 'select hide_message($1)', [id]);
+  assert.equal(await all(B), b - 1); assert.equal(await all(A), a);
+  const row = async (u) => (await as(u, 'select * from inbox() where id = $1', [c]))[0];
+  assert.equal((await row(B)).last_body, 'Premier'); assert.equal((await row(A)).last_body, 'Second');
+  await as(C, 'select hide_message($1)', [id]); await as(B, 'select hide_message($1)', [id]); assert.equal((await as(C, 'select * from hidden_messages')).length, 0);
+  assert.equal((await as(A, 'select * from hidden_messages')).length, 0);
+  await no(as(B, 'insert into hidden_messages (user_id, message_id) values ($1, $2)', [A, id]));
+});

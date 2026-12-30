@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query';
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
 import { ArrowLeft, BellOff, BellRing, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Lock, Phone, PhoneMissed, Pin, Video, Languages } from '../../core/icones';
@@ -14,7 +15,7 @@ import { NetLine } from '../../core/NetLine';
 import { dayName, hour, isOnline, seenText, type Profile } from '../../core/profiles';
 import { supabase } from '../../core/supabase';
 import { usePrefs, useTheme } from '../../core/theme';
-import { Calm, Empty, Ico, Motif, SearchBar, Txt } from '../../core/ui';
+import { Button, Calm, Empty, Ico, Motif, SearchBar, Txt } from '../../core/ui';
 import { showAi, transcribe, translate, useTranslate, withChat } from '../ai/tools';
 import { PROMPTS } from '../ai/api';
 import { pickAuto, useAutoLang, useAutoTranslate, useTranslated } from '../ai/auto';
@@ -24,12 +25,12 @@ import { shareChannel } from '../channels/Channel';
 import { subs, useChan, type Chan } from '../channels/data';
 import { tallyOf } from '../channels/plan';
 import { usePerms } from '../communities/data';
-import { block, report } from '../people/actions';
+import { askUnblock, block, blockedQ, report } from '../people/actions';
 import { proofOf } from './media';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useMessages, useRow, quickMsg, type Conv, type Msg } from './data';
 import { asMsg, retry, useOutbox, useUp, type Out } from './outbox';
-import { readAll } from './direct';
+import { gone, readAll } from './direct';
 import { clearFile, keepFile, readyFilms } from './save';
 import { LivePlace } from './live';
 import { Once } from './once';
@@ -54,7 +55,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const joined = v?.type === 'group' ? v.members.find((m) => m.user_id === me)?.joined_at : undefined, server = useMemo(() => fold(msgs.data?.pages.flat() ?? [], joined), [msgs.data, joined]);
   const all: Shown[] = useMemo(() => { if (!queue.length) return server; const known = new Set(server.map((m) => m.id)); return [...queue.filter((o) => !known.has(o.id)).map(asMsg).reverse(), ...server]; }, [queue, server]);
   const who = useMemo(() => [...(v?.members.map((m) => m.user_id) ?? []), ...server.flatMap((m) => (m.sender_id ? [m.sender_id] : []))], [v?.members, server]), people = usePeople(who).data, other = v?.type === 'direct' ? v.members.find((m) => m.user_id !== me)?.user_id : undefined, p = other ? people?.get(other) : undefined;
-  const title = titleOf(v, me, people), role = v?.members.find((m) => m.user_id === me)?.role, admin = role === 'owner' || role === 'admin', perms = usePerms(v?.channel?.canal ? undefined : v?.channel?.community_id, me);
+  const blocked = useQuery({ ...blockedQ(), enabled: v?.type === 'direct' }).data?.find((b) => b.id === other), face = useMemo(() => (blocked ? ({ id: blocked.id, name: blocked.name } as Profile) : undefined), [blocked?.id, blocked?.name]);
+  const title = blocked?.name ?? titleOf(v, me, people), role = v?.members.find((m) => m.user_id === me)?.role, admin = role === 'owner' || role === 'admin', perms = usePerms(v?.channel?.canal ? undefined : v?.channel?.community_id, me);
   // Canal : ses responsables publient, ses abonnés lisent et réagissent
   const canal = !!v?.channel?.canal, chan = useChan(canal ? v!.channel!.community_id : undefined);
   const sealed = useSealed(id), lang = useAutoLang(id), top = server[0]; useAutoTranslate(lang, server, me);
@@ -87,9 +89,11 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
 
   /** Discussion chiffrée : la modération ne peut rien ouvrir. La personne joint elle-même ce qu'elle a lu : ce message et, au plus, les quatre précédents du même auteur. */
   const readBefore = (m: Msg) => Object.fromEntries(server.slice(server.findIndex((x) => x.id === m.id)).filter((x) => x.sender_id === m.sender_id && !x.deleted_at).slice(0, 5).map((x) => [x.id, { kind: x.kind, body: x.body.slice(0, 2000), ...(x.payload.name && { name: x.payload.name }) }]));
+  // Chez moi seulement : le message s'en va tout de suite, et revient si le serveur refuse
+  const hide = (m: Msg) => confirm('Supprimer ce message pour vous ?', 'Il disparaît chez vous seulement. Les autres le gardent.', 'Supprimer', () => attempt(async () => { gone(m.id); try { await rpc('hide_message', { m: m.id }); } catch (e) { await reload('msgs'); throw e; } await reload('inbox', 'channels'); }));
   const menu = (m: Shown) => {
     if (m.out) return sheet({ title: m.out.failed ? 'Message non envoyé' : 'En attente d\'envoi', text: m.out.failed ?? 'Il partira dès que la connexion reviendra.', actions: [{ label: 'Réessayer maintenant', on: () => retry(m.id) }, { label: 'Supprimer', danger: true, on: () => useOutbox.getState().drop(m.id) }] });
-    if (m.deleted_at) return;
+    if (m.deleted_at) return sheet({ title: 'Message supprimé', actions: [{ label: 'Supprimer pour moi', danger: true, on: () => hide(m) }] });
     const mine = m.sender_id === me, mod = v?.type === 'group' ? admin : canal ? !!chan?.staff : perms.has('moderate'), canPin = v?.type === 'direct' || mod, fresh = Date.now() - Date.parse(m.created_at) < 9e5;
     sheet({
       body: (close) => <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>{['👍', '❤️', '😂', '😮', '😢', '🙏'].map((e) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`Réagir ${e}`} onPress={() => { close(); void react(m, e); }} style={{ width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center', backgroundColor: m.message_reactions.some((r) => r.user_id === me && r.emoji === e) ? c.fill : c.bg2 }}><Txt style={{ fontSize: 25, lineHeight: 33 }}>{e}</Txt></Pressable>)}</View>,
@@ -101,6 +105,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
         ...(!mine ? [{ label: 'Signaler', on: () => report('message', m.id, m.kind === 'image' && m.payload.path && !m.payload.once ? () => proofOf('attachments', m.payload.path!, m.payload.fk ? () => clearFile(m) : undefined) : undefined, m.e2e ? () => readBefore(m) : undefined) }] : []),
+        { label: 'Supprimer pour moi', danger: true, on: () => hide(m) },
         ...(mine || mod ? [{ label: 'Supprimer pour tous', danger: true, on: () => confirm('Supprimer ce message ?', 'Il disparaîtra pour tout le monde.', 'Supprimer', () => attempt(() => quickMsg(m, { deleted_at: new Date().toISOString() }, () => rpc(mine || v?.type === 'group' ? 'delete_message' : 'moderate_message', { m: m.id })))) }] : []),
       ],
     });
@@ -112,7 +117,8 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
       ...(v.type === 'direct' || admin ? [{ label: 'Messages temporaires', on: () => sheet({ title: 'Messages temporaires', text: 'Les prochains messages disparaîtront après ce délai, pour tout le monde.', actions: TTL.map(([s, l]) => ({ label: (v.ttl_seconds ?? 0) === s ? `${l} ✓` : l, on: () => attempt(async () => { await rpc('set_ttl', { c: id, seconds: s || null }); await reload('conv', 'inbox'); }, 'Enregistré') })) }) }] : []),
       { label: row && isMuted(row) ? 'Réactiver les alertes' : 'Mettre en sourdine', on: () => attempt(() => setState(me, id, { muted_until: row && isMuted(row) ? null : '2099-01-01' })) },
       { label: 'Vider la discussion pour moi', danger: true, on: () => confirm('Vider cette discussion ?', 'Les messages disparaissent chez vous seulement.', 'Vider', () => attempt(async () => { await setState(me, id, { cleared_at: new Date().toISOString() }); await reload('conv', 'msgs'); })) }] : []),
-    ...(p ? [{ label: 'Signaler', on: () => report('user', p.id) }, { label: 'Bloquer', danger: true, on: () => block(me, p.id, p.name, () => n.popToTop()) }] : [])] });
+    ...(p ? [{ label: 'Signaler', on: () => report('user', p.id) }, { label: 'Bloquer', danger: true, on: () => block(me, p.id, p.name, () => n.popToTop()) }] : []),
+    ...(blocked ? [{ label: 'Débloquer', on: () => askUnblock(blocked.id, blocked.name) }] : [])] });
   const found = find !== null && find.trim().length > 1 ? all.filter((m) => !m.deleted_at && m.body.toLowerCase().includes(find.trim().toLowerCase())) : null, data = found ?? all, pinned = server.find((m) => m.pinned_at && !m.deleted_at);
   const calling = (video: boolean) => { const who2 = v!.members.filter((m) => m.user_id !== me).map((m) => people?.get(m.user_id)).filter(Boolean) as Profile[]; if (who2.length > 11) return toast('Un appel réunit 12 personnes au maximum.'); if (who2.length) return start(who2, video);
     if (v!.type === 'direct') return toast('Cette personne n\'est pas disponible.');
@@ -127,7 +133,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Top id={id} v={v} p={p} title={title} canal={canal} chan={chan} count={conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length} people={people} typing={typing} hand={hand} />
+        <Top id={id} v={v} p={face ?? p} shut={!!blocked} title={title} canal={canal} chan={chan} count={conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length} people={people} typing={typing} hand={hand} />
         <NetLine />
         {!!v.members.length && v.type !== 'channel' && <ChangeLine id={id} me={me} ids={v.members.map((m) => m.user_id)} people={people} />}
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
@@ -138,20 +144,20 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
             : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : canal ? (canWrite ? 'Publiez votre premier message' : 'Aucune publication pour le moment') : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : canal ? 'Texte, photos, vidéos, vocaux, documents et sondages.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           <Down far={far} list={list} />
         </View>
-        {canWrite ? <Composer key={id} me={me} conv={id} {...box} reply={reply} edit={edit} draft={draft} suggest={top && !top.deleted_at && !top.locked && top.kind === 'text' && top.sender_id && top.sender_id !== me && !canal ? top.id : undefined} /> : canal ? <Quiet me={me} conv={id} off={!!chan && isMuted(chan)} ready={!!chan} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
+        {blocked ? <View style={{ alignItems: 'center', gap: 4, padding: 14 }}><Txt dim style={{ textAlign: 'center' }}>Vous avez bloqué cette personne.</Txt><Button label="Débloquer" kind="link" onPress={() => askUnblock(blocked.id, blocked.name)} /></View> : canWrite ? <Composer key={id} me={me} conv={id} {...box} reply={reply} edit={edit} draft={draft} suggest={top && !top.deleted_at && !top.locked && top.kind === 'text' && top.sender_id && top.sender_id !== me && !canal ? top.id : undefined} /> : canal ? <Quiet me={me} conv={id} off={!!chan && isMuted(chan)} ready={!!chan} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
 }
 /** Haut de la discussion. À part : « En ligne » et « écrit… » changent souvent, sans que les messages bougent. */
-const Top = memo(function Top({ id, v, p, title, canal, chan, count, people, typing: writers, hand }: { id: string; v: Conv; p?: Profile; title: string; canal: boolean; chan?: Chan; count: number; people?: Map<string, Profile>; typing: Flag<string[]>; hand: RefObject<Hand> }) {
+const Top = memo(function Top({ id, v, p, shut, title, canal, chan, count, people, typing: writers, hand }: { id: string; v: Conv; p?: Profile; shut?: boolean; title: string; canal: boolean; chan?: Chan; count: number; people?: Map<string, Profile>; typing: Flag<string[]>; hand: RefObject<Hand> }) {
   usePulse(); const c = useTheme(), typing = writers(), on = isOnline(p);
   const status = typing.length ? (v.type === 'direct' ? 'écrit…' : `${people?.get(typing[0])?.name?.split(' ')[0] ?? 'Quelqu\'un'} écrit…`) : v.type === 'direct' ? seenText(p) : v.type === 'group' ? many(count) : canal ? (chan ? subs(chan.members) : 'Canal') : v.channel?.kind === 'announcement' ? 'Annonces' : 'Salon';
   return (
     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2, paddingHorizontal: 6, minHeight: 60, borderBottomWidth: 1, borderColor: c.line }}>
       <Ico icon={ArrowLeft} label="Retour" on={() => hand.current.back()} bg="transparent" size={42} />
       <Pressable accessibilityRole="button" accessibilityLabel={`Infos, ${title}`} onPress={() => hand.current.info()} style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 }}>{p ? <Avatar p={p} size={42} online={on} /> : <GroupAvatar id={canal ? v.channel!.community_id : id} name={title} path={v.avatar_path} size={42} />}<View style={{ flex: 1 }}><View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold n={1} style={{ flexShrink: 1 }}>{title}</Txt><PlusMark p={p} size={13} /></View>{!!status && <Txt n={1} style={{ fontSize: 13, color: typing.length || on ? c.ok : c.dim }}>{status}</Txt>}</View></Pressable>
-      {v.type !== 'channel' && <><Ico icon={Phone} label="Appel audio" on={() => hand.current.call(false)} bg="transparent" size={42} /><Ico icon={Video} label="Appel vidéo" on={() => hand.current.call(true)} bg="transparent" size={42} /></>}<Ico icon={EllipsisVertical} label="Plus d'options" on={() => hand.current.options()} bg="transparent" size={42} />
+      {v.type !== 'channel' && !shut && <><Ico icon={Phone} label="Appel audio" on={() => hand.current.call(false)} bg="transparent" size={42} /><Ico icon={Video} label="Appel vidéo" on={() => hand.current.call(true)} bg="transparent" size={42} /></>}<Ico icon={EllipsisVertical} label="Plus d'options" on={() => hand.current.options()} bg="transparent" size={42} />
     </View>
   );
 });

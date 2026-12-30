@@ -7,7 +7,8 @@ import { sharedQ } from '../messages/ConvInfo';
 import { warmFriends, type Row } from '../messages/data';
 import { commonQ } from '../people/Person';
 import { plansQ } from '../settings/Plans';
-import { blockedQ, loginsQ, mfaQ, permsQ, privacyQ, sessionsQ, usageQ, voicesQ } from '../settings/Settings';
+import { blockedQ } from '../people/actions';
+import { loginsQ, mfaQ, permsQ, privacyQ, sessionsQ, usageQ, voicesQ } from '../settings/Settings';
 
 /** Prépare les pages une par une, sans bruit, après l'ouverture. Quand on les ouvre, tout est déjà là. Sur une connexion lente, cela attend. */
 export async function warmPages(me: string) {

@@ -1,3 +1,4 @@
+import { queryOptions } from '@tanstack/react-query';
 import { useState } from 'react';
 import { client, known, ok, quick, reload, rpc } from '../../core/db';
 import { attempt, confirm, sheet, toast } from '../../core/dialog';
@@ -15,6 +16,8 @@ const without = (l: Profile[], id: string) => l.filter((p) => p.id !== id), add 
 const all = () => reload('friends', 'suggestions', 'requests', 'search', 'people', 'inbox', 'blocked', 'profile', 'stories', 'conv');
 export const block = (me: string, id: string, name: string, done?: () => void) => confirm(`Bloquer ${name} ?`, 'Vous ne pourrez plus vous écrire ni vous appeler, et vous ne verrez plus vos profils. Cette personne n\'est pas prévenue.', 'Bloquer', () => attempt(async () => { ok(await supabase.from('blocked_users').insert({ blocker_id: me, blocked_id: id }).select('blocked_id')); await all(); done?.(); }, `${name} est bloqué`));
 export const unblock = (id: string) => attempt(async () => { const { error } = await supabase.from('blocked_users').delete().eq('blocked_id', id); if (error) throw error; await all(); }, 'Personne débloquée');
+export const blockedQ = () => queryOptions({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
+export const askUnblock = (id: string, name: string) => confirm(`Débloquer ${name} ?`, '', 'Débloquer', () => unblock(id), false);
 export const unfriend = (id: string, name: string) => confirm(`Retirer ${name} de vos amis ?`, 'Vos discussions restent enregistrées.', 'Retirer', () => attempt(async () => { await quick([[['friends'], (l: Profile[]) => without(l, id)]], () => rpc('remove_friend', { other: id })); await all(); }, 'Ami retiré'));
 export const addFriend = (id: string) => attempt(async () => { const p = who(id), r = await quick([[['requests'], (d: Asks) => ({ ...d, sent: add(d.sent, p) })]], () => rpc<string>('send_friend_request', { target: id })); void tell('ami', id); await all(); toast(r === 'friends' ? 'Vous êtes maintenant amis' : 'Demande envoyée'); });
 export const answer = (id: string, accept: boolean) => attempt(async () => { const p = who(id) ?? client.getQueryData<Asks>(['requests'])?.received.find((x) => x.id === id); await quick([[['requests'], (d: Asks) => ({ ...d, received: without(d.received, id) })], [['friends'], (l: Profile[]) => (accept && p ? add(l, { ...p, is_friend: true }) : l)]], () => rpc('answer_friend_request', { sender: id, accept })); if (accept) void tell('ami', id); await all(); }, accept ? 'Vous êtes maintenant amis' : 'Demande refusée');

@@ -40,7 +40,7 @@ import { SealSettings } from '../messages/Secret';
 import { authMessage, phoneE164, phonePretty } from '../auth/validation';
 import { useCalls } from '../calls/CallProvider';
 import { sizeText } from '../messages/data';
-import { report, unblock } from '../people/actions';
+import { askUnblock, blockedQ, report } from '../people/actions';
 import { PersonRow, useFriends } from '../people/Picker';
 import { Choice } from '../profile/ProfileSetup';
 import { canLock, unlock, useLock } from './lock';
@@ -103,7 +103,7 @@ function Privacy() {
 }
 function Blocked() {
   const q = useQuery(blockedQ());
-  return q.data?.length ? <Card>{q.data.map((b, i) => <View key={b.id}>{i > 0 && <Line inset={14} />}<Item label={b.name} sub={`@${b.username}`} right={<Button label="Débloquer" kind="link" onPress={() => confirm(`Débloquer ${b.name} ?`, '', 'Débloquer', () => unblock(b.id), false)} />} /></View>)}</Card> : <Empty q={q} title="Aucun utilisateur bloqué" text="Les personnes que vous bloquez apparaîtront ici." />;
+  return q.data?.length ? <Card>{q.data.map((b, i) => <View key={b.id}>{i > 0 && <Line inset={14} />}<Item label={b.name} sub={`@${b.username}`} right={<Button label="Débloquer" kind="link" onPress={() => askUnblock(b.id, b.name)} />} /></View>)}</Card> : <Empty q={q} title="Aucun utilisateur bloqué" text="Les personnes que vous bloquez apparaîtront ici." />;
 }
 /* ── Sécurité ── */
 function Security() {
@@ -205,7 +205,6 @@ const RULES: [IconType, string, 'confidentialite' | 'conditions' | 'enfants'][] 
 function Help() { const n = useNav(); return <><Card><Item icon={LifeBuoy} label="Poser une question" sub="Un assistant répond tout de suite, par IA" on={() => n.navigate('Support')} /></Card><Head>Questions fréquentes</Head><Card>{FAQ.map(([a, b], i) => <View key={a}>{i > 0 && <Line inset={14} />}<Item label={a} on={() => sheet({ title: a, text: b })} /></View>)}</Card><Head>Nous écrire</Head><Card><Item icon={Bug} label="Signaler un problème" on={() => report('bug')} /><Line inset={64} /><Item icon={Lightbulb} label="Proposer une idée" on={() => report('suggestion')} /></Card><Head>Règles</Head><Card>{RULES.map(([I, label, page], i) => <View key={page}>{i > 0 && <Line inset={64} />}<Item icon={I} label={label} on={() => n.navigate('Legal', { page })} /></View>)}</Card></>; }
 function About() { const s = useServices().data, l = (x?: boolean) => (x === undefined ? 'Vérification…' : x ? 'Activé' : 'Pas encore activé'); return <><Card><Item label="Version" right={<Txt dim>{`${Constants.expoConfig?.version ?? ''}, essai`}</Txt>} /><Item label="Appels audio et vidéo" sub={l(s?.appels)} /><Item label="Vynex AI" sub={l(s?.ia)} /><Item label="Alertes app fermée" sub={l(s?.notifs)} /></Card><View><Txt dim style={{ fontSize: 14 }}>Vynex est une application de messagerie en cours de développement.</Txt></View></>; }
 export const privacyQ = (me: string) => queryOptions({ queryKey: ['privacy'], queryFn: async () => ok(await supabase.from('privacy_settings').select('*').eq('user_id', me).single()) as Record<string, any> });
-export const blockedQ = () => queryOptions({ queryKey: ['blocked'], queryFn: async () => ok(await supabase.rpc('blocked_people')) as { id: string; name: string; username: string }[] });
 export const mfaQ = () => queryOptions({ queryKey: ['mfa'], queryFn: async (): Promise<Factor> => { const { data, error } = await supabase.auth.mfa.listFactors(); if (error) throw error; return data.totp[0] ?? null; } });
 export const sessionsQ = () => queryOptions({ queryKey: ['sessions'], staleTime: 0, queryFn: () => rpc<Session[]>('my_sessions') });
 export const loginsQ = () => queryOptions({ queryKey: ['logins'], staleTime: 0, queryFn: async () => ok(await supabase.from('logins').select('session_id, device, created_at').order('created_at', { ascending: false }).limit(50)) as { session_id: string; device: string; created_at: string }[] });
