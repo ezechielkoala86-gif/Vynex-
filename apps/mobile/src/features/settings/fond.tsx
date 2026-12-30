@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect } from 'react';
 import { Linking, Platform } from 'react-native';
-import { confirm } from '../../core/dialog';
+import { confirm, useDialog } from '../../core/dialog';
 import { Button, Card, Txt } from '../../core/ui';
 
 /** Certains téléphones (Infinix, Tecno, Xiaomi…) endorment les apps fermées : les messages n'arrivent alors qu'à l'ouverture. Seule la personne peut l'autoriser. */
@@ -15,9 +15,9 @@ export function BackgroundCard() {
 /** Proposé une seule fois par téléphone, quelques secondes après l'ouverture. */
 export function useBackgroundAsk() {
   useEffect(() => {
-    if (Platform.OS === 'ios') return;
+    if (Platform.OS !== 'android') return;
     const t = setTimeout(() => void AsyncStorage.getItem('vynex.fond').then((done) => {
-      if (done) return;
+      if (done || useDialog.getState().sheet) return; // jamais par-dessus une autre question
       void AsyncStorage.setItem('vynex.fond', '1');
       confirm('Recevoir les messages tout de suite ?', `Votre téléphone peut bloquer Vynex quand l'app est fermée. ${HOW}`, 'Ouvrir les réglages', open, false);
     }), 9000);

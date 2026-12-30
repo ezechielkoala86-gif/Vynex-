@@ -1,5 +1,5 @@
 import { queryOptions, useQuery } from '@tanstack/react-query';
-import { Ban, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from '../../core/icones';
+import { Ban, Camera, Flag, MessageCircle, Phone, UserMinus, UserPlus, Video } from '../../core/icones';
 import { Pressable, View } from 'react-native';
 import type { IconType } from '../../core/icones';
 import { ok, usePeople, usePicture, usePulse } from '../../core/db';
@@ -20,9 +20,12 @@ import { addFriend, answer, askUnblock, block, blockedQ, cancelAsk, report, unfr
 import { Zoom } from './PhotoView';
 import { useRequests } from './Contacts';
 
-export function Banner({ p, children }: { p?: Profile; children?: React.ReactNode }) {
+export function Banner({ p, children, onEdit }: { p?: Profile; children?: React.ReactNode; onEdit?: () => void }) {
   const c = useTheme(), q = usePicture('avatars', p?.cover_path);
-  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Zoom shot={{ name: `${p?.name ?? ''}, couverture`, uri: q.data }}><Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo de couverture" /></Zoom></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}><Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={110} online={isOnline(p)} /></Zoom></View></> : <Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={118} online={isOnline(p)} /></Zoom>}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center', flexShrink: 1 }}>{p?.name ?? ''}</Txt><PlusMark p={p} size={18} /></View>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
+  // Sur son propre profil, la photo se change en la touchant ; ailleurs, elle s'agrandit
+  const face = (size: number) => onEdit ? <Pressable accessibilityRole="button" accessibilityLabel="Changer ma photo de profil" onPress={onEdit} style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}><Avatar p={p} size={size} /><View style={{ position: 'absolute', right: 0, bottom: 0, width: 36, height: 36, borderRadius: 18, borderWidth: 3, borderColor: c.bg, backgroundColor: c.main, alignItems: 'center', justifyContent: 'center' }}><Camera size={18} color="#fff" /></View></Pressable>
+    : <Zoom shot={{ name: p?.name ?? '', uri: p?.avatar_url }}><Avatar p={p} size={size} online={isOnline(p)} /></Zoom>;
+  return <View style={{ alignItems: 'center', gap: 4 }}>{q.data ? <><View style={{ alignSelf: 'stretch', height: 120, borderRadius: 14, overflow: 'hidden' }}><Zoom shot={{ name: `${p?.name ?? ''}, couverture`, uri: q.data }}><Pic uri={q.data} style={{ width: '100%', height: '100%' }} label="Photo de couverture" /></Zoom></View><View style={{ marginTop: -58, borderRadius: 64, borderWidth: 5, borderColor: c.bg }}>{face(110)}</View></> : face(118)}<View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Txt bold style={{ fontSize: 23, lineHeight: 29, textAlign: 'center', flexShrink: 1 }}>{p?.name ?? ''}</Txt><PlusMark p={p} size={18} /></View>{!!p?.username && <Txt dim>{`@${p.username}`}</Txt>}{!!p?.status_text && <Txt style={{ textAlign: 'center' }}>{p.status_text}</Txt>}{children}</View>;
 }
 const Big = ({ icon: I, label, on }: { icon: IconType; label: string; on: () => void }) => { const c = useTheme(); return <Pressable accessibilityRole="button" onPress={on} style={({ pressed }) => ({ flex: 1, minHeight: 68, borderRadius: 14, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', gap: 6, opacity: pressed ? 0.6 : 1 })}><I size={23} color={c.main} strokeWidth={1.8} /><Txt style={{ fontSize: 14 }}>{label}</Txt></Pressable>; };
 export function Person({ route: { params: { id } } }: S<'Person'>) {

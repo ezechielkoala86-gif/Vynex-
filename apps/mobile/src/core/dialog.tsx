@@ -9,7 +9,7 @@ import { Button, Txt } from './ui';
 
 export type Action = { label: string; on?: () => unknown; danger?: boolean; main?: boolean };
 type Sheet = { title?: string; text?: string; actions?: Action[]; body?: (close: () => void) => ReactNode };
-const useDialog = create<{ sheet: Sheet | null; n: number; toast: string }>()(() => ({ sheet: null, n: 0, toast: '' }));
+export const useDialog = create<{ sheet: Sheet | null; n: number; toast: string }>()(() => ({ sheet: null, n: 0, toast: '' }));
 /** Travail long en cours, avec sa progression. */
 export const useWork = create<{ work: { title: string; text: string; pct: number; cancel: () => void } | null }>()(() => ({ work: null }));
 /** Panneau du bas : choix, confirmation ou petit formulaire. */
