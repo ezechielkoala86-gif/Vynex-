@@ -5,11 +5,12 @@ import { useQuery } from '@tanstack/react-query';
 import { attempt, sheet, toast, why } from '../../core/dialog';
 import { fetchFriends } from '../../core/profiles';
 import { useTheme } from '../../core/theme';
-import { Button, Empty, Field, Ico, Item, Txt } from '../../core/ui';
+import { Button, Empty, Field, Ico, Txt } from '../../core/ui';
 import { Avatar, clock } from '../calls/ui';
 import { DraftTools, helpWrite, Suggest } from '../ai/tools';
 import { preview, type Kind, type Msg, type Payload } from './data';
 import { pickAssets, pickDocs, pickMedia, sendAssets, shootAsset, whereAmI } from './media';
+import { openPreview } from './preview';
 import { STICKERS } from './stickers';
 import { shareLive } from './live';
 import { filled, type LocalFile } from './outbox';
@@ -33,6 +34,8 @@ const SMALL = { width: '12.5%', height: 46, fontSize: 26, lineHeight: 46, textAl
 const Faces = ({ list, style, on }: { list: string[]; style: TextStyle; on: (e: string) => void }) => <>{list.map((e) => <Text key={e} accessibilityRole="button" accessibilityLabel={e} allowFontScaling={false} suppressHighlighting onPress={() => on(e)} style={style}>{e}</Text>)}</>;
 /** Ramène les mesures du micro à 32 barres. */
 const squeeze = (l: number[]) => Array.from({ length: 32 }, (_, i) => { const a = Math.floor((i * l.length) / 32), b = Math.max(a + 1, Math.floor(((i + 1) * l.length) / 32)); return Math.max(...l.slice(a, b)); });
+/** Une case du menu « Envoyer » : un rond de couleur et son nom. */
+const Tile = ({ icon: I, label, tint, on }: { icon: typeof Img; label: string; tint: string; on: () => void }) => <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={on} style={({ pressed }) => ({ width: '33.33%', alignItems: 'center', gap: 7, paddingVertical: 10, paddingHorizontal: 4, opacity: pressed ? 0.65 : 1 })}><View style={{ width: 58, height: 58, borderRadius: 29, backgroundColor: tint, alignItems: 'center', justifyContent: 'center' }}><I size={26} color="#fff" /></View><Txt style={{ fontSize: 13, textAlign: 'center' }}>{label}</Txt></Pressable>;
 /** Barre d'enregistrement. Elle remplace le champ dès qu'on touche le micro : lui démarre aussitôt derrière, le point devient rouge quand il écoute. */
 function Recorder({ send, end }: { send: Send; end: () => void }) {
   const c = useTheme(), { width } = useWindowDimensions(), [s, setS] = useState(-1), loud = useRef(-160), wave = useRef<number[]>([]), over = useRef(false);
@@ -62,10 +65,10 @@ export const Composer = memo(function Composer({ me, conv, send, onType, reply, 
   const [recording, setRecording] = useState(false);
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };
-  const media = (f: typeof pickAssets) => void attempt(async () => { const l = await f(); let words = text.trim(); if (l.length) await sendAssets(l, (kind, file) => { const w = words; words = ''; setText(''); return send(kind, w, undefined, file, true); }, filled); });
-  const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, sub?: string) => <Item key={label} icon={icon} label={label} sub={sub} on={() => { close(); on(); }} />; return <View>
-    {it(Img, 'Photos, vidéos et GIF', () => media(pickAssets), 'Vidéos jusqu\'à 10 minutes')}{it(Camera, 'Filmer ou photographier', () => media(shootAsset))}{it(Eye, 'Photo ou vidéo à vue unique', () => void attempt(async () => (await pickMedia(['images', 'videos'], false)).forEach((x) => send(x.kind, '', { once: true }, x.file))), 'Elle ne s\'ouvre qu\'une fois')}{it(FileText, 'Document', () => void attempt(async () => (await pickDocs()).forEach((f) => send('file', '', undefined, f))), '50 Mo au maximum')}
-    {it(BarChart3, 'Sondage', () => sheet({ title: 'Nouveau sondage', body: (x) => <PollForm send={send} close={x} /> }))}{it(UserRound, 'Contact', () => sheet({ title: 'Partager un contact', body: (x) => <ContactForm send={send} me={me} close={x} /> }))}{it(MapPin, 'Ma position', () => void attempt(async () => { const p = await whereAmI(); if (p) send('location', '', p); }), 'Envoyée une seule fois, sans suivi')}{it(Navigation, 'Position en direct', () => shareLive(conv), 'Pendant 15 minutes, 1 heure ou 8 heures')}{it(Sparkles, 'Aide de Vynex AI', () => helpWrite(text.trim(), setText, context), text.trim() ? 'Corriger, reformuler, traduire ou changer de ton' : 'Écrire à partir d\'une idée, ou proposer une réponse')}</View>; } });
+  const media = (f: typeof pickAssets) => void attempt(async () => { const l = await f(); if (l.length) openPreview(l, text.trim(), (chosen, caption) => { setText(''); let words = caption; void attempt(() => sendAssets(chosen, (kind, file) => { const w = words; words = ''; return send(kind, w, undefined, file, true); }, filled)); }); });
+  const plus = () => sheet({ title: 'Envoyer', body: (close) => { const it = (icon: typeof Img, label: string, on: () => void, tint: string) => <Tile key={label} icon={icon} label={label} tint={tint} on={() => { close(); on(); }} />; return <View style={{ flexDirection: 'row', flexWrap: 'wrap', paddingVertical: 6 }}>
+    {it(Img, 'Photos, vidéos et GIF', () => media(pickAssets), '#1F6BFF')}{it(Camera, 'Filmer ou photographier', () => media(shootAsset), '#E0457B')}{it(Eye, 'Photo ou vidéo à vue unique', () => void attempt(async () => (await pickMedia(['images', 'videos'], false)).forEach((x) => send(x.kind, '', { once: true }, x.file))), '#7B4DE0')}{it(FileText, 'Document', () => void attempt(async () => (await pickDocs()).forEach((f) => send('file', '', undefined, f))), '#0E8F8A')}
+    {it(BarChart3, 'Sondage', () => sheet({ title: 'Nouveau sondage', body: (x) => <PollForm send={send} close={x} /> }), '#C77700')}{it(UserRound, 'Contact', () => sheet({ title: 'Partager un contact', body: (x) => <ContactForm send={send} me={me} close={x} /> }), '#2F7DD1')}{it(MapPin, 'Ma position', () => void attempt(async () => { const p = await whereAmI(); if (p) send('location', '', p); }), '#178A55')}{it(Navigation, 'Position en direct', () => shareLive(conv), '#D2502F')}{it(Sparkles, 'Aide de Vynex AI', () => helpWrite(text.trim(), setText, context), '#5A50E0')}</View>; } });
   if (recording) return <Recorder send={send} end={() => setRecording(false)} />;
   return (
     <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.bg }}>

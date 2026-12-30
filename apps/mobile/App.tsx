@@ -30,6 +30,7 @@ import { Home } from './src/features/home/Home';
 import { Chat } from './src/features/messages/Chat';
 import { PhotoView } from './src/features/people/PhotoView';
 import { SaveBanner, Viewer } from './src/features/messages/parts';
+import { Preview } from './src/features/messages/preview';
 import { ConvInfo } from './src/features/messages/ConvInfo';
 import { Secret } from './src/features/messages/Secret';
 import { openDirect } from './src/features/messages/data';
@@ -113,7 +114,7 @@ function Main({ me }: { me: string }) {
           <Stack.Screen name="Community" component={Community} getId={({ params }) => params.id} /><Stack.Screen name="CommunityNew" component={CommunityNew} /><Stack.Screen name="CommunityManage" component={CommunityManage} /><Stack.Screen name="Settings" component={Settings} getId={({ params }) => params.page} /><Stack.Screen name="Support" component={Support} /><Stack.Screen name="Legal" component={Legal} getId={({ params }) => params.page} /><Stack.Screen name="EditProfile" component={EditProfile} /><Stack.Screen name="Plans" component={Plans} /><Stack.Screen name="Admin" component={Admin} />
         </Stack.Navigator>
       </NavigationContainer></Under>
-      <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Viewer /><LockScreen /><CallOverlay /><Aside /><Dialogs />
+      <Live me={me} /><StoryReady /><SaveBanner /></Pages><PhotoView /><Viewer /><Preview /><LockScreen /><CallOverlay /><Aside /><Dialogs />
     </CallProvider>
   );
 }

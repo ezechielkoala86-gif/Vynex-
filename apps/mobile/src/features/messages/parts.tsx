@@ -20,6 +20,7 @@ import { useCalls } from '../calls/CallProvider';
 import { Avatar, clock } from '../calls/ui';
 import { sizeText, type Msg, quickMsg } from './data';
 import { openFile } from './media';
+import { Controls } from './player';
 import { clearFile, copies, holdFilms, keepFile, savedCopy, sentFiles, stopSave, useGet, useSave } from './save';
 import { nextRate, pauseVoice, playVoice, resumeVoice, seekVoice, useVoice } from './voice';
 
@@ -119,12 +120,12 @@ function Full({ m, uri }: { m: Msg; uri?: string }) {
 const Failed = ({ text, on }: { text: string; on: () => void }) => <View style={{ alignItems: 'center', gap: 6 }}><Txt style={{ color: '#fff' }}>{text}</Txt><Pressable accessibilityRole="button" onPress={on} style={{ minHeight: 46, paddingHorizontal: 18, justifyContent: 'center' }}><Txt bold style={{ color: '#D9B8FF' }}>Réessayer</Txt></Pressable></View>;
 /** En attendant la photo ou la vidéo : son aperçu en plein écran, jamais une roue. */
 export const Still = ({ soft, calm }: { soft?: string; calm?: boolean }) => <View pointerEvents="none" style={{ position: 'absolute', inset: 0, justifyContent: 'center' }}>{!!soft && <Pic uri={soft} style={{ position: 'absolute', inset: 0 }} fit="contain" />}{!calm && <Calm light />}</View>;
-export function Film({ url, loop, onEnd, soft }: { url: string; loop?: boolean; onEnd?: () => void; soft?: string }) {
+export function Film({ url, loop, onEnd, soft, low }: { url: string; loop?: boolean; onEnd?: () => void; soft?: string; low?: boolean }) {
   // Sur Android, le lecteur attend d'ordinaire deux secondes de vidéo avant de commencer. Une bonne connexion n'en a pas besoin
   // Ce qui a déjà été lu reste sur le téléphone : revoir la vidéo ne la retélécharge pas
   const p = useVideoPlayer({ uri: url, useCaching: url.startsWith('http') }, (x) => { x.loop = !!loop; if (Platform.OS === 'android') x.bufferOptions = { minBufferForPlayback: level() ? 1.5 : 0.6 }; x.play(); }), [state, setState] = useState<string>('loading'), [began, setBegan] = useState(false);
   useEffect(() => { const s = p.addListener('statusChange', (e) => { setState(e.status); if (e.status === 'readyToPlay') setBegan(true); }); return () => s.remove(); }, [p]);
   useEffect(() => { if (!onEnd) return; const s = p.addListener('playToEnd', onEnd); return () => s.remove(); }, [p, onEnd]);
-  return <View style={{ width: '100%', height: '100%', justifyContent: 'center' }}><VideoView player={p} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={!onEnd} />{state === 'error' ? <View style={{ position: 'absolute', alignSelf: 'center' }}><Failed text="Lecture interrompue." on={() => { setState('loading'); void p.replaceAsync(url).then(() => p.play()).catch(() => setState('error')); }} /></View> : state === 'loading' ? <Still soft={began ? undefined : soft} /> : null}</View>;
+  return <View style={{ width: '100%', height: '100%', justifyContent: 'center' }}><VideoView player={p} style={{ width: '100%', height: '100%' }} contentFit="contain" nativeControls={false} />{state === 'error' ? <View style={{ position: 'absolute', alignSelf: 'center' }}><Failed text="Lecture interrompue." on={() => { setState('loading'); void p.replaceAsync(url).then(() => p.play()).catch(() => setState('error')); }} /></View> : state === 'loading' ? <Still soft={began ? undefined : soft} /> : null}{!onEnd && state !== 'error' && <Controls p={p} low={low} />}</View>;
 }
 
