@@ -58,8 +58,16 @@ function Recorder({ send, end }: { send: Send; end: () => void }) {
   };
   return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 }}><Ico icon={Trash2} label="Supprimer le vocal" on={() => finish(false)} color={c.danger} /><View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 9 }}><View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: s < 0 ? c.dim : c.danger }} /><Txt bold>{clock(Math.floor(Math.max(0, s)))}</Txt><View style={{ flex: 1, height: 28, overflow: 'hidden' }}><Wave wave={wave.current.slice(width < 350 ? -22 : -32)} color={c.fill} align="right" /></View></View><Ico icon={Send} label="Envoyer le vocal" on={() => finish(true)} color={c.onMain} bg={c.fill} size={50} /></View>;
 }
-export const Composer = memo(function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context, suggest }: {
-  me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string; suggest?: string;
+/** « @ » dans un groupe : les membres dont le nom commence ainsi, à toucher. */
+function Mentions({ text, names, set }: { text: string; names?: string; set: (t: string) => void }) {
+  const c = useTheme(), at = names ? /(^|\s)@([^@\n]{0,24})$/.exec(text) : null;
+  if (!at) return null;
+  const typed = at[2].toLowerCase(), found = names!.split('\n').filter((n) => n.toLowerCase().startsWith(typed) && n.toLowerCase() !== typed.trim()).slice(0, 8);
+  if (!found.length) return null;
+  return <ScrollView horizontal keyboardShouldPersistTaps="handled" showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingHorizontal: 12, paddingTop: 8 }}>{found.map((n) => <Pressable key={n} accessibilityRole="button" accessibilityLabel={`Mentionner ${n}`} onPress={() => set(`${text.slice(0, text.length - at[2].length)}${n} `)} style={{ minHeight: 38, justifyContent: 'center', paddingHorizontal: 14, borderRadius: 19, backgroundColor: c.bg2 }}><Txt bold style={{ fontSize: 14, color: c.main }}>{`@${n}`}</Txt></Pressable>)}</ScrollView>;
+}
+export const Composer = memo(function Composer({ me, conv, send, onType, reply, clearReply, edit, clearEdit, saveEdit, draft, context, suggest, names }: {
+  me: string; conv: string; send: Send; onType: () => void; reply: Msg | null; clearReply: () => void; edit: Msg | null; clearEdit: () => void; saveEdit: (t: string) => Promise<boolean>; draft?: string; context: () => string; suggest?: string; names?: string;
 }) {
   const c = useTheme(), [text, setText] = useState(draft ?? ''), [panel, setPanel] = useState<'' | 'emoji' | 'stick'>(''), [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -73,6 +81,7 @@ export const Composer = memo(function Composer({ me, conv, send, onType, reply, 
   return (
     <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line, backgroundColor: c.bg }}>
       {(reply || edit) && <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingLeft: 16, paddingRight: 8, paddingTop: 8 }}><View style={{ width: 3, alignSelf: 'stretch', borderRadius: 2, backgroundColor: c.fill }} /><View style={{ flex: 1 }}><Txt bold style={{ fontSize: 14, color: c.main }}>{edit ? 'Modifier le message' : 'Répondre'}</Txt><Txt dim n={1} style={{ fontSize: 14 }}>{preview((edit ?? reply)!.kind, (edit ?? reply)!.body)}</Txt></View><Ico icon={X} label="Annuler" on={() => { if (edit) { setText(''); clearEdit(); } else clearReply(); }} size={40} color={c.dim} bg="transparent" /></View>}
+      <Mentions text={text} names={names} set={setText} />
       <DraftTools text={text} set={setText} />{!text.trim() && !edit && !panel && <Suggest id={suggest} context={context} use={setText} />}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 4, paddingHorizontal: 6, paddingVertical: 7 }}>
         <Ico icon={Plus} label="Ajouter" on={plus} size={46} off={!!edit} color={c.main} />

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { useFocusEffect } from '@react-navigation/native';
 import { setStringAsync } from 'expo-clipboard';
-import { ArrowLeft, BellOff, BellRing, Check, CheckCheck, ChevronDown, CircleAlert, Clock, EllipsisVertical, Lock, Phone, PhoneMissed, Pin, Video, Languages } from '../../core/icones';
+import { ArrowLeft, BellOff, BellRing, Check, CheckCheck, ChevronDown, CircleAlert, Copy, Share2, Trash2, X, Clock, EllipsisVertical, Lock, Phone, PhoneMissed, Pin, Video, Languages } from '../../core/icones';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { AppState, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
+import { AppState, BackHandler, FlatList, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { create, type StoreApi, type UseBoundStore } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
@@ -30,7 +30,7 @@ import { proofOf } from './media';
 import { Composer, type Send } from './Composer';
 import { isMuted, preview, setState, titleOf, TTL, useConv, useMessages, useRow, quickMsg, type Conv, type Msg } from './data';
 import { asMsg, retry, useOutbox, useUp, type Out } from './outbox';
-import { gone, readAll } from './direct';
+import { gone, readAll, rowOf } from './direct';
 import { clearFile, keepFile, readyFilms } from './save';
 import { LivePlace } from './live';
 import { useStars } from './extras';
@@ -62,6 +62,11 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   // Canal : ses responsables publient, ses abonnés lisent et réagissent
   const canal = !!v?.channel?.canal, chan = useChan(canal ? v!.channel!.community_id : undefined);
   const sealed = useSealed(id), lang = useAutoLang(id), top = server[0]; useAutoTranslate(lang, server, me);
+  const [picked, setPicked] = useState<string[] | null>(null);
+  // Ce qui n'était pas lu à l'ouverture : un repère le montre, et reste jusqu'à ce qu'on quitte la discussion
+  const [unread] = useState(() => { const r = rowOf(id); return r?.unread && r.last_id ? { n: r.unread, last: r.last_id } : null; });
+  const mark = useMemo(() => { if (!unread) return undefined; let i = server.findIndex((m) => m.id === unread.last), left = unread.n; if (i < 0) return undefined; for (; i < server.length; i++) if (server[i].sender_id !== me && !--left) return server[i].id; return undefined; }, [unread, server, me]);
+  const tags = v?.type === 'group' ? v.members.flatMap((m) => (m.user_id !== me && people?.get(m.user_id) ? [people.get(m.user_id)!.name] : [])).join('\n') : '';
   const [reply, setReply] = useState<Msg | null>(null), [edit, setEdit] = useState<Msg | null>(null), [find, setFind] = useState<string | null>(null), list = useRef<FlatList>(null);
   // Tenus à part : ils changent souvent, et ne doivent redessiner ni la liste ni le champ
   const [typing] = useState(() => newFlag<string[]>([])), [far] = useState(() => newFlag(false));
@@ -87,6 +92,10 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
   const send: Send = (kind, body, payload, file, wait) => { const x = useOutbox.getState().add({ me, conv: id, kind, body, payload, file, reply: reply?.id, ttl: v?.ttl_seconds, ...(wait && { wait }) }); if (reply) setReply(null); list.current?.scrollToOffset({ offset: 0, animated: true }); return x; };
   const refresh = () => client.invalidateQueries({ queryKey: ['msgs', id] });
   const context = () => server.filter((m) => !m.deleted_at && m.kind === 'text' && !m.locked).slice(0, 60).reverse().map((m) => `${m.sender_id === me ? 'Moi' : people?.get(m.sender_id ?? '')?.name ?? 'Quelqu\'un'} : ${m.body}`).join('\n').slice(-14000);
+  const pick = (mid: string) => setPicked((l) => { if (!l) return l; const next = l.includes(mid) ? l.filter((x) => x !== mid) : [...l, mid]; return next.length ? next : null; });
+  const chosen = picked ? server.filter((m) => picked.includes(m.id)).reverse() : [], sendable = chosen.filter((m) => !m.deleted_at && !m.locked && !m.payload.once && m.kind !== 'poll' && m.kind !== 'system');
+  const hideAll = () => confirm('Supprimer ces messages pour vous ?', 'Ils disparaissent chez vous seulement. Les autres les gardent.', 'Supprimer', () => attempt(async () => { const ids = chosen.map((m) => m.id); setPicked(null); ids.forEach(gone); try { for (const x of ids) await rpc('hide_message', { m: x }); } catch (e) { await reload('msgs'); throw e; } await reload('inbox', 'channels'); }));
+  useEffect(() => { if (!picked) return; const b = BackHandler.addEventListener('hardwareBackPress', () => { setPicked(null); return true; }); return () => b.remove(); }, [!!picked]);
   const react = (m: Msg, emoji: string) => { const old = m.message_reactions.find((r) => r.user_id === me)?.emoji, rest = m.message_reactions.filter((r) => r.user_id !== me), off = old === emoji; return attempt(() => quickMsg(m, { message_reactions: off ? rest : [...rest, { user_id: me, emoji }] }, async () => { const t = supabase.from('message_reactions'), r = off ? await t.delete().eq('message_id', m.id).eq('user_id', me) : old ? await t.update({ emoji }).eq('message_id', m.id).eq('user_id', me) : await t.insert({ message_id: m.id, user_id: me, emoji }); if (r.error) throw r.error; })); };
 
   /** Discussion chiffrée : la modération ne peut rien ouvrir. La personne joint elle-même ce qu'elle a lu : ce message et, au plus, les quatre précédents du même auteur. */
@@ -106,6 +115,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
         ...(['video', 'image', 'gif'].includes(m.kind) && m.payload.path && !m.payload.once ? [{ label: 'Enregistrer dans la galerie', on: () => keepFile(m, 'save') }] : []),
         ...(m.kind !== 'poll' && !m.payload.once && !m.locked ? [{ label: 'Transférer', on: () => n.navigate('Forward', { ids: [m.id], from: id }) }] : []), ...(mine && m.kind === 'text' && fresh && !m.locked ? [{ label: 'Modifier', on: () => setEdit(m) }] : []),
         ...(!mine && m.kind === 'text' && !m.locked && usePrefs.getState().ai && usePrefs.getState().translate ? [{ label: 'Traduire', on: () => translate(m.body) }] : []), ...(m.kind === 'voice' && m.payload.path ? [{ label: 'Transcrire', on: () => confirm('Envoyer ce vocal à l\'IA ?', 'Il sera envoyé à OpenAI pour être écrit, pour cette demande seulement.', 'Transcrire', () => transcribe(m.payload.path!, m.payload.fk ? () => voiceFile(m.id, m.payload.path!, m.payload.fk) : undefined), false) }] : []),
+        { label: 'Sélectionner', on: () => setPicked([m.id]) },
         ...(!m.locked && !m.payload.once ? [{ label: stars?.includes(m.id) ? 'Retirer des importants' : 'Marquer comme important', on: () => star(m, !stars?.includes(m.id)) }] : []),
         ...(canPin ? [{ label: m.pinned_at ? 'Ne plus épingler' : 'Épingler', on: () => attempt(() => quickMsg(m, { pinned_at: m.pinned_at ? null : new Date().toISOString() }, () => rpc('pin_message', { m: m.id, pinned: !m.pinned_at }))) }] : []),
         ...(mine && v?.type === 'group' ? [{ label: 'Voir qui a lu', on: () => sheet({ title: 'Lu par', text: m.message_receipts.filter((r) => r.read_at).map((r) => people?.get(r.user_id)?.name).filter(Boolean).join(', ') || 'Personne pour le moment, ou les confirmations sont désactivées.' }) }] : []),
@@ -129,16 +139,16 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
     if (v!.type === 'direct') return toast('Cette personne n\'est pas disponible.');
     if (v!.members.length > 1 || conv.isPlaceholderData) return toast('Les membres du groupe arrivent. Réessayez dans un instant.');
     sheet({ title: 'Personne à appeler', text: 'Vous êtes seul dans ce groupe. Ajoutez des membres pour lancer un appel.', actions: [{ label: 'Ajouter des membres', main: true, on: () => n.navigate('ConvInfo', { id }) }] }); };
-  const lines = useLines(data, all, people, me, canal, v?.type === 'group' || (v?.type === 'channel' && !canal), title, sealed && !found, !!msgs.hasNextPage, stars);
+  const lines = useLines(data, all, people, me, canal, v?.type === 'group' || (v?.type === 'channel' && !canal), title, sealed && !found, !!msgs.hasNextPage, stars, picked, mark, unread?.n, tags);
   // Les actions passent par ici : toujours à jour, sans que les lignes ni le champ aient à changer
-  const hand = useRef<Hand>(null!); hand.current = { menu, reply: (m) => { if (canWrite && !m.locked && !m.deleted_at && !m.out) setReply(m); }, react: (m, e) => void react(m, e), call: calling, more: () => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }, info: () => (other ? n.navigate('Person', { id: other }) : canal ? n.navigate('Channel', { id: v!.channel!.community_id }) : v?.type === 'channel' ? n.navigate('Community', { id: v.channel!.community_id }) : n.navigate('ConvInfo', { id })), options: more, back: () => n.goBack(), send, onType: () => void onType(), context,
+  const hand = useRef<Hand>(null!); hand.current = { menu, pick, reply: (m) => { if (canWrite && !m.locked && !m.deleted_at && !m.out) setReply(m); }, react: (m, e) => void react(m, e), call: calling, more: () => { if (msgs.hasNextPage && !msgs.isFetchingNextPage) void msgs.fetchNextPage(); }, info: () => (other ? n.navigate('Person', { id: other }) : canal ? n.navigate('Channel', { id: v!.channel!.community_id }) : v?.type === 'channel' ? n.navigate('Community', { id: v.channel!.community_id }) : n.navigate('ConvInfo', { id })), options: more, back: () => n.goBack(), send, onType: () => void onType(), context,
     saveEdit: (t) => attempt(() => quickMsg(edit!, { body: t, edited_at: new Date().toISOString() }, () => (edit!.e2e ? withKey(me, id, async (kid) => rpc('edit_sealed', { m: edit!.id, p_sealed: await shutMsg(me, id, kid, edit!.id, { k: 'text', b: t, p: edit!.payload as Record<string, unknown> }) })) : rpc('edit_message', { m: edit!.id, p_body: t })))).then((good) => { if (good) setEdit(null); return good; }) };
   const box = useMemo(() => ({ send: ((...a) => hand.current.send(...a)) as Send, onType: () => hand.current.onType(), context: () => hand.current.context(), saveEdit: (t: string) => hand.current.saveEdit(t), clearReply: () => setReply(null), clearEdit: () => setEdit(null) }), []);
   if (!v) return <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}><View style={{ padding: 12 }}><Ico icon={ArrowLeft} label="Retour" on={() => n.goBack()} /></View><Empty q={conv} title="Discussion indisponible" text="Vous n'en faites plus partie, ou elle a été supprimée." /></SafeAreaView>;
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: c.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        <Top id={id} v={v} p={face ?? p} shut={!!blocked} title={title} canal={canal} chan={chan} count={conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length} people={people} typing={typing} hand={hand} />
+        {picked ? <PickBar n={picked.length} close={() => setPicked(null)} copy={sendable.some((m) => !!m.body) ? () => { void setStringAsync(sendable.filter((m) => !!m.body).map((m) => m.body).join('\n')); toast('Copié'); setPicked(null); } : undefined} forward={sendable.length && sendable.length === chosen.length ? () => { const ids = sendable.map((m) => m.id); setPicked(null); n.navigate('Forward', { ids, from: id }); } : undefined} remove={hideAll} /> : <Top id={id} v={v} p={face ?? p} shut={!!blocked} title={title} canal={canal} chan={chan} count={conv.isPlaceholderData ? row?.member_count ?? 1 : v.members.length} people={people} typing={typing} hand={hand} />}
         <NetLine />
         {!!v.members.length && v.type !== 'channel' && <ChangeLine id={id} me={me} ids={v.members.map((m) => m.user_id)} people={people} />}
         {find !== null && <View style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 8 }}><View style={{ flex: 1 }}><SearchBar value={find} on={setFind} placeholder="Rechercher dans la discussion" /></View><Pressable accessibilityRole="button" onPress={() => setFind(null)} style={{ minHeight: 44, justifyContent: 'center', paddingRight: 18 }}><Txt bold style={{ color: c.main }}>Fermer</Txt></Pressable></View>}
@@ -149,7 +159,7 @@ export function Chat({ navigation: n, route: { params: { id, draft } } }: S<'Cha
             : <View style={{ flex: 1, justifyContent: 'center' }}><Empty title={found ? 'Aucun résultat' : canal ? (canWrite ? 'Publiez votre premier message' : 'Aucune publication pour le moment') : 'Écrivez le premier message'} text={found ? 'La recherche porte sur les messages déjà chargés.' : canal ? 'Texte, photos, vidéos, vocaux, documents et sondages.' : v.ttl_seconds ? 'Les messages temporaires sont activés ici.' : undefined} /></View>}
           <Down far={far} list={list} />
         </View>
-        {blocked ? <View style={{ alignItems: 'center', gap: 4, padding: 14 }}><Txt dim style={{ textAlign: 'center' }}>Vous avez bloqué cette personne.</Txt><Button label="Débloquer" kind="link" onPress={() => askUnblock(blocked.id, blocked.name)} /></View> : canWrite ? <Composer key={id} me={me} conv={id} {...box} reply={reply} edit={edit} draft={draft} suggest={top && !top.deleted_at && !top.locked && top.kind === 'text' && top.sender_id && top.sender_id !== me && !canal ? top.id : undefined} /> : canal ? <Quiet me={me} conv={id} off={!!chan && isMuted(chan)} ready={!!chan} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
+        {blocked ? <View style={{ alignItems: 'center', gap: 4, padding: 14 }}><Txt dim style={{ textAlign: 'center' }}>Vous avez bloqué cette personne.</Txt><Button label="Débloquer" kind="link" onPress={() => askUnblock(blocked.id, blocked.name)} /></View> : canWrite ? <Composer key={id} me={me} conv={id} {...box} names={tags} reply={reply} edit={edit} draft={draft} suggest={top && !top.deleted_at && !top.locked && top.kind === 'text' && top.sender_id && top.sender_id !== me && !canal ? top.id : undefined} /> : canal ? <Quiet me={me} conv={id} off={!!chan && isMuted(chan)} ready={!!chan} /> : <Txt dim style={{ textAlign: 'center', padding: 18 }}>{v.type === 'channel' ? 'Vous pouvez lire ce salon, sans y écrire.' : 'Seuls les administrateurs peuvent écrire ici.'}</Txt>}
       </KeyboardAvoidingView>
     </SafeAreaView>
   );
@@ -176,13 +186,24 @@ const Feed = memo(function Feed({ lines, list, hand, me, canal, lang, far, seal 
 function Down({ far, list }: { far: Flag<boolean>; list: RefObject<FlatList | null> }) {
   const c = useTheme(); return far() ? <View style={{ position: 'absolute', right: 14, bottom: 14 }}><Ico icon={ChevronDown} label="Aller au dernier message" on={() => list.current?.scrollToOffset({ offset: 0, animated: true })} bg={c.bg2} /></View> : null;
 }
+/** Barre du haut pendant une sélection. */
+function PickBar({ n, close, copy, forward, remove }: { n: number; close: () => void; copy?: () => void; forward?: () => void; remove: () => void }) {
+  const c = useTheme();
+  return <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, minHeight: 60, borderBottomWidth: 1, borderColor: c.line }}>
+    <Ico icon={X} label="Annuler la sélection" on={close} bg="transparent" size={42} />
+    <Txt bold style={{ flex: 1, fontSize: 17 }}>{n > 1 ? `${n} sélectionnés` : '1 sélectionné'}</Txt>
+    {!!copy && <Ico icon={Copy} label="Copier la sélection" on={copy} bg="transparent" size={42} />}
+    {!!forward && <Ico icon={Share2} label="Transférer la sélection" on={forward} bg="transparent" size={42} />}
+    <Ico icon={Trash2} label="Supprimer la sélection pour moi" on={remove} bg="transparent" size={42} />
+  </View>;
+}
 const faces = new Map<string, Profile>();
 /** Nom et photo seulement : l'heure de sa dernière connexion change sans cesse, et ses messages n'ont pas à être redessinés pour ça. */
 const faceOf = (p?: Profile) => { if (!p) return undefined; const o = faces.get(p.id); if (o && o.name === p.name && o.avatar_url === p.avatar_url) return o; faces.set(p.id, p); return p; };
 /** Message reçu que je viens de lire : sa ligne ne montre pas ma propre lecture, elle n'a pas à changer. */
 const sameShown = (a: Shown, b: Shown) => a.out === b.out && (Object.keys(b) as (keyof Shown)[]).every((k) => k === 'message_receipts' || a[k] === b[k]);
 /** Ce que chaque ligne doit savoir de ses voisines. Une ligne inchangée garde le même objet : elle n'est pas redessinée. */
-function useLines(data: Shown[], all: Shown[], people: Map<string, Profile> | undefined, me: string, canal: boolean, many: boolean, title: string, sealed: boolean, more: boolean, stars?: string[]): Line[] {
+function useLines(data: Shown[], all: Shown[], people: Map<string, Profile> | undefined, me: string, canal: boolean, many: boolean, title: string, sealed: boolean, more: boolean, stars?: string[], picked?: string[] | null, mark?: string, news?: number, tags = ''): Line[] {
   const old = useRef(new Map<string, Line>()), last = useRef<Line[]>([]);
   return useMemo(() => {
     const now = new Map<string, Line>(), quoted = data.some((m) => m.reply_to) ? new Map(all.map((m) => [m.id, m])) : undefined, days = data.map((m) => dayName(m.created_at));
@@ -190,22 +211,22 @@ function useLines(data: Shown[], all: Shown[], people: Map<string, Profile> | un
     let oldest = -1; if (sealed) data.forEach((m, i) => { if (m.e2e) oldest = i; }); const began = oldest === data.length - 1 && more ? -1 : oldest;
     const out = data.map((m, i): Line => {
       const prev = data[i + 1], next = data[i - 1], day = days[i + 1] !== days[i], theirs = !canal && !!m.sender_id && m.sender_id !== me, quote = m.reply_to ? quoted?.get(m.reply_to) : undefined;
-      const x: Line = { star: !!stars?.includes(m.id), m, day: day ? days[i] : '', first: prev?.sender_id !== m.sender_id, tail: !next || next.sender_id !== m.sender_id || next.kind === 'system' || days[i - 1] !== days[i], seal: i === began, plain: i < oldest && !m.e2e && !m.out && !m.deleted_at && m.kind !== 'system', face: theirs ? faceOf(people?.get(m.sender_id!)) : undefined, name: many && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : '', quote, quoteName: !quote ? '' : canal ? title : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur' };
+      const x: Line = { picked: picked && m.kind !== 'system' && !m.out && !m.deleted_at ? picked.includes(m.id) : undefined, news: m.id === mark ? news! : 0, tags, star: !!stars?.includes(m.id), m, day: day ? days[i] : '', first: prev?.sender_id !== m.sender_id, tail: !next || next.sender_id !== m.sender_id || next.kind === 'system' || days[i - 1] !== days[i], seal: i === began, plain: i < oldest && !m.e2e && !m.out && !m.deleted_at && m.kind !== 'system', face: theirs ? faceOf(people?.get(m.sender_id!)) : undefined, name: many && m.sender_id !== me && (day || prev?.sender_id !== m.sender_id) ? people?.get(m.sender_id ?? '')?.name ?? 'Utilisateur' : '', quote, quoteName: !quote ? '' : canal ? title : quote.sender_id === me ? 'Vous' : people?.get(quote.sender_id ?? '')?.name ?? 'Utilisateur' };
       const o = old.current.get(m.id), kept = o && (Object.keys(x) as (keyof Line)[]).every((k) => o[k] === x[k] || (k === 'm' && (canal || m.sender_id !== me) && sameShown(o.m, m))) ? o : x; now.set(m.id, kept); return kept;
     });
     old.current = now; const l = last.current; return (last.current = l.length === out.length && l.every((x, i) => x === out[i]) ? l : out);
-  }, [data, all, people, me, canal, many, title, sealed, more, stars]);
+  }, [data, all, people, me, canal, many, title, sealed, more, stars, picked, mark, news, tags]);
 }
 const typingAllowed = (me: string) => client.fetchQuery({ queryKey: ['typing-ok'], staleTime: 300_000, queryFn: async () => (await supabase.from('privacy_settings').select('typing').eq('user_id', me).single()).data?.typing !== false });
 export const GroupAvatar = ({ id, name, path, size }: { id: string; name: string; path: string | null; size: number }) => <Avatar p={{ id, name, avatar_url: usePicture('avatars', path).data ?? null }} size={size} />;
 
 const many = (n: number) => `${n} membre${n > 1 ? 's' : ''}`;
-type Hand = { menu: (m: Shown) => void; reply: (m: Shown) => void; react: (m: Shown, e: string) => void; call: (video: boolean) => void; more: () => void; info: () => void; options: () => void; back: () => void; send: Send; onType: () => void; context: () => string; saveEdit: (t: string) => Promise<boolean> };
-type Line = { m: Shown; star: boolean; name: string; day: string; tail: boolean; first: boolean; seal: boolean; plain: boolean; quote?: Shown; quoteName: string; face?: Profile };
+type Hand = { menu: (m: Shown) => void; pick: (id: string) => void; reply: (m: Shown) => void; react: (m: Shown, e: string) => void; call: (video: boolean) => void; more: () => void; info: () => void; options: () => void; back: () => void; send: Send; onType: () => void; context: () => string; saveEdit: (t: string) => Promise<boolean> };
+type Line = { m: Shown; star: boolean; picked?: boolean; news: number; tags: string; name: string; day: string; tail: boolean; first: boolean; seal: boolean; plain: boolean; quote?: Shown; quoteName: string; face?: Profile };
 /** Une ligne de la discussion. Redessinée seulement si son message change, pas à chaque événement. */
-const Line_ = memo(function Line_({ x: { day, first, seal, ...b }, hand, me, canal, lang }: { x: Line; hand: RefObject<Hand>; me: string; canal: boolean; lang?: string }) {
+const Line_ = memo(function Line_({ x: { day, first, seal, news, picked, ...b }, hand, me, canal, lang }: { x: Line; hand: RefObject<Hand>; me: string; canal: boolean; lang?: string }) {
   const c = useTheme(), { m } = b; // liste inversée : le jour s'affiche au-dessus
-  return <View style={{ gap: 6, marginTop: first && !day ? 8 : 0 }}>{seal && <SealLine id={m.conversation_id} />}{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}<Swipe on={() => hand.current.reply(m)}><Bubble {...b} me={me} canal={canal} lang={lang} onCall={(v) => hand.current.call(v)} onMenu={() => hand.current.menu(m)} onView={() => openView(m, m.out?.file?.uri)} onReact={(e) => hand.current.react(m, e)} /></Swipe></View>;
+  return <View style={{ gap: 6, marginTop: first && !day ? 8 : 0 }}>{seal && <SealLine id={m.conversation_id} />}{!!day && <View style={{ alignSelf: 'center', backgroundColor: c.bg2, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 3, marginVertical: 8 }}><Txt dim style={{ fontSize: 13 }}>{day}</Txt></View>}{news > 0 && <View style={{ alignSelf: 'stretch', alignItems: 'center', backgroundColor: c.bg2, borderRadius: 10, paddingVertical: 5 }}><Txt bold style={{ fontSize: 13, color: c.main }}>{news > 1 ? `${news} messages non lus` : '1 message non lu'}</Txt></View>}<Swipe on={() => hand.current.reply(m)}><Bubble {...b} me={me} canal={canal} lang={lang} onCall={(v) => hand.current.call(v)} onMenu={() => hand.current.menu(m)} onView={() => openView(m, m.out?.file?.uri)} onReact={(e) => hand.current.react(m, e)} /></Swipe>{picked !== undefined && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: picked }} accessibilityLabel={picked ? 'Retirer de la sélection' : 'Sélectionner ce message'} onPress={() => hand.current.pick(m.id)} style={{ position: 'absolute', top: 0, bottom: 0, left: -8, right: -8, borderRadius: 10, backgroundColor: picked ? 'rgba(46,111,255,0.28)' : 'transparent' }} />}</View>;
 });
 /** Réactions d'un canal : le total vient de la base ; la mienne compte tout de suite, avant sa réponse. */
 function counted(m: Shown, me: string): [string, number][] {
@@ -235,7 +256,7 @@ function Before({ n: many }: { n: number }) {
   const c = useTheme(), n = useNav();
   return <Pressable accessibilityRole="button" onPress={() => n.navigate('Settings', { page: 'chiffrement' })} style={({ pressed }) => ({ alignSelf: 'center', maxWidth: '88%', flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: c.bg2, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 9, marginVertical: 6, opacity: pressed ? 0.6 : 1 })}><Lock size={15} color={c.dim} /><Txt dim style={{ fontSize: 13, flexShrink: 1 }}>{many > 1 ? `${many} messages chiffrés, envoyés avant la connexion de ce téléphone. Touchez pour en savoir plus.` : 'Message chiffré, envoyé avant la connexion de ce téléphone. Touchez pour en savoir plus.'}</Txt></Pressable>;
 }
-function Bubble({ star, plain, canal, lang, m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { star: boolean; plain: boolean; canal?: boolean; lang?: string; face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
+function Bubble({ tags, star, plain, canal, lang, m, me, name, quote, quoteName, onCall, onMenu, onView, onReact, tail, face }: { tags: string; star: boolean; plain: boolean; canal?: boolean; lang?: string; face?: Profile; tail: boolean; m: Shown; me: string; name: string; quote?: Shown; quoteName: string; onCall: (video: boolean) => void; onMenu: () => void; onView: () => void; onReact: (e: string) => void }) {
   const auto = useTranslated(m, me, lang), up = useUp((s) => s[m.id]), once = !!m.payload.once, canTranslate = useTranslate(), c = useTheme(), mine = !canal && m.sender_id === me, fg = mine ? '#FFFFFF' : c.text, big = m.kind === 'sticker' && !m.deleted_at, uri = m.out?.file?.uri, media = (m.kind === 'image' || m.kind === 'video') && !m.deleted_at && !once, over = media && !m.body && !m.payload.fwd, soft = over ? '#FFFFFF' : fg;
   const got = m.message_receipts.length, read = got > 0 && m.message_receipts.every((r) => r.read_at), S = m.out ? (m.out.failed ? CircleAlert : Clock) : got ? CheckCheck : Check, groups = canal ? counted(m, me) : Object.entries(m.message_reactions.reduce<Record<string, number>>((a, r) => ({ ...a, [r.emoji]: (a[r.emoji] ?? 0) + 1 }), {}));
   if (m.kind === 'system' && m.payload.call) return <MissedCall m={m} mine={mine} on={onCall} />;
@@ -252,7 +273,7 @@ function Bubble({ star, plain, canal, lang, m, me, name, quote, quoteName, onCal
         {m.payload.fwd && <Txt style={{ color: fg, fontSize: 13, opacity: 0.8 }}>Transféré</Txt>}
         {!!m.reply_to && <View style={{ borderLeftWidth: 3, borderColor: fg, backgroundColor: 'rgba(128,128,150,0.2)', borderRadius: 9, paddingHorizontal: 10, paddingVertical: 5, marginBottom: 5 }}>{quote ? <><Txt bold style={{ color: fg, fontSize: 13 }}>{quoteName}</Txt><Txt n={2} style={{ color: fg, fontSize: 14 }}>{preview(quote.kind, quote.locked ? null : quote.body, !!quote.deleted_at)}</Txt></> : <Txt style={{ color: fg, fontSize: 14 }}>Message plus ancien</Txt>}</View>}
         {m.deleted_at ? <Txt style={{ color: fg, opacity: 0.75 }}>Message supprimé</Txt> : m.locked ? <Txt style={{ color: fg, opacity: 0.85 }}>{m.locked === 'version' ? 'Installez la dernière version de Vynex pour lire ce message.' : 'Message non vérifié : il a été modifié en route, ou ne vient pas de cette personne.'}</Txt> : big ? (STICKERS[m.payload.st ?? ''] ? <Image source={STICKERS[m.payload.st!][1]} accessibilityLabel={`Autocollant ${m.body}`} fadeDuration={0} style={{ width: 168, height: 168 }} /> : <Txt style={{ fontSize: 70, lineHeight: 86 }}>{m.body}</Txt>) : once ? <Once m={m} me={me} fg={fg} pending={!!m.out} /> : m.kind === 'image' || m.kind === 'gif' ? <Photo m={m} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'video' ? <Clip m={m} me={me} uri={uri} onOpen={onView} onHold={onMenu} /> : m.kind === 'voice' ? <Voice m={m} fg={fg} uri={m.out?.wait ? '' : uri} /> : m.kind === 'file' ? <Doc m={m} fg={fg} /> : m.kind === 'location' ? (m.payload.live ? <LivePlace m={m} me={me} fg={fg} /> : <Place m={m} fg={fg} />) : m.kind === 'contact' ? <ContactCard m={m} fg={fg} /> : m.kind === 'poll' ? <Poll m={m} fg={fg} me={me} /> : null}
-        {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{linked(m.body, mine ? '#FFFFFF' : c.main, onMenu)}</Txt>}
+        {!m.deleted_at && !!m.body && ['text', 'image', 'video', 'file', 'voice'].includes(m.kind) && <Txt style={{ color: fg, paddingHorizontal: media ? 8 : 0, paddingTop: m.kind === 'text' ? 0 : 5 }}>{linked(m.body, mine ? '#FFFFFF' : c.main, onMenu, tags)}</Txt>}
         {!!auto && auto !== m.body && <View style={{ marginTop: 6, paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderColor: c.line }}><Txt style={{ color: fg }}>{auto}</Txt><Txt style={{ color: c.main, fontSize: 12, marginTop: 2 }}>{`Traduit en ${lang}`}</Txt></View>}
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
       </Pressable>

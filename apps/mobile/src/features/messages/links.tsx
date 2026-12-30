@@ -5,8 +5,13 @@ import { toast } from '../../core/dialog';
 /** Une adresse web dans un message, sans la ponctuation qui la suit. */
 export const LINK = /(?:https?:\/\/|www\.)[^\s<>()]*[^\s<>().,;:!?'"»]/g;
 /** Le texte d'un message, ses adresses à toucher. L'appui long ouvre toujours les actions du message. */
-export function linked(text: string, color: string, hold: () => void): ReactNode {
-  if (!LINK.test(text)) return text;
+export function linked(text: string, color: string, hold: () => void, tags = ''): ReactNode {
+  const names = tags && text.includes('@') ? tags.split('\n').filter((n) => text.includes(`@${n}`)).sort((a, b) => b.length - a.length) : [];
+  if (names.length) { // les personnes mentionnées ressortent en gras
+    const at = new RegExp(`(@(?:${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')}))`);
+    return text.split(at).map((part, i) => (i % 2 ? <Text key={i} style={{ color, fontWeight: '700' }}>{part}</Text> : <Text key={i}>{linked(part, color, hold)}</Text>));
+  }
+  LINK.lastIndex = 0; if (!LINK.test(text)) return text;
   LINK.lastIndex = 0; const out: ReactNode[] = []; let at = 0;
   for (const m of text.matchAll(LINK)) {
     const url = m[0]; if (m.index > at) out.push(text.slice(at, m.index)); at = m.index + url.length;
