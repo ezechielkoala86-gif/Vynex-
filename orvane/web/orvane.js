@@ -184,7 +184,7 @@ function montrer() {
   for (const n in P) {
     const interne = INTERNE.some((x) => n.startsWith(x)), mot = n.startsWith('Moteur');
     let f = null, v = true;
-    if (interne) v = vue === 'pistons';
+    if (interne) v = vue === 'pistons' || n === 'Moteur.Rotation';      // la poulie du vilebrequin se voit toujours
     else if (n === 'Moteur.Coque') f = vue === 'pistons' ? FANTOMES.moteur : null;
     else if (n === 'Moteur') v = vue !== 'pistons';
     else if (!mot) { f = dehors ? null : FANTOMES.voiture; if (!dehors && n === 'Interieur') v = false; }
@@ -600,7 +600,7 @@ function image(t) {
     for (const n of ['AV.G', 'AV.D', 'AR.G', 'AR.D']) { const o = P['Roue.' + n]; o.quaternion.copy(o.userData.q0).premultiply(Q.setFromAxisAngle(AXE, roue)); }
     aPeindre = 2;
   }
-  if (tourne && vue === 'pistons') { theta = (theta + tours / 60 * 2 * Math.PI / 16 * dt) % (4 * Math.PI); poser(theta); aPeindre = 2; }
+  if (tourne && (vue === 'pistons' || vue === 'moteur' || capot > 0)) { theta = (theta + tours / 60 * 2 * Math.PI / 16 * dt) % (4 * Math.PI); poser(theta); aPeindre = 2; }
   if (tourne && vue === 'moteur' && !doux) { const a = .0004 * (1 + charge); P['Moteur.Coque'].rotation.x = P.Moteur.rotation.x = Math.sin(t * .09) * a; aPeindre = 2; }
   if (aPeindre > 0) {
     aPeindre--;
