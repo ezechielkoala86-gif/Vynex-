@@ -27,12 +27,12 @@ def rendre(nom, sortie, essai=False, ech=None):
     if essai:
         s.render.resolution_percentage = 25 if essai is True else essai
         s.cycles.samples = 24
-    if ech:
-        s.cycles.samples = ech
+    else:
+        s.cycles.samples = ech or 28      # le débruiteur fait le reste ; 80 pour une image encore plus fine, trois fois plus longue
     s.render.filepath = sortie
     t = time.time()
     bpy.ops.render.render(write_still=True)
-    print(nom, f'{time.time() - t:.0f} s')
+    print(nom, f'{time.time() - t:.0f} s', flush=True)
 
 
 if __name__ == '__main__':

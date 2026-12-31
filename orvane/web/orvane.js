@@ -22,7 +22,7 @@ let rendu;
 try {
   rendu = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 } catch {
-  $('message').textContent = 'Ce navigateur n’affiche pas la 3D. Les photos 4K restent disponibles.';
+  $('message').textContent = 'Ce navigateur n’affiche pas la 3D. Essaie avec un autre navigateur.';
   $('barre').hidden = true;
 }
 let finesse = Math.min(devicePixelRatio || 1, 2);
@@ -544,9 +544,11 @@ orbite.addEventListener('start', () => { orbite.autoRotate = false; trajet = nul
 orbite.addEventListener('change', () => { aPeindre = Math.max(aPeindre, 2); });
 
 // ---------------------------------------------------------------- photos 4K
-const PHOTOS = [['avant', 'Avant'], ['arriere', 'Arrière'], ['profil', 'Profil'], ['face', 'Face'], ['capot', 'V8 sous le capot'], ['moteur', 'Moteur V8'], ['moteur-coupe', 'Moteur coupé'], ['pneu', 'Roue et pneu']];
 let photo = 0;
-{
+fetch('photos/liste.json').then((r) => r.json()).then(galerie).catch(() => {});   // sans photo, le bouton reste caché
+function galerie(PHOTOS) {
+  if (!PHOTOS.length) return;
+  $('photos').hidden = false;
   const rail = $('rail');
   for (const [f, nom] of PHOTOS) {
     const g = document.createElement('figure'), i = document.createElement('img');
