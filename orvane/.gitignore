@@ -1,2 +1,4 @@
 __pycache__/
 *.blend1
+# PNG d'origine (10 Mo pièce) : les mêmes images 4K sont en JPEG dans web/photos/
+rendus/

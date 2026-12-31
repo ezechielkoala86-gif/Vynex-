@@ -8,7 +8,7 @@ Rien n'est repris d'un modèle existant : la carrosserie, le moteur, les roues, 
 | Fichier | Contenu |
 |---|---|
 | `orvane-1er.blend` | La voiture complète, à ouvrir dans Blender 5 (caméras, lumières et hangar compris) |
-| `rendus/` | Huit images 4K (3840 × 2160) |
+| `web/photos/` | Les images 4K (3840 × 2160) |
 | `son/orvane-v8.mp3`, `.wav` | Le V8 : démarrage, ralenti, coups d'accélérateur, 0 à 200 km/h, arrêt (39 s) |
 | `web/` | La page 3D : tourner autour, démarrer, accélérer, ouvrir le capot, voir les pistons |
 | `web/orvane-1er.glb` | Version légère de la voiture, pour un site ou un jeu |
@@ -45,7 +45,8 @@ Le nom ORVANE ou ORVANE 1er est écrit 225 fois, sur 77 pièces : pneus, jantes,
 pip install bpy==5.3.1 numpy scipy scikit-image pillow shapely
 cd blender
 python construire.py                    # orvane-1er.blend
-python rendre.py                        # les huit images 4K (rendre.py avant : une seule)
+python rendre.py                        # les huit images 4K en PNG dans rendus/ (rendre.py avant : une seule)
+python photos_web.py                    # les mêmes en JPEG 4K dans web/photos/
 python rendre.py --essai avant          # petite image de contrôle
 python construire.py --leger            # web/orvane-1er.glb
 python decor_web.py                     # décor de la page 3D
