@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<title>Baie Vive, la course</title>
+<meta name="claude:search" content="Jeu de course arcade en 3D dans une ville côtière de type Riviera : front de mer, corniche, tunnel, tours, grands boulevards et vieille ville pavée. On choisit une voiture, sa couleur et l'heure, puis on affronte cinq rivaux avec dérapages, sauts et nitro, au doigt ou au clavier. Aussi un mode balade pour visiter la ville.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>
+@font-face{font-family:"Saira Extra Condensed";font-weight:800;src:url(assets/saira-extra-condensed-latin-800-normal.woff2)}
+@font-face{font-family:"Saira Condensed";font-weight:500;src:url(assets/saira-condensed-latin-500-normal.woff2)}
+@font-face{font-family:"Saira Condensed";font-weight:700;src:url(assets/saira-condensed-latin-700-normal.woff2)}
+:root{color-scheme:dark;--ink:#fff;--mer:#19d3da;--vif:#ff5130;--nuit:#0b2530}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--nuit);color:var(--ink);font:500 17px/1.35 "Saira Condensed",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block}#vue{position:fixed;inset:0;width:100%;height:100%}
+#flash{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0}
+.gros{font-family:"Saira Extra Condensed","Saira Condensed",sans-serif;font-weight:800;line-height:.9;transform:skewX(-9deg);display:inline-block}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+button:focus-visible{outline:3px solid var(--mer);outline-offset:3px}
+[hidden]{display:none!important}
+#charge{position:fixed;inset:0;background:var(--nuit);display:grid;place-content:center;gap:14px;text-align:center;z-index:9;padding:20px}
+#charge .gros{font-size:64px}#barre{width:min(300px,70vw);height:6px;background:#1c4350;margin:auto}#barre i{display:block;height:100%;width:4%;background:var(--vif)}
+/* affichage de course */
+#hud{position:fixed;inset:0;pointer-events:none;padding:max(12px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));text-shadow:0 2px 6px rgba(0,25,40,.65)}
+#haut{display:flex;justify-content:space-between;align-items:flex-start}
+#haut>div{width:30%}#pos{font-size:46px}#pos small,#tour small{font-size:.5em;opacity:.9}
+#centre{text-align:center}#vit{font-size:54px;font-variant-numeric:tabular-nums}#centre span{font-size:16px;margin-left:4px}
+#jauge{height:11px;background:rgba(4,30,42,.6);transform:skewX(-24deg);margin-top:5px;overflow:hidden}#jauge i{display:block;height:100%;width:0;background:var(--mer)}#jauge.on i{background:var(--vif)}#jauge.parfait i{background:#fff}
+#dr{text-align:right}#tour{font-size:38px}#temps{font-size:20px;font-variant-numeric:tabular-nums}#pieces{font-size:20px}#pieces::before{content:"";display:inline-block;width:12px;height:12px;border-radius:50%;background:#ffc93a;border:2px solid #fff3b8;margin-right:6px;vertical-align:-1px}
+#plan{width:104px;height:104px;margin-top:8px;display:block}
+#pause{pointer-events:auto;position:absolute;right:max(10px,env(safe-area-inset-right));top:126px;width:48px;height:48px;display:grid;place-items:center}
+#pause::before{content:"";width:18px;height:20px;border:solid #fff;border-width:0 6px}
+#mots{position:absolute;right:max(22px,env(safe-area-inset-right));top:38%;text-align:right;font-size:30px}
+#mots div{animation:mot 1.7s both}#mots b{color:#ffe14d}@keyframes mot{0%{opacity:0;translate:60px 0}12%,75%{opacity:1;translate:0 0}100%{opacity:0;translate:0 -20px}}
+#quartier{position:absolute;left:0;right:0;bottom:21%;text-align:center;font-size:36px;opacity:0;transition:opacity .5s}
+#compte{position:absolute;inset:0;display:grid;place-items:center;font-size:min(34vh,190px)}
+.t{pointer-events:auto;position:absolute;width:88px;height:88px;border-radius:14px;background:rgba(255,255,255,.2);border:2px solid rgba(255,255,255,.65);display:grid;place-items:center;touch-action:none;bottom:max(18px,env(safe-area-inset-bottom))}
+.t svg{width:52%;fill:#fff;pointer-events:none}.t.p{background:rgba(255,255,255,.55)}
+#bg{left:max(20px,env(safe-area-inset-left))}#bd{left:calc(max(20px,env(safe-area-inset-left)) + 104px)}#bn{right:max(20px,env(safe-area-inset-right));border-radius:50%;background:rgba(25,211,218,.4);border-color:var(--mer)}#bf{right:calc(max(20px,env(safe-area-inset-right)) + 104px)}
+#bn.fen{background:#fff;border-color:#fff}#bn.fen svg{fill:var(--vif)}
+/* menus */
+.menu{position:fixed;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px;overflow:auto;touch-action:pan-y;padding:max(18px,env(safe-area-inset-top)) max(24px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(24px,env(safe-area-inset-left));background:linear-gradient(90deg,rgba(4,30,42,.82),rgba(4,30,42,.35) 45%,transparent 70%)}
+.menu h1{margin:0;font-size:clamp(52px,13vh,92px)}.menu p{margin:8px 0 0;max-width:46ch}
+#choix{display:grid;gap:8px;margin:12px 0;max-width:430px}
+.rg{display:grid;grid-template-columns:86px 1fr;align-items:center}.rg>div{display:flex;flex-wrap:wrap;gap:4px}
+.rg button{min-height:44px;padding:0 13px;background:rgba(255,255,255,.13)}.rg button[aria-pressed=true]{background:#fff;color:var(--nuit);font-weight:700}
+#coul button{width:44px;padding:0;border:3px solid transparent;background-clip:padding-box}#coul button[aria-pressed=true]{border-color:#fff}
+.act{display:flex;gap:10px;flex-wrap:wrap}.act button{min-height:56px;padding:0 28px;font-size:25px;font-weight:700;background:rgba(255,255,255,.2);transform:skewX(-9deg)}.act .go{background:var(--vif);padding:0 44px}
+#fin table{align-self:flex-start;border-collapse:collapse;font-size:20px;margin:12px 0}#fin td{padding:4px 18px 4px 0;font-variant-numeric:tabular-nums}#fin .moi{color:#ffe14d;font-weight:700}
+@media(orientation:portrait){.menu{background:linear-gradient(rgba(4,30,42,.75),transparent 38%,rgba(4,30,42,.88) 62%)}#pos{font-size:38px}#vit{font-size:44px}#tour{font-size:30px}#plan{width:84px;height:84px}.t{width:clamp(66px,19vw,84px);height:clamp(66px,19vw,84px)}#bg{left:14px}#bn{right:14px}#bd{left:calc(14px + clamp(66px,19vw,84px) + 8px)}#bf{right:calc(14px + clamp(66px,19vw,84px) + 8px)}.rg{grid-template-columns:64px 1fr}.rg button{padding:0 11px}#coul button{width:31px}#coul>div,#coul{gap:3px}#choix{gap:5px}}
+@media(orientation:landscape) and (max-height:620px){#accueil .act,#fin .act{position:absolute;right:max(24px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom))}#choix{gap:5px;margin:8px 0 0}.menu h1{font-size:50px}.menu p{margin-top:4px}}
+@media(max-height:430px){.rg{grid-template-columns:64px 1fr}#coul button{width:34px}#fin table{font-size:18px;margin:4px 0}#fin td{padding:2px 18px 2px 0}.menu h1{font-size:46px}.menu p{display:none}#fin p{display:block}#choix{gap:4px;margin:6px 0}.act button{min-height:48px}.rg button{min-height:40px}}
+@media(hover:hover) and (pointer:fine){.t{display:none}}
+</style>
+</head><body>
+<canvas id="vue"></canvas><div id="flash"></div>
+<div id="hud" hidden>
+ <div id="haut"><div><span id="pos" class="gros"></span><canvas id="plan" width="208" height="208"></canvas></div>
+ <div id="centre"><b id="vit" class="gros">0</b><span>km/h</span><div id="jauge"><i></i></div></div>
+ <div id="dr"><span id="tour" class="gros"></span><div id="temps"></div><div id="pieces">0</div></div></div>
+ <div id="mots" class="gros"></div><div id="quartier"><span class="gros"></span></div><div id="compte"><span class="gros"></span></div>
+ <button id="pause" aria-label="Pause"></button>
+ <button class="t" id="bg" aria-label="Gauche"><svg viewBox="0 0 10 10"><path d="M8 0v10L1 5z"/></svg></button>
+ <button class="t" id="bd" aria-label="Droite"><svg viewBox="0 0 10 10"><path d="M2 0v10l7-5z"/></svg></button>
+ <button class="t" id="bf" aria-label="Freiner et déraper"><svg viewBox="0 0 10 10"><path d="M1 0l4 2 4-2v2L5 4 1 2zM1 3l4 2 4-2v2L5 7 1 5zM1 6l4 2 4-2v2l-4 2-4-2z"/></svg></button>
+ <button class="t" id="bn" aria-label="Nitro"><svg viewBox="0 0 10 10"><path d="M7 0C2 3 1 5 2 8c.6 1.5 2 2 3.200 2C8 10 9 7.500 7.500 5.500 7 6.500 6.500 7 6 7 6.500 4.500 6 2.500 7 0z"/></svg></button>
+</div>
+<section class="menu" id="accueil" hidden>
+ <div><h1 class="gros">Baie Vive</h1><p>Une ville au bord de la mer, un circuit de près de quatre kilomètres, cinq rivaux.</p><p id="record"></p></div>
+ <div><div id="choix">
+  <div class="rg"><span>Voiture</span><div id="voit"></div></div>
+  <div class="rg"><span>Couleur</span><div id="coul"></div></div>
+  <div class="rg"><span>Heure</span><div id="heure"></div></div>
+  <div class="rg"><span>Rivaux</span><div id="niveau"></div></div>
+  <div class="rg"><span>Image</span><div id="qual"></div></div></div>
+ <div class="act"><button class="go" id="go">Course</button><button id="balade">Balade</button></div></div>
+</section>
+<section class="menu" id="arret" hidden><h1 class="gros">Pause</h1><div><p style="display:block">La voiture accélère seule. Tiens le frein et tourne pour déraper. Appuie une seconde fois sur la nitro quand son bouton devient blanc : nitro parfaite. Au clavier : flèches, Espace pour le frein, Maj pour la nitro, C pour la caméra.</p><p style="display:block"><button id="son" style="min-height:44px;text-decoration:underline">Couper le son</button></p></div><div class="act"><button class="go" id="reprise">Reprendre</button><button id="quitter">Quitter</button></div></section>
+<section class="menu" id="fin" hidden><div><h1 class="gros" id="ftitre"></h1><p id="fbilan"></p></div><table id="ftab"></table><div class="act"><button class="go" id="encore">Rejouer</button><button id="retour">Menu</button></div></section>
+<div id="charge"><b class="gros">Baie Vive</b><div id="barre"><i></i></div><span id="etape">Chargement du moteur 3D</span></div>
+<script>setTimeout(function(){if(!window.jeu&&document.getElementById("etape").textContent=="Chargement du moteur 3D")document.getElementById("etape").textContent="Le navigateur de cet appareil est trop ancien. Mets à jour Chrome et « Android System WebView », puis relance le jeu."},25000)</script>
+<script type="module" src="jeu.js"></script>
+</body></html>
