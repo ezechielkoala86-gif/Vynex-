@@ -41,7 +41,7 @@ const VUES = {
   voiture: { cam: [6.0, 1.35, 3.7], vis: [0, .62, 0], min: 2.4, max: 8.6, large: 4.7, aide: 'Fais tourner la voiture avec un doigt.' },
   moteur: { cam: [2.62, 1.02, -1.05], vis: [1.37, .43, 0], min: .5, max: 3.2, large: .90, aide: 'Le V8 complet, à sa place dans la voiture.' },
   pistons: { cam: [2.35, .72, 1.12], vis: [1.37, .43, 0], min: .35, max: 3.2, large: .74, aide: 'Démarre : pistons, bielles et soupapes bougent, au ralenti.' },
-  taille: { cam: [4.3, 2.5, 6.1], vis: [0, .55, 0], min: 3, max: 8.8, large: 5.5, aide: '' },
+  taille: { cam: [3.4, 3.7, 6.2], vis: [.05, .45, .15], min: 3, max: 8.8, large: 5.3, aide: '' },
 };
 let vue = 'voiture', aPeindre = 3, trajet = null;
 
@@ -110,7 +110,7 @@ function hangar(pano, sol) {
         vec3 c = texture2D(pano, vec2(atan(d.z,d.x)*.15915494+.5, asin(d.y)*.31830989+.5)).rgb;
         if (p.y < .01) {
           float r = max(abs(p.x), abs(p.z));
-          vec3 s = texture2D(sol, vec2(-p.z, p.x)/9.*vec2(-1.,1.)+.5).rgb;
+          vec3 s = texture2D(sol, vec2(p.x, -p.z)/9.+.5).rgb;
           c = mix(s, c, smoothstep(4.0, 4.45, r));
         }
         gl_FragColor = vec4(pow(c, vec3(4.))*${LUM.toFixed(1)}, 1.);
@@ -142,6 +142,7 @@ function preparer(m) {
   mats[m.name] = m;
   if (m.name === 'lentille') { m.transparent = true; m.opacity = .18; m.depthWrite = false; }
   if (m.name === 'vitre' || m.name.startsWith('verre')) m.depthWrite = false;
+  if (m.name === 'peinture') m.color.multiplyScalar(.7);
   m.onBeforeCompile = (s) => {       // ombrage des creux, calculé d'avance et rangé avec les normales
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float ombre; varying float vOmbre;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvOmbre = ombre;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vOmbre;').replace('#include <aomap_fragment>', `
@@ -444,12 +445,12 @@ function cadran() {
 // ---------------------------------------------------------------- taille : traits de cote et étiquettes
 const cotes = new THREE.Group(), etiquettes = [];
 function dessinerCotes(f) {
-  const L = f.longueur / 2, l = f.largeur / 2, h = f.hauteur, e = f.empattement / 2, z = l + .32, y = .012, cx = -.03;
+  const L = f.longueur / 2, l = f.largeur / 2, h = f.hauteur, e = f.empattement / 2, z = l + .66, y = .012, cx = -.03;
   const traits = [
     ['Longueur', f.longueur, [cx - L, y, z], [cx + L, y, z], [0, 0, .09]],
-    ['Empattement', f.empattement, [-e, y, z - .19], [e, y, z - .19], [0, 0, .06]],
+    ['Empattement', f.empattement, [-e, y, l + .20], [e, y, l + .20], [0, 0, .06]],
     ['Largeur', f.largeur, [cx + L + .30, y, -l], [cx + L + .30, y, l], [.09, 0, 0]],
-    ['Hauteur', f.hauteur, [cx - L - .22, 0, z - .3], [cx - L - .22, h, z - .3], [.09, 0, 0]],
+    ['Hauteur', f.hauteur, [cx - L - .2, 0, l], [cx - L - .2, h, l], [.09, 0, 0]],
   ];
   const mat = new THREE.MeshBasicMaterial({ color: '#fff', toneMapped: false });
   const barre = (a, b, ep) => {
@@ -465,7 +466,7 @@ function dessinerCotes(f) {
     const s = document.createElement('div'), t = document.createElement('small');
     s.className = 'cote'; t.textContent = nom; s.append(t, fr(val, 2) + ' m'); s.hidden = true;
     $('scene').append(s);
-    etiquettes.push({ s, p: A.clone().lerp(B, nom === 'Empattement' ? .3 : nom === 'Longueur' ? .72 : .5) });
+    etiquettes.push({ s, p: A.clone().lerp(B, nom === 'Longueur' ? .66 : nom === 'Empattement' ? .2 : .5) });
   }
   cotes.visible = false;
   scene.add(cotes);
@@ -556,7 +557,7 @@ let photo = 0;
     });
     g.append(i); rail.append(g);
   }
-  const charge = () => { for (const k of [photo, photo + 1]) { const i = rail.children[k]?.firstChild; if (i && !i.src) i.src = i.dataset.src; } $('legende').textContent = `${PHOTOS[photo][1]}, ${photo + 1} sur ${PHOTOS.length}`; };
+  const charge = () => { for (const k of [photo, photo + 1]) { const i = rail.children[k]?.firstChild; if (i && !i.src) i.src = i.dataset.src; } $('legende').textContent = `${PHOTOS[photo][1]}, ${photo + 1} sur ${PHOTOS.length}. Touche pour zoomer.`; };
   const aller = (k) => { photo = borne(k, 0, PHOTOS.length - 1); rail.scrollTo({ left: photo * rail.clientWidth, behavior: doux ? 'auto' : 'smooth' }); charge(); };
   rail.addEventListener('scroll', () => { const k = Math.round(rail.scrollLeft / rail.clientWidth); if (k !== photo && k < PHOTOS.length) { rail.children[photo].classList.remove('plein'); photo = k; charge(); } });
   $('photos').addEventListener('click', () => { if (marche) couper(); $('galerie').showModal(); rail.scrollLeft = photo * rail.clientWidth; charge(); });

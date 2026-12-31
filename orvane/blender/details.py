@@ -90,9 +90,7 @@ def optiques_avant(tol):
 
 
 def _piece(tol, nom, champ, mat, **k):
-    if not outils.FIN:
-        k['fin'] = min(2, k.get('fin', 1))
-    if not outils.FIN and k.get('fin') == 4:
+    if not outils.FIN and k.get('fin') == 4 and 'lames' not in nom:
         k['fin'] = 8        # la maille de base est plus lâche : les bandes étroites restent nettes
     r = tol.piece(champ, crans=3 if outils.FIN else 1, **k)
     if len(r['f']):
