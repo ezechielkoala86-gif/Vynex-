@@ -112,7 +112,7 @@ export function Item({ icon: I, label, sub, on, right, danger, off, picked }: { 
   const c = useTheme(), box = { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 54, paddingHorizontal: 14, paddingVertical: 9 } as const;
   const inside = (
     <>
-      {I && <View style={{ width: 36, height: 36, borderRadius: 11, alignItems: 'center', justifyContent: 'center', backgroundColor: `${danger ? c.danger : c.main}1F` }}><I size={19} color={danger ? c.danger : c.main} strokeWidth={1.9} /></View>}
+      {I && <View style={{ width: 28, alignItems: 'center' }}><I size={22} color={danger ? c.danger : c.dim} strokeWidth={1.8} /></View>}
       <View style={{ flex: 1 }}><Txt style={danger ? { color: c.danger } : undefined}>{label}</Txt>{!!sub && <Txt dim style={{ fontSize: 14 }}>{sub}</Txt>}</View>
       {right ?? (picked ? <Check size={20} color={c.main} /> : on && !off && picked === undefined && !danger ? <ChevronRight size={19} color={c.dim} /> : null)}
     </>
@@ -149,9 +149,9 @@ export function Calm({ light }: { light?: boolean }) {
   return slow ? <Txt dim style={{ textAlign: 'center', padding: 24, fontSize: 14, ...(light && { color: '#fff' }) }}>Connexion lente. Vynex continue d'essayer…</Txt> : null;
 }
 /** Attente, erreur ou écran sans données : jamais une page vide. */
-export function Empty({ q, title, text, action, icon: I }: { icon?: IconType; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
+export function Empty({ q, title, text, action }: { icon?: IconType; q?: Q; title: string; text?: string; action?: { label: string; on: () => void } }) {
   const c = useTheme();
   if (q?.isPending) return <Calm />;
   if (q?.isError) return <View style={{ padding: 24, gap: 12 }}><Txt>Impossible d'afficher cette page. Vérifiez votre connexion.</Txt><Button label="Réessayer" kind="soft" onPress={() => void q.refetch()} /></View>;
-  return <View style={{ padding: 28, gap: 8, alignItems: 'center' }}>{I && <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: c.bg2, alignItems: 'center', justifyContent: 'center', marginTop: 16, marginBottom: 8 }}><I size={30} color={c.main} strokeWidth={1.6} /></View>}<Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, minWidth: 190, maxWidth: 230 }} />}</View>;
+  return <View style={{ padding: 28, paddingTop: 48, gap: 8, alignItems: 'center' }}><Txt bold style={{ fontSize: 18, textAlign: 'center' }}>{title}</Txt>{!!text && <Txt dim style={{ textAlign: 'center' }}>{text}</Txt>}{action && <Button label={action.label} onPress={action.on} style={{ marginTop: 10, minWidth: 190, maxWidth: 230 }} />}</View>;
 }

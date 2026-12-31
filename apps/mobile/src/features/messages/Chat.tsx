@@ -287,7 +287,6 @@ function Bubble({ tags, star, plain, canal, lang, m, me, name, quote, quoteName,
         {over ? meta : <View style={{ paddingHorizontal: media ? 8 : 0 }}>{meta}</View>}
       </Pressable>
       {!!groups.length && <View style={{ flexDirection: 'row', gap: 4, marginTop: -7, marginHorizontal: 10 }}>{groups.map(([e, k]) => <Pressable key={e} accessibilityRole="button" accessibilityLabel={`${e}, ${k}`} onPress={() => onReact(e)} style={{ flexDirection: 'row', backgroundColor: c.bg, borderRadius: 13, borderWidth: 1, borderColor: c.line, paddingHorizontal: 7, minHeight: 26, alignItems: 'center' }}><Txt style={{ fontSize: 14, lineHeight: 20 }}>{k > 1 ? `${e} ${k}` : e}</Txt></Pressable>)}</View>}
-      {!auto && canTranslate && m.sender_id !== me && !m.deleted_at && m.kind === 'text' && /\p{L}/u.test(m.body) && <Pressable accessibilityRole="button" accessibilityLabel="Traduire ce message" onPress={() => translate(m.body)} hitSlop={8} style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 10, marginTop: 3, opacity: pressed ? 0.5 : 1 })}><Languages size={13} color={c.main} /><Txt style={{ color: c.main, fontSize: 12 }}>Traduire</Txt></Pressable>}
       {m.out && !m.out.failed && up !== undefined && <Txt dim style={{ fontSize: 13 }}>{`Envoi ${up} %`}</Txt>}
       {!!m.out?.failed && <Txt style={{ color: c.danger, fontSize: 13 }}>{`${m.out.failed} Touchez pour réessayer.`}</Txt>}
       </View>

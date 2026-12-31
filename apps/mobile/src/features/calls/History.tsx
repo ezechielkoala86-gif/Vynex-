@@ -28,7 +28,7 @@ export function Calls() {
     <Chips value={f} on={setF} options={[['all', 'Tous'], ['missed', 'Manqués']]} />
     <FlatList data={data} keyExtractor={(x) => x.id} refreshing={false} onRefresh={() => void q.refetch()} contentContainerStyle={{ paddingBottom: 88 }} ItemSeparatorComponent={Sep}
       ListHeaderComponent={svc.data?.appels === false ? <Card style={{ margin: 16, padding: 14 }}><Txt bold>Les appels ne sont pas encore activés</Txt><Txt dim style={{ fontSize: 15 }}>Le responsable de Vynex doit ajouter les clés LiveKit dans Supabase, ou les corriger.</Txt><Button label="Vérifier à nouveau" kind="link" busy={svc.isFetching} onPress={() => void svc.refetch()} /></Card> : undefined}
-      ListEmptyComponent={<Empty q={q} icon={Phone} title={f === 'all' ? 'Aucun appel pour le moment' : 'Aucun appel manqué'} text={f === 'all' ? 'Appelez vos contacts en audio ou en vidéo, gratuitement avec internet.' : undefined} action={f === 'all' ? { label: 'Nouvel appel', on: () => n.navigate('NewCall') } : undefined} />}
+      ListEmptyComponent={<Empty q={q} icon={Phone} title={f === 'all' ? 'Aucun appel pour le moment' : 'Aucun appel manqué'} text={f === 'all' ? 'Appelez vos contacts en audio ou en vidéo, gratuitement avec internet.' : undefined} />}
       renderItem={draw} />
     <Fab icon={PhoneCall} label="Nouvel appel" on={() => n.navigate('NewCall')} />
   </View>;
