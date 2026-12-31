@@ -300,7 +300,7 @@ def construire(centre=(1.36, 0, .345)):
     masses['Volant moteur (acier)'] = volume(vo) * 7850
     O('Moteur.Volant', vo, 'acier', v)
     O('Moteur.Damper', fusion(appliquer(poulie(.074, .026), T(.302)), tourner([(.292, .030), (.292, .078), (.300, .078), (.300, .030)], 64, 'X')), 'noir_satin', v)
-    tex('damper', 'ORVANE', .0068, repere((.3140, 0, .040), (0, 1, 0), (0, 0, 1), (1, 0, 0)), .0014, 'lettre', v)
+    tex('damper', 'ORVANE', .0046, repere((.3140, 0, .037), (0, 1, 0), (0, 0, 1), (1, 0, 0)), .0008, 'lettre', v)
     tex('volant', 'ORVANE V8', .013, repere((-.3121, 0, .131), (0, -1, 0), (0, 0, 1), (-1, 0, 0)), .0008, 'noir_mat', v)
 
     # --- attelage mobile
@@ -465,7 +465,7 @@ def construire(centre=(1.36, 0, .345)):
     O('Moteur.Papillon', fusion(appliquer(tourner([(.210, .046), (.216, .050), (.222, .050), (.222, .043), (.262, .043), (.262, .047), (.272, .047), (.272, .039), (.210, .039)], 48, 'X', ferme=True), T(0, 0, zp)),
                                 appliquer(cyl(.004, -.055, .055, 12, 'Y'), T(.244, 0, zp)), appliquer(boite(.034, .022, .046, .004), T(.244, .058, zp))), 'alu')
     O('Moteur.Volet', appliquer(cyl(.0385, -.001, .001, 48, 'X', 0), T(.244, 0, zp) @ R('Y', 12)), 'laiton')
-    tex('papillon', 'ORVANE', .0050, repere((.244, .0692, zp), (-1, 0, 0), (0, 0, 1), (0, 1, 0)) @ R('Z', 0), .0008, 'noir_mat', rac)
+    tex('papillon', 'ORVANE', .0036, repere((.244, .0692, zp), (-1, 0, 0), (0, 0, 1), (0, 1, 0)) @ R('Z', 0), .0008, 'noir_mat', rac)
 
     # --- échappement : collecteurs 4 en 1
     for b_ in (1, -1):
