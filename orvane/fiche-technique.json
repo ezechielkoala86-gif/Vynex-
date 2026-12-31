@@ -1,0 +1,169 @@
+{
+ "nom": "ORVANE 1er",
+ "longueur": 4.664,
+ "largeur": 1.837,
+ "hauteur": 1.459,
+ "empattement": 2.703,
+ "masse": 1569,
+ "masse_moteur": 221,
+ "repartition_avant": 56.9,
+ "centre_gravite": [
+  0.188,
+  0,
+  0.492
+ ],
+ "detail": [
+  [
+   "Coque et soubassement (acier)",
+   372.0
+  ],
+  [
+   "Roues et pneus (4)",
+   92.0
+  ],
+  [
+   "Boîte 8 rapports",
+   82.0
+  ],
+  [
+   "Suspension avant et direction",
+   74.0
+  ],
+  [
+   "Suspension arrière et berceau",
+   66.0
+  ],
+  [
+   "Bloc-cylindres (aluminium)",
+   65.9
+  ],
+  [
+   "Portes avant",
+   58.0
+  ],
+  [
+   "Freins",
+   58.0
+  ],
+  [
+   "Arbre et pont arrière autobloquant",
+   57.0
+  ],
+  [
+   "Réservoir et essence (55 L)",
+   52.0
+  ],
+  [
+   "Portes arrière",
+   50.0
+  ],
+  [
+   "Garnitures et insonorisant",
+   48.0
+  ],
+  [
+   "Sièges avant",
+   44.0
+  ],
+  [
+   "Planche de bord, volant, console",
+   39.0
+  ],
+  [
+   "Collecteurs et échappement",
+   38.0
+  ],
+  [
+   "Vitrages",
+   36.0
+  ],
+  [
+   "Ailes et pare-chocs",
+   34.0
+  ],
+  [
+   "Accessoires moteur (alternateur, clim, démarreur…)",
+   31.0
+  ],
+  [
+   "Vilebrequin (acier)",
+   28.1
+  ],
+  [
+   "Faisceau électrique et calculateurs",
+   27.0
+  ],
+  [
+   "Refroidissement et eau (12 L)",
+   26.0
+  ],
+  [
+   "Banquette",
+   24.0
+  ],
+  [
+   "Volant moteur (acier)",
+   20.0
+  ],
+  [
+   "Batterie",
+   19.0
+  ],
+  [
+   "Optiques",
+   17.0
+  ],
+  [
+   "2 culasses (aluminium)",
+   16.8
+  ],
+  [
+   "Malle",
+   15.0
+  ],
+  [
+   "Capot (aluminium)",
+   14.0
+  ],
+  [
+   "Arbre à cames, soupapes, distribution",
+   13
+  ],
+  [
+   "Admission et injection",
+   11.0
+  ],
+  [
+   "Visserie et joints du moteur",
+   9
+  ],
+  [
+   "Façade et pompe à eau",
+   9
+  ],
+  [
+   "8 bielles (acier)",
+   7.9
+  ],
+  [
+   "Huile moteur (6,6 L)",
+   6.0
+  ],
+  [
+   "Carter d’huile (aluminium)",
+   5.4
+  ],
+  [
+   "8 pistons (aluminium forgé)",
+   4.4
+  ]
+ ],
+ "moteur": "V8 à 90°, plan croisé, 16 soupapes culbutées",
+ "cylindree_cm3": 6145,
+ "alesage_mm": 102.0,
+ "course_mm": 94.0,
+ "ordre_allumage": "1-8-4-3-6-5-7-2",
+ "pieces_marquees": 77,
+ "inscriptions": 225,
+ "pneus": "245/40 R18"
+}
