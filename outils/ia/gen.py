@@ -1,5 +1,5 @@
 # Écrit les programmes graphiques (GLSL ES 1.00) : le réseau entraîné et les effets. Même texte pour Android et pour le test.
-import numpy as np,json
+import numpy as np,json,os
 d=np.load('p.npz');N=len(d.files)//2;f=lambda x:('%.4f'%x)
 HEAD='precision highp float;\nvarying vec2 v;\n'
 S={}
@@ -104,4 +104,4 @@ K+='  /** Couches du réseau, dans l\'ordre. Chaque texte calcule quatre valeurs
 for l in range(N): K+='    listOf(\n'+''.join(f'      {q}{n["src"]}{q},\n' for n in net if n['layer']==l)+'    ),\n'
 K+='  )\n\n  val EFFECTS: Map<String, String> = mapOf(\n'+''.join(f'    "{k}" to {q}{s}{q},\n' for k,s in fx.items())+'  )\n}\n'
 assert '$' not in K
-open('/home/claude/vynex-/apps/mobile/modules/vynex-image/android/src/main/java/expo/modules/vyneximage/Shaders.kt','w').write(K);print(len(K),len(net),list(fx))
+open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../apps/mobile/modules/vynex-image/android/src/main/java/expo/modules/vyneximage/Shaders.kt'),'w').write(K);print(len(K),len(net),list(fx))
