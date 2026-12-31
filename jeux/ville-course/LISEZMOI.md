@@ -4,6 +4,7 @@ Jeu de course arcade en 3D dans une ville côtière imaginaire : front de mer, c
 
 - `app/` : le jeu (HTML, JavaScript, Three.js). Il tourne sans Internet. Pour l'essayer : `python3 -m http.server -d app 8000`, puis http://localhost:8000
 - `blender/` : les scripts qui fabriquent tout dans Blender (ville, façades, voitures, végétation, textures).
+- `un_seul_fichier.py` : réunit tout le jeu dans un seul fichier HTML, jouable sans serveur (`python3 un_seul_fichier.py BaieVive.html`).
 - `android/` : l'enveloppe Android et `construire.sh`, qui produit l'APK.
 
 ## Jouer
