@@ -14,7 +14,7 @@ import { openPreview } from './preview';
 import { STICKERS } from './stickers';
 import { shareLive } from './live';
 import { filled, type LocalFile } from './outbox';
-import { readRec, startRec, stopRec } from './record';
+import { armRec, readRec, startRec, stopRec } from './record';
 
 const EMO = '😀 😂 🤣 😊 😍 🥰 😘 😎 🤩 🤔 😅 😢 😭 😡 😱 🥳 😴 🤗 🙄 😉 👍 👎 👏 🙏 💪 👋 🤝 👌 ✌️ 🤞 ❤️ 💔 💯 🔥 ✨ 🎉 🎂 🎁 🌹 ☀️ 🌙 ⭐ ⚽ 🏆 🎵 📸 🍲 🍚 🍗 🥭 ☕ 🥤 🚗 🏍️ ✈️ 🏠 💼 💰 📱 ✅'.split(' ');
 const STICK = '🐘 🦁 🐐 🐓 🦋 🌍 🥁 💃 🕺 👑 🤴 👸 🫶 🙌 💥 🚀 🎯 🏅'.split(' ');
@@ -71,6 +71,7 @@ export const Composer = memo(function Composer({ me, conv, send, onType, reply, 
 }) {
   const c = useTheme(), [text, setText] = useState(draft ?? ''), [panel, setPanel] = useState<'' | 'emoji' | 'stick'>(''), [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
+  useEffect(() => { if (!recording) void armRec(); }, [recording]);
   useEffect(() => { if (edit) setText(edit.body); }, [edit?.id]);
   useEffect(() => { if (back) setText((t) => (t ? `${back.text}\n${t}` : back.text)); }, [back]); // envoi annulé : le texte revient
   const go = async () => { const t = text.trim(); if (!t || busy) return; if (edit) { setBusy(true); if (await saveEdit(t)) setText(''); setBusy(false); return; } send('text', t); setText(''); setPanel(''); };

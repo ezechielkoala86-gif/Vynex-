@@ -101,14 +101,15 @@ export async function keepMine(m: Msg, uri: string): Promise<string | undefined>
 }
 /** Message supprimé : sa copie part aussi. */
 export function dropCopy(id: string) { sentFiles.delete(id); copies.delete(id); if (Platform.OS === 'web') return; try { const d = new Directory(Paths.cache, 'vynex', id), s = new Directory(Paths.cache, 'vynex', SHORT, id), v = new File(Paths.cache, 'vynex', `${id}.m4a`); if (d.exists) d.delete(); if (s.exists) s.delete(); if (v.exists) v.delete(); } catch { /* rien */ } }
-/* ── Vidéos reçues, préparées en Wi-Fi seulement : elles sont lourdes, et les données coûtent cher ── */
+/* ── Vidéos reçues, préparées d'avance. En Wi-Fi : jusqu'à 30 Mo. En données mobiles : seulement les petites et avec une bonne connexion, les données coûtent cher ── */
 let films: Msg[] = [], fetching = false, film: DownloadTask | null = null;
 export function readyFilms(l: Msg[]) { if (Platform.OS === 'web') return; films = l.filter((m) => m.kind === 'video' && m.payload.path && !m.payload.once && !m.deleted_at && !m.expires_at && (m.payload.size ?? 0) <= 30e6).slice(0, 4); void fetchFilms(); }
+const worth = (m: Msg) => useNet.getState().free || (!useNet.getState().level && (m.payload.size ?? 0) <= 8e6);
 async function fetchFilms() {
   if (fetching) return; fetching = true;
   try {
-    while (films.length && useNet.getState().free) {
-      await calm(); const m = films.shift(); if (!m || savedCopy(m) || !useNet.getState().free) continue;
+    while (films.length) {
+      await calm(); const m = films.shift(); if (!m || savedCopy(m) || !worth(m)) continue;
       const dir = new Directory(Paths.cache, 'vynex', m.id); if (!dir.exists) dir.create({ intermediates: true }); const part = new File(dir, 'avance.part'), to = new File(dir, fileName(m)); if (part.exists) part.delete();
       try { film = new DownloadTask(await link('attachments', m.payload.path!), part, {}); await film.downloadAsync(); if (part.exists && part.size && !to.exists) { if (m.payload.fk) { await coffre!.openFile(part.uri, m.payload.fk, to.uri, ''); part.delete(); } else await part.move(to); } } catch { try { if (part.exists) part.delete(); } catch { /* rien */ } } finally { film = null; }
     }
